@@ -17,7 +17,7 @@ import sys
 from collections import OrderedDict, defaultdict
 from contextlib import contextmanager
 from contextvars import ContextVar
-from itertools import chain, tee
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, TypeVar, cast
 
@@ -70,7 +70,7 @@ class Config:
         self._work_dir = work_dir
         self._root = root
         self._options = options
-        self._extra_envs = extra_envs
+        self._extra_envs = tuple(extra_envs)
 
         self._overrides: OverrideMap = defaultdict(list)
         for entry in options.override:
@@ -114,11 +114,7 @@ class Config:
     def __iter__(self) -> Iterator[str]:
         """:returns: an iterator that goes through existing environments"""
         self.reject_package_discovery()
-        # NOTE: `tee(self._extra_envs)[1]` is necessary for compatibility with
-        # NOTE: Python 3.11 and older versions. Once Python 3.12 is the lowest
-        # NOTE: supported version, it can be changed to
-        # NOTE: `chain.from_iterable(tee(self._extra_envs, 1))`.
-        return chain(self._src.envs(self.core), tee(self._extra_envs)[1])
+        return chain(self._src.envs(self.core), self._extra_envs)
 
     def reject_package_discovery(self) -> None:
         """Stop discovery when a setting cannot resolve yet.

@@ -9,9 +9,12 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from tox.config.cli.parser import Parsed
 from tox.config.loader.api import Override
 from tox.config.loader.memory import MemoryLoader
+from tox.config.main import Config
 from tox.config.sets import ConfigSet
+from tox.config.source.discover import discover_source
 from tox.report import HandledError
 from tox.tox_env.python.pip.req_file import PythonDeps
 
@@ -21,7 +24,6 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     from tests.conftest import ToxIniCreator
-    from tox.config.main import Config
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
 
 
@@ -77,6 +79,19 @@ def test_config_contains_empty_env_name(empty_config: Config) -> None:
     # a falsy (empty) environment name must still be reported as present, not swallowed by a truthiness check
     empty_config._extra_envs = [""]  # ruff:ignore[private-member-access]
     assert "" in empty_config
+
+
+def test_config_extra_envs_survive_repeated_iteration(tmp_path: Path) -> None:
+    config_file = tmp_path / "tox.ini"
+    config_file.write_text("[tox]\nenv_list = py38\n[testenv]\n", encoding="utf-8")
+    config = Config.make(
+        Parsed(work_dir=tmp_path, override=[], config_file=config_file, root_dir=None),
+        pos_args=[],
+        source=discover_source(config_file, None),
+        extra_envs=iter(["plugin-env"]),
+    )
+    assert list(config) == ["py38", "plugin-env"]
+    assert list(config) == ["py38", "plugin-env"]
 
 
 def test_config_some_envs(tox_ini_conf: ToxIniCreator) -> None:
