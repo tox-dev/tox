@@ -29,6 +29,13 @@ def test_topological_order() -> None:
     assert result == ["B", "C", "A"]
 
 
+def test_topological_sort_does_not_mutate_input() -> None:
+    graph: dict[str, set[str]] = {"A": {"B", "C"}}
+    original = {key: set(depends) for key, depends in graph.items()}
+    stable_topological_sort(graph)
+    assert graph == original
+
+
 def test_topological_order_cycle() -> None:
     graph: dict[str, set[str]] = OrderedDict()
     graph["A"] = {"B", "C"}

@@ -23,16 +23,17 @@ def stable_topological_sort(graph: dict[str, set[str]]) -> list[str]:
     """
     to_order = set(graph.keys())  # keep a log of what  we need to order
 
-    _fill_missing_nodes(graph)
+    working = {key: set(depends) for key, depends in graph.items()}
+    _fill_missing_nodes(working)
 
     inverse_graph = defaultdict(set)
-    for key, depends in graph.items():
+    for key, depends in working.items():
         for depend in depends:
             inverse_graph[depend].add(key)
 
-    degree = {k: len(v) for k, v in graph.items()}
+    degree = {k: len(v) for k, v in working.items()}
     ready_to_visit = {n for n, d in degree.items() if not d}
-    need_to_visit = OrderedDict((i, None) for i in graph)
+    need_to_visit = OrderedDict((i, None) for i in working)
     topology = []
     while need_to_visit:
         if (node := _next_ready(need_to_visit, ready_to_visit)) is None:
@@ -50,7 +51,7 @@ def stable_topological_sort(graph: dict[str, set[str]]) -> list[str]:
     result = [n for n in topology if n in to_order]  # filter out missing nodes we extended
 
     if len(result) < len(to_order):
-        _identify_cycle(graph)
+        _identify_cycle(working)
         msg = "could not order tox environments and failed to detect circle"  # pragma: no cover  # untested error path
         raise ValueError(msg)  # pragma: no cover  # untested error path
     return result
