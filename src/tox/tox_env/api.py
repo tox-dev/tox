@@ -32,7 +32,14 @@ from typing import TYPE_CHECKING, Final, NamedTuple, cast
 from tox.config.set_env import SetEnv
 from tox.execute.request import ExecuteRequest
 from tox.report import HandledError
-from tox.util.path import ensure_cachedir_tag, ensure_empty_dir, ensure_gitignore, ensure_private_dir, is_junction
+from tox.util.path import (
+    check_work_dir_link,
+    ensure_cachedir_tag,
+    ensure_empty_dir,
+    ensure_gitignore,
+    ensure_private_dir,
+    is_junction,
+)
 from tox.util.redact import redact_value
 from tox.util.typing_compat import override
 from tox.util.venv_redirect import forget_venv_redirect, release_venv_redirect
@@ -304,9 +311,15 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         return self.options.recreate
 
     def setup(self) -> None:
-        """Setup the tox environment."""
+        """Setup the tox environment.
+
+        :raises Fail: when a link on the way to the work directory leads to a directory tox did not create
+
+        """
         if self._run_state["setup"] is False:  # pragma: no branch  # other outcome untested
             self._platform_check()
+            if link_msg := check_work_dir_link(self.core.get("work_dir", Path), self.core.get("tox_root", Path)):
+                raise Fail(link_msg)
             recreate = self.conf.get("recreate", bool)
             if recreate:
                 self._clean(transitive=True)

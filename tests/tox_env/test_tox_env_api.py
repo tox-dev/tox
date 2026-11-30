@@ -171,6 +171,70 @@ def test_env_child_link_replaced_without_touching_target(
     ]
 
 
+@pytest.mark.parametrize(
+    ("args", "expected_success"),
+    [
+        pytest.param(("r",), False, id="run"),
+        pytest.param(("r", "-r"), False, id="recreate"),
+        pytest.param(("c",), True, id="config"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("ini", "link", "work_dir_in_target"),
+    [
+        pytest.param("[testenv]\npackage=skip", ".tox", ".", id="work-dir"),
+        pytest.param("[tox]\nwork_dir=build/tox\n[testenv]\npackage=skip", "build", "tox", id="parent"),
+        pytest.param("[testenv]\npackage=wheel", ".tox", ".", id="package"),
+    ],
+)
+def test_work_dir_link_to_foreign_dir_leaves_target_untouched(
+    tox_project: ToxProjectCreator,
+    demo_pkg_inline: Path,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    args: tuple[str, ...],
+    expected_success: bool,
+    ini: str,
+    link: str,
+    work_dir_in_target: str,
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": ini}, base=demo_pkg_inline)
+    outside: Final[Path] = tmp_path / "outside"
+    keep: Final[Path] = outside / work_dir_in_target / "py" / "keep"
+    keep.parent.mkdir(parents=True)
+    keep.write_text("keep")
+    make_link(project.path / link, outside)
+
+    result: Final[ToxRunOutcome] = project.run(*args, "-e", "py")
+
+    assert result.success is expected_success, result
+    message: Final[str] = f"{project.path / link} links the work directory to a directory tox did not create"
+    assert (message in result.out) is not expected_success
+    assert [(path, path.read_text()) for path in outside.rglob("*") if path.is_file()] == [(keep, "keep")]
+
+
+@pytest.mark.parametrize(
+    "ini", [pytest.param("[testenv]\npackage=skip", id="skip"), pytest.param("[testenv]\npackage=wheel", id="package")]
+)
+def test_work_dir_link_to_empty_dir_is_used(
+    tox_project: ToxProjectCreator,
+    demo_pkg_inline: Path,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    ini: str,
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": ini}, base=demo_pkg_inline)
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    make_link(project.path / ".tox", outside)
+
+    project.run("r", "-e", "py", "--notest").assert_success()
+    project.run("r", "-r", "-e", "py", "--notest").assert_success()
+
+    assert (outside / "CACHEDIR.TAG").is_file()
+    assert (outside / "py" / ".tox-info.json").is_file()
+
+
 def test_allow_list_external_fail(tox_project: ToxProjectCreator, fake_exe_on_path: Path) -> None:
     prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\ncommands={fake_exe_on_path.stem}"})
     execute_calls = prj.patch_execute(lambda request: 0 if "cmd" in request.run_id else None)

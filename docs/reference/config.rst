@@ -640,6 +640,12 @@ the top level of ``tox.toml``. Placing these options in an environment section (
         mkdir -m 755 .tox  # before the first run
         chmod o+rx .tox  # or on an existing work directory
 
+    The work directory, or a directory between it and :ref:`tox_root`, may be a symlink or a Windows junction, for
+    example to keep the environments on another disk. A link can also arrive with a checkout, so tox follows it only to
+    an empty directory, a new directory under an existing link target, or a directory holding the ``CACHEDIR.TAG`` file
+    tox writes into its work directory. For any other target the run fails before tox changes anything there; delete the
+    link, or point it at an empty directory.
+
 .. conf::
     :keys: temp_dir
     :default: {work_dir}/.tmp
