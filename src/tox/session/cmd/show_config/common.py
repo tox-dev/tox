@@ -3,6 +3,7 @@ from __future__ import annotations  # simplint: ignore[catch-all-module]  # shar
 __lazy_modules__ = [
     "pathlib",
     "tox.config.loader.native",
+    "tox.report",
 ]
 
 import os
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tox.config.loader.native import to_native
+from tox.report import HandledError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -109,9 +111,15 @@ def write_output_file(output_file: Path, output: str) -> None:
     :param output_file: the file to write to
     :param output: the text to write
 
+    :raises tox.report.HandledError: when the file cannot be written
+
     """
-    output_file.parent.mkdir(parents=True, exist_ok=True)
-    output_file.write_text(f"{output}\n", encoding="utf-8")
+    try:
+        output_file.parent.mkdir(parents=True, exist_ok=True)
+        output_file.write_text(f"{output}\n", encoding="utf-8")
+    except OSError as exception:
+        msg = f"could not write the configuration to {output_file}: {exception}"
+        raise HandledError(msg) from exception
 
 
 __all__ = [

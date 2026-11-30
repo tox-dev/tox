@@ -652,3 +652,27 @@ def test_show_config_output_file_creates_missing_parent_dir(
     out = project.path / "reports" / "nested" / "out.txt"
     project.run("c", "-e", "py", "-k", "env_name", "--format", config_format, "-o", str(out)).assert_success()
     assert out.read_text() == expected
+
+
+@pytest.mark.parametrize("config_format", ["ini", "json", "toml"])
+def test_show_config_output_file_is_a_directory(tox_project: ToxProjectCreator, config_format: str) -> None:
+    project = tox_project({"tox.toml": '[env_run_base]\npackage = "skip"\n'})
+    out = project.path / "out"
+    out.mkdir()
+
+    outcome = project.run("c", "-e", "py", "-k", "env_name", "--format", config_format, "-o", str(out))
+
+    outcome.assert_failed(code=-2)
+    assert f"HandledError| could not write the configuration to {out}:" in outcome.out
+
+
+def test_show_config_output_file_parent_is_a_file(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": '[env_run_base]\npackage = "skip"\n'})
+    blocker = project.path / "blocker"
+    blocker.touch()
+    out = blocker / "out.txt"
+
+    outcome = project.run("c", "-e", "py", "-k", "env_name", "-o", str(out))
+
+    outcome.assert_failed(code=-2)
+    assert f"HandledError| could not write the configuration to {out}:" in outcome.out

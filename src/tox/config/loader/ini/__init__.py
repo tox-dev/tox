@@ -145,14 +145,14 @@ class IniLoader(StrConvert, Loader[str]):
                 reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(conf, self)
                 if not recursive:
                     return replace_once(conf, reference, raw_, args_)
-                if of_type in {PythonDeps, PythonConstraints}:
+                if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)):
                     return replace_requirement_lines(
                         conf,
                         reference,
                         raw_,
                         args_,
                         callbacks=RequirementLineCallbacks(
-                            validate_options=PythonDeps.validate_requirement_options,
+                            validate_options=of_type.validate_requirement_options,
                             protect_host_value=protect_env_variables,
                         ),
                     )
@@ -174,14 +174,14 @@ class IniLoader(StrConvert, Loader[str]):
     @override
     def substitute(self, value: str, conf: Config, args: ConfigLoadArgs, *, of_type: type[V] | UnionType) -> str:
         reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(conf, self)
-        if of_type in {PythonDeps, PythonConstraints}:
+        if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)):
             return replace_requirement_lines(
                 conf,
                 reference,
                 value,
                 args,
                 callbacks=RequirementLineCallbacks(
-                    validate_options=PythonDeps.validate_requirement_options,
+                    validate_options=of_type.validate_requirement_options,
                     protect_host_value=protect_env_variables,
                 ),
             )

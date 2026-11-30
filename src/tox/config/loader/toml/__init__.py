@@ -148,7 +148,9 @@ class TomlLoader(Loader[TomlTypes]):
             loader=self,
             args=args,
             program_depth=2 if of_type == list[Command] else 1 if of_type == Command else None,
-            requirement_entries=of_type in {PythonDeps, PythonConstraints},
+            requirement_type=(
+                of_type if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)) else None
+            ),
         )
         result = self.to(unroll(raw, skip_str=True) if delay_replace else unroll(raw), of_type, factory)
         if delay_replace and conf is not None:  # the core section supports no replacement
@@ -178,14 +180,14 @@ class TomlLoader(Loader[TomlTypes]):
     @override
     def substitute(self, value: str, conf: Config, args: ConfigLoadArgs, *, of_type: type[_V] | UnionType) -> str:
         reference: Final[TomlReplaceLoader] = TomlReplaceLoader(conf, self)
-        if of_type in {PythonDeps, PythonConstraints}:
+        if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)):
             return replace_requirement_lines(
                 conf,
                 reference,
                 value,
                 args,
                 callbacks=RequirementLineCallbacks(
-                    validate_options=PythonDeps.validate_requirement_options,
+                    validate_options=of_type.validate_requirement_options,
                     protect_host_value=protect_env_variables,
                 ),
             )
