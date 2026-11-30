@@ -1233,11 +1233,14 @@ class _EntriesReplacer(Replacer):
             else (part, False)
             for part in value
         ]
+        self._check_separators(value, replaced)
+        return [text for text, _ in replaced]
+
+    def _check_separators(self, value: MatchArg, replaced: Sequence[tuple[str, bool]]) -> None:
         for at, (text, resolved) in enumerate(replaced):
             if resolved and self._shares_entry(value, at) and any(char in text for char in self.separators):
                 msg = "a substitution within an entry cannot add an entry separator"
                 raise ValueError(msg)
-        return [text for text, _ in replaced]
 
     def _shares_entry(self, value: MatchArg, at: int) -> bool:
         return self._has_text(reversed(value[:at]), -1) or self._has_text(value[at + 1 :], 0)
@@ -1252,6 +1255,18 @@ class _EntriesReplacer(Replacer):
             if text != part:
                 return False
         return False
+
+    @override
+    def _flatten_arg(self, value: MatchArg, replaced: Sequence[str]) -> str:
+        # An expression left unresolved keeps its literal text, so only a changed text counts as substituted.
+        self._check_separators(
+            value,
+            [
+                (text, isinstance(part, MatchExpression) and text != self._literal_match(part))
+                for part, text in zip(value, replaced, strict=True)
+            ],
+        )
+        return super()._flatten_arg(value, replaced)
 
     @override
     def join_value(self, value: MatchArg) -> str:
