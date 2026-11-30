@@ -803,15 +803,16 @@ def test_shebang_resolved_from_request_cwd(
 
 
 @pytest.mark.parametrize(
-    ("cmd", "path_prefix"),
+    ("cmd", "path", "found_in"),
     [
-        pytest.param("tool", "", id="bare-name"),
-        pytest.param("tool.EXE", "", id="name-with-extension"),
-        pytest.param("tool", os.pathsep, id="empty-path-entry"),
+        pytest.param("tool", "{on_path}", "on_path", id="bare-name"),
+        pytest.param("tool.EXE", "{on_path}", "on_path", id="name-with-extension"),
+        pytest.param("tool", "{pathsep}{on_path}", "on_path", id="empty-path-entry"),
+        pytest.param("tool", ".", "start", id="explicit-dot-path-entry"),
     ],
 )
-def test_windows_lookup_skips_start_directory(
-    tmp_path: Path, monkeypatch: MonkeyPatch, mocker: MockerFixture, cmd: str, path_prefix: str
+def test_windows_lookup_searches_only_path(
+    tmp_path: Path, monkeypatch: MonkeyPatch, mocker: MockerFixture, cmd: str, path: str, found_in: str
 ) -> None:
     mocker.patch.object(execute, "sys", mocker.create_autospec(sys, platform="win32"))
     for folder in ("start", "on_path"):
@@ -821,7 +822,10 @@ def test_windows_lookup_skips_start_directory(
     request: Final[ExecuteRequest] = ExecuteRequest(
         cmd=[cmd],
         cwd=tmp_path,
-        env={"PATH": f"{path_prefix}{tmp_path / 'on_path'}", "PATHEXT": os.pathsep.join((".COM", ".EXE"))},
+        env={
+            "PATH": path.format(on_path=tmp_path / "on_path", pathsep=os.pathsep),
+            "PATHEXT": os.pathsep.join((".COM", ".EXE")),
+        },
         stdin=StdinSource.OFF,
         run_id="",
         allow=["tool*"],
@@ -831,7 +835,7 @@ def test_windows_lookup_skips_start_directory(
         request, mocker.create_autospec(ExecuteOptions), writer, writer
     )
 
-    assert instance.cmd == [str(tmp_path / "on_path" / "tool.EXE")]
+    assert instance.cmd == [str(tmp_path / found_in / "tool.EXE")]
 
 
 def test_windows_name_missing_from_path_is_not_started(

@@ -249,7 +249,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         names = [base] if has_extension else [base + ext for ext in extensions]
         for entry in filter(None, path.split(os.pathsep)):
             for name in names:
-                if (candidate := Path(entry) / name).is_file():
+                if (candidate := Path(entry).absolute() / name).is_file():
                     return str(candidate)
         return None
 
