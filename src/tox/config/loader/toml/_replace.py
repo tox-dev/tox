@@ -231,8 +231,13 @@ class Unroll:
 
     def _replace_ref(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool = False) -> TomlTypes:
         if self.conf is not None and (env := value.get("env")) and (key := value.get("key")):
+            source = self.conf.get_env(cast("str", env))
+            if key in {"set_env", "setenv"}:
+                # the loaded set_env holds resolved values and tox's variables for its own environment, so sharing it
+                # would let an include re-parse a resolved value as new lines
+                return cast("TomlTypes", source.configured_set_env(self.args.chain))
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
-            return self._to_raw(self.conf.get_env(cast("str", env))[cast("str", key)])
+            return self._to_raw(source[cast("str", key)])
         if of := value.get("of"):
             validated_of = validate(of, list[str])
             if (path := self.loader.section.SEP.join(validated_of)) in self._refs:

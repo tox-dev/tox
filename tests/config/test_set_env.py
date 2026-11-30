@@ -1323,6 +1323,19 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             id="toml-self-ref",
         ),
         pytest.param(
+            "toml",
+            """
+            [env_run_base]
+            package = "skip"
+            [env.py]
+            set_env = { replace = "ref", env = "other", key = "set_env" }
+            [env.other]
+            set_env = { replace = "ref", env = "py", key = "set_env" }
+            """,
+            "py: failed to load other.set_env: circular chain detected env.py.set_env, env.other.set_env",
+            id="toml-env-ref-cycle",
+        ),
+        pytest.param(
             "ini",
             """
             [testenv]
@@ -1423,6 +1436,24 @@ _INCLUDE_ENV: Final[list[pytest.ParameterSet]] = [
         """,
         id="toml-string",
     ),
+    pytest.param(
+        "toml",
+        """
+        [env_run_base]
+        package = "skip"
+        [env.source.set_env]
+        MESSAGE = "{env:HOST_MESSAGE}"
+        NAME = "{env_name}"
+        ESCAPED = "a;b"
+        NEVER = { value = "1", marker = "sys_platform == 'nonexistent'" }
+        FACTOR = { replace = "if", condition = "factor.source", then = "other", else = "" }
+        [env.other]
+        set_env = { replace = "ref", env = "source", key = "set_env" }
+        [env.py]
+        set_env = "{[env.other]set_env}"
+        """,
+        id="toml-string-of-ref",
+    ),
 ]
 
 
@@ -1481,6 +1512,49 @@ def test_set_env_include_env_without_set_env(eval_set_env: EvalSetEnv) -> None:
         "[testenv]\npackage=skip\n[testenv:other]\n[testenv:py]\nset_env=\n {[testenv:other]set_env}\n A=1"
     )
     assert eval_set_env(config).load("A") == "1"
+
+
+_REF_ENV: Final[str] = """
+[env_run_base]
+package = "skip"
+[env.source]
+set_env = { MESSAGE = "{env:HOST_MESSAGE:}", ARGS = "{posargs}", NAME = "{env_name}" }
+[env.other]
+set_env = { replace = "ref", env = "source", key = "set_env" }
+[env.py]
+set_env = "{[env.other]set_env}"
+"""
+
+
+@pytest.mark.parametrize("envs", ["other,source", "source,other"])
+def test_set_env_toml_ref_env_is_not_shared(tox_project: ToxProjectCreator, envs: str) -> None:
+    result: Final[ToxRunOutcome] = tox_project({"tox.toml": _REF_ENV}).run("c", "-k", "set_env", "-e", envs)
+
+    result.assert_success()
+    loaded: Final[list[SetEnv]] = [result.env_conf(name).get("set_env", SetEnv) for name in ("other", "source")]
+    assert [(set_env.load("NAME"), set_env.load("TOX_ENV_NAME")) for set_env in loaded] == [
+        ("source", "other"),
+        ("source", "source"),
+    ]
+
+
+@pytest.mark.parametrize("envs", ["py", "other,py", "source,other,py"])
+def test_set_env_toml_ref_env_included_as_written(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, envs: str
+) -> None:
+    monkeypatch.setenv("HOST_MESSAGE", "subject\nINJECTED=1")
+    monkeypatch.setenv("SECRET", "s3cret")
+
+    result: Final[ToxRunOutcome] = tox_project({"tox.toml": _REF_ENV}).run(
+        "c", "-k", "set_env", "-e", envs, "--", "{env:SECRET}"
+    )
+
+    result.assert_success()
+    set_env: Final[SetEnv] = result.env_conf("py").get("set_env", SetEnv)
+    assert ("INJECTED" in set_env, {key: set_env.load(key) for key in ("MESSAGE", "ARGS", "NAME")}) == (
+        False,
+        {"MESSAGE": "subject\nINJECTED=1", "ARGS": "'{env:SECRET}'", "NAME": "py"},
+    )
 
 
 def test_set_env_unresolved_include_line(eval_set_env: EvalSetEnv) -> None:
