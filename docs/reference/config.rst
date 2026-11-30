@@ -2734,7 +2734,8 @@ extends:
        tox c -e test -k extras -x testenv.extras=blue
 
     The referencing environment reads the override text as written, like the overridden section does: comment
-    stripping and factor filtering apply to the file only. A ``#`` in an override needs no ``\#`` escape, so
+    stripping, ``\#`` unescaping and factor filtering apply to the file only. A ``#`` in an override needs no ``\#``
+    escape, and one written stays in the value, so
     ``-x 'testenv.deps=pkg @ https://host/pkg.whl#sha256=...'`` keeps its hash pin in ``test`` too.
 
 Escaping dots in override keys
