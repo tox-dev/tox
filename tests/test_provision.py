@@ -716,6 +716,24 @@ def test_provision_acquires_file_lock(tox_project: ToxProjectCreator) -> None:
     assert lock_held_during_provision.get("held") is True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_provision_work_dir_link_to_foreign_dir(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("keep")
+    (project.path / ".tox").symlink_to(outside, target_is_directory=True)
+    execute_calls = project.patch_execute(lambda _request: 0)
+
+    result = project.run("r")
+
+    result.assert_failed()
+    assert f"{project.path / '.tox'} links the work directory to a directory tox did not create" in result.out
+    assert "Traceback" not in result.out + result.err
+    assert [entry.name for entry in outside.iterdir()] == ["keep"]
+    execute_calls.assert_not_called()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_provision_locks_legacy_work_dir_before_provisioned_tox(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
