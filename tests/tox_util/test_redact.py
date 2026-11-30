@@ -133,6 +133,9 @@ def test_redact_argv_does_not_mask_space_separated_value() -> None:
         pytest.param("badoverride;--password=hunter2", "badoverride;--password=*******", id="semicolon-delimiter"),
         pytest.param("--password=hun;ter2", "--password=********", id="semicolon-value"),
         pytest.param("--password;extra=foo", "--password;extra=***", id="semicolon-flag-name"),
+        pytest.param("'a\\n--token=abc'", "'a\\n--token=****", id="after-escaped-line-feed"),
+        pytest.param("'a\\x0b--token=abc'", "'a\\x0b--token=****", id="after-escaped-vertical-tab"),
+        pytest.param("'a\\u2028--token=abc'", "'a\\u2028--token=****", id="after-escaped-line-separator"),
     ],
 )
 def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -> None:
@@ -153,6 +156,7 @@ def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -
         pytest.param("curl https://example.org && echo ok: done && git log --format=%an@%h", id="script-both-sides"),
         pytest.param("a @ https://example.invalid/a.whl, b @ https://example.invalid/b@v1", id="joined-requirements"),
         pytest.param("--deselect=tests/test_a.py::test[--token=1]", id="flag-inside-word"),
+        pytest.param("C:\\new\\x-token=1", id="backslash-escape-not-whitespace"),
     ],
 )
 def test_redact_argv_leaves_token_without_secret_flag_alone(token: str) -> None:
