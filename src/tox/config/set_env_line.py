@@ -25,7 +25,7 @@ def split_line(line: str) -> _SplitLine:
     """
     key, sep, rest = line.partition("=")
     if not sep:
-        msg = f"invalid line {line!r} in set_env"
+        msg = "invalid line in set_env, expected KEY=VALUE"
         raise ValueError(msg)
     if isinstance(line, HostText):
         rest = line.fragment(len(key) + 1)

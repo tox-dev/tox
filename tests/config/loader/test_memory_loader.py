@@ -77,11 +77,11 @@ def test_memory_loader(
 @pytest.mark.parametrize(
     ("value", "of_type", "msg"),
     [
-        pytest.param("m", int, "invalid literal for int", id="int"),
-        pytest.param({"m"}, set[int], "invalid literal for int", id="set"),
-        pytest.param(["m"], list[int], "invalid literal for int", id="list"),
-        pytest.param({"m": 1}, dict[int, int], "invalid literal for int", id="dict-key"),
-        pytest.param({1: "m"}, dict[int, int], "invalid literal for int", id="dict-value"),
+        pytest.param("m", int, "value cannot cast to <class 'int'>", id="int"),
+        pytest.param({"m"}, set[int], "value cannot cast to <class 'int'>", id="set"),
+        pytest.param(["m"], list[int], "value cannot cast to <class 'int'>", id="list"),
+        pytest.param({"m": 1}, dict[int, int], "value cannot cast to <class 'int'>", id="dict-key"),
+        pytest.param({1: "m"}, dict[int, int], "value cannot cast to <class 'int'>", id="dict-value"),
         pytest.param(object, Path, r"str(, bytes)? or (an )?os\.PathLike object", id="path"),
         pytest.param(1, Command, "1", id="command"),
         pytest.param(1, EnvList, "1", id="env-list"),

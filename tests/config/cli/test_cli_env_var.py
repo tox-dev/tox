@@ -177,10 +177,10 @@ def test_bad_env_var(
     parsed, _, __, ___, ____ = get_options()
     assert (parsed.verbose, parsed.quiet, parsed.verbosity) == (2, 0, 2)
     first = "env var TOX_VERBOSE='should-be-number' cannot be transformed to <class 'int'> because {}".format(
-        value_error("invalid literal for int() with base 10: 'should-be-number'"),
+        value_error("value cannot cast to <class 'int'>"),
     )
     second = "env var TOX_QUIET='1.00' cannot be transformed to <class 'int'> because {}".format(
-        value_error("invalid literal for int() with base 10: '1.00'"),
+        value_error("value cannot cast to <class 'int'>"),
     )
     capsys.readouterr()
     assert (caplog.messages[0], caplog.messages[1]) == (first, second)

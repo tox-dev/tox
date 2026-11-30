@@ -158,7 +158,7 @@ class PythonRun(Python, RunToxEnv, ABC):
         """
         pkg_type = self.conf.get("package", str)
         if pkg_type not in self._package_types:
-            msg = f"invalid package config type {pkg_type} requested, must be one of {', '.join(self._package_types)}"
+            msg = f"invalid package config type requested, must be one of {', '.join(self._package_types)}"
             raise HandledError(msg)
         return pkg_type
 

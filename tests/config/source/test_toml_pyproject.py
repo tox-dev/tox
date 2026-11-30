@@ -1167,7 +1167,7 @@ _CMD: Final[str] = 'commands = [["python", "--version"]]'
         pytest.param(
             f"base_python = 42\n{_CMD}",
             "base_python",
-            "42 cannot cast to list[str] | str",
+            "value cannot cast to list[str] | str",
             id="base-python-not-list",
         ),
         pytest.param(f"labels = 42\n{_CMD}", "labels", "42 is not list", id="labels-not-list"),

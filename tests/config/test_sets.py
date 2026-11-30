@@ -97,7 +97,7 @@ def test_config_bad_type(conf_builder: ConfBuilder) -> None:
     config_set.add_config(keys="crazy", of_type=TypeVar, default=TypeVar("V"), desc="crazy")  # ty: ignore[invalid-legacy-type-variable] # the test needs a type the converter cannot handle, to reach its error path
     with pytest.raises(HandledError) as context:
         assert config_set["crazy"]
-    assert str(context.value) == f"failed to load py39.crazy: something-bad cannot cast to {TypeVar!r}"
+    assert str(context.value) == f"failed to load py39.crazy: value cannot cast to {TypeVar!r}"
 
 
 def test_config_bad_dict(conf_builder: ConfBuilder) -> None:
@@ -106,10 +106,7 @@ def test_config_bad_dict(conf_builder: ConfBuilder) -> None:
     config_set.add_config(keys="bad_dict", of_type=dict[str, str], default={}, desc="bad_dict")
     with pytest.raises(HandledError) as context:
         assert config_set["bad_dict"]
-    assert (
-        str(context.value)
-        == "failed to load py39.bad_dict: dictionary lines must be of form key=value, found 'something'"
-    )
+    assert str(context.value) == "failed to load py39.bad_dict: dictionary lines must be of form key=value"
 
 
 def test_config_bad_bool(conf_builder: ConfBuilder) -> None:
@@ -117,7 +114,7 @@ def test_config_bad_bool(conf_builder: ConfBuilder) -> None:
     config_set.add_config(keys="bad_bool", of_type=bool, default=False, desc="bad_bool")
     with pytest.raises(HandledError) as context:
         assert config_set["bad_bool"]
-    error = "value 'whatever' cannot be transformed to bool, valid: , 0, 1, false, no, off, on, true, yes"
+    error = "value cannot be transformed to bool, valid: , 0, 1, false, no, off, on, true, yes"
     assert str(context.value) == f"failed to load py39.bad_bool: {error}"
 
 
