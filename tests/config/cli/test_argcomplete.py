@@ -83,24 +83,28 @@ def test_argcomplete_project_from_typed_line(
 
 
 @pytest.mark.parametrize(
-    "arguments",
+    ("arguments", "additional_configs"),
     [
-        pytest.param("--conf='{project}/tox.ini' --", id="long-conf"),
-        pytest.param("-c='{project}/tox.ini' --e", id="short-conf"),
-        pytest.param("-c'{project}/tox.ini' --e", id="attached-conf"),
-        pytest.param("--root='{project}' --", id="root"),
-        pytest.param("--conf '{project}/tox.ini' --", id="separate-conf"),
-        pytest.param("--conf='{project}/tox.ini' -v", id="current-short-option"),
+        pytest.param("--conf='{project}/tox.ini' --", ("tox.ini",), id="long-conf"),
+        pytest.param("-c='{project}/tox.ini' --e", ("tox.ini",), id="short-conf"),
+        pytest.param("-c'{project}/tox.ini' --e", ("tox.ini",), id="attached-conf"),
+        pytest.param("--root='{project}' --", (), id="root"),
+        pytest.param("--conf '{project}/tox.ini' --", ("tox.ini",), id="separate-conf"),
+        pytest.param("--conf='{project}/tox.ini' -v", ("tox.ini",), id="current-short-option"),
     ],
 )
 def test_argcomplete_keeps_completed_project_option(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, arguments: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    arguments: str,
+    additional_configs: tuple[str, ...],
 ) -> None:
     config = tmp_path / "selected project" / "tox.ini"
     config.parent.mkdir()
     config.touch()
-    if not arguments.startswith("--root="):  # --root controls the fallback when there is no local config
-        (tmp_path / "tox.ini").touch()
+    for relative in additional_configs:
+        (tmp_path / relative).touch()
     monkeypatch.chdir(tmp_path)
     line = f"tox {arguments.format(project=config.parent.as_posix())}"
     monkeypatch.setenv("_ARGCOMPLETE", "1")
