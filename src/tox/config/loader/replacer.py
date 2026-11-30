@@ -575,16 +575,24 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         return f"{{{_ARG_DELIMITER.join(args)}}}"
 
     def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
-        return self._replace_flattened(value, [self._flatten_arg(arg) for arg in value.expr])
-
-    def _replace_flattened(self, value: MatchExpression, flattened_args: list[str]) -> tuple[str, bool]:
+        flattened_args: Final[list[str]] = [self._flatten_arg(arg) for arg in value.expr]
         replace_value: Final[str | ConfigDefault | None] = self._replace_args(flattened_args)
         if replace_value is not None:
             return replace_value if isinstance(replace_value, str) else replace_value.text, True
-        self.conf.reject_package_discovery()
-        # Preserve unmatched braces for factor expressions such as {py39,py38}-{,dep}.
-        literal: Final[str] = f"{_REPLACE_START}{_ARG_DELIMITER.join(flattened_args)}{_REPLACE_END}"
-        return HostText(literal) if value.host else literal, False
+        return self._unresolved(value, flattened_args), False
+
+    def _flatten_arg(self, value: MatchArg) -> str:
+        return self.join(value)
+
+    def join(self, value: MatchArg) -> str:
+        """Join the parts of a replaced value into one value.
+
+        :param value: the parts to join
+
+        :returns: the joined value
+
+        """  # simplint: ignore[function-docstring] existing replacer docs
+        return HostText.from_parts(self(value))
 
     def _replace_args(self, flattened_args: list[str]) -> str | None:
         # Isolate chain updates from adjacent substitutions (#2869).
@@ -634,18 +642,11 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         nested.root = self.root
         return nested
 
-    def _flatten_arg(self, value: MatchArg) -> str:
-        return self.join(value)
-
-    def join(self, value: MatchArg) -> str:
-        """Join the parts of a replaced value into one value.
-
-        :param value: the parts to join
-
-        :returns: the joined value
-
-        """  # simplint: ignore[function-docstring] existing replacer docs
-        return HostText.from_parts(self(value))
+    def _unresolved(self, value: MatchExpression, flattened_args: list[str]) -> str:
+        self.conf.reject_package_discovery()
+        # Preserve unmatched braces for factor expressions such as {py39,py38}-{,dep}.
+        literal: Final[str] = f"{_REPLACE_START}{_ARG_DELIMITER.join(flattened_args)}{_REPLACE_END}"
+        return HostText(literal) if value.host else literal
 
     def expand(self, value: str | MatchExpression) -> str:
         """Resolve the replacements of a value, up to the maximum depth.
@@ -1194,31 +1195,36 @@ class _EntriesReplacer(Replacer):
         return [text for text, _ in self._replace_parts(value)]
 
     def _replace_parts(self, value: MatchArg) -> list[tuple[str, bool]]:
-        replaced: Final[list[tuple[str, bool]]] = [
-            ((self._literal_match(part), False) if self.root.depth_exhausted else self._replace_match(part))
-            if isinstance(part, MatchExpression)
-            else (part, False)
-            for part in value
-        ]
+        # a loop, not a comprehension: on Python 3.11 each comprehension adds a frame to every nesting level
+        replaced: Final[list[tuple[str, bool]]] = []
+        for part in value:
+            if not isinstance(part, MatchExpression):
+                replaced.append((part, False))
+            elif self.root.depth_exhausted:
+                replaced.append((self._literal_match(part), False))
+            else:
+                replaced.append(self._replace_match(part))
         self._check_separators(value, replaced)
         return replaced
 
     @override
     def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
-        args: Final[list[list[tuple[str, bool]]]] = [self._replace_parts(arg) for arg in value.expr]
-        text, resolved = self._replace_flattened(
-            value, [HostText.from_parts([part for part, _ in arg]) for arg in args]
-        )
-        if not resolved:
-            # Braces that stay text are part of an entry, and so is what is substituted between them.
-            parts: Final[list[str | MatchExpression]] = [_REPLACE_START]
-            replaced: Final[list[tuple[str, bool]]] = [(_REPLACE_START, False)]
-            for at, (arg, arg_replaced) in enumerate(zip(value.expr, args, strict=True)):
-                delimiter = _ARG_DELIMITER if at + 1 < len(args) else _REPLACE_END
-                parts.extend((*arg, delimiter))
-                replaced.extend((*arg_replaced, (delimiter, False)))
-            self._check_separators(parts, replaced)
-        return text, resolved
+        args: Final[list[list[tuple[str, bool]]]] = []
+        for arg in value.expr:
+            args.append(self._replace_parts(arg))
+        flattened_args: Final[list[str]] = [HostText.from_parts([part for part, _ in arg]) for arg in args]
+        # calls _replace_args directly: on Python 3.11 every extra frame per nesting level counts against the limit
+        if (replace_value := self._replace_args(flattened_args)) is not None:
+            return replace_value, True
+        # Braces that stay text are part of an entry, and so is what is substituted between them.
+        parts: Final[list[str | MatchExpression]] = [_REPLACE_START]
+        replaced: Final[list[tuple[str, bool]]] = [(_REPLACE_START, False)]
+        for at, (arg, arg_replaced) in enumerate(zip(value.expr, args, strict=True)):
+            delimiter = _ARG_DELIMITER if at + 1 < len(args) else _REPLACE_END
+            parts.extend((*arg, delimiter))
+            replaced.extend((*arg_replaced, (delimiter, False)))
+        self._check_separators(parts, replaced)
+        return self._unresolved(value, flattened_args), False
 
     def _check_separators(self, value: MatchArg, replaced: Sequence[tuple[str, bool]]) -> None:
         for at, (text, resolved) in enumerate(replaced):
