@@ -508,6 +508,7 @@ def lint_only_project(tox_project: ToxProjectCreator) -> ToxProject:
     [
         pytest.param("cpython313", "cpython313", id="cpython"),
         pytest.param("cpython-3.13", "3.13", id="cpython-dash-version"),
+        pytest.param("py3.12", "py3.12", id="dotted-minor-version"),
         pytest.param("graalpy311", "graalpy311", id="graalpy"),
         pytest.param("jython2.7", "jython2.7", id="jython"),
         pytest.param("rustpython3", "rustpython3", id="rustpython"),
@@ -530,6 +531,14 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
 
     outcome.assert_failed(code=-2)
     assert "provided environments not found in configuration file:\ncython313" in outcome.out
+
+
+@pytest.mark.parametrize("env_name", ["py3.12.1", "3.12.1", "3.12.0t", "py3.11.4-lint"])
+def test_undeclared_patch_version_env_rejected(lint_only_project: ToxProject, env_name: str) -> None:
+    outcome = lint_only_project.run("c", "-e", env_name)
+
+    outcome.assert_failed(code=-2)
+    assert f"provided environments not found in configuration file:\n{env_name}" in outcome.out
 
 
 @pytest.mark.parametrize(

@@ -238,7 +238,7 @@ _DYNAMIC_ENV_FACTORS: Final[re.Pattern[str]] = re.compile(
     (?:                                # version group
         (?:
             (?: \d                     # major digit
-                (?: \. \d+ (?: \. \d+ )? )?  # optional minor.patch
+                (?: \. \d+ )?          # optional minor (base_python does not read a patch level)
             )
             | \d+                    # or just digits
         )
