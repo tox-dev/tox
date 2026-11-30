@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import socket
 import sys
 from argparse import Namespace
@@ -518,6 +519,32 @@ def test_recursive_requirement_url_redacts_credentials(tmp_path: Path, mocker: M
     with pytest.raises(
         ValueError, match=r"^recursive requirements include: https://\*+@example\.com/requirements\.txt$"
     ):
+        _ = RequirementsFile(tmp_path / "root.txt", constraint=False).requirements
+
+
+@pytest.mark.parametrize("flag", ["-r", "-c"])
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        pytest.param("ftp://ci:hunter2@host/c.txt", "ftp for requirements file ftp://**********@host/c.txt", id="ftp"),
+        pytest.param(
+            "git+https://ci:hunter2@host/c.txt",
+            "git+https for requirements file git+https://**********@host/c.txt",
+            id="git-https",
+        ),
+        pytest.param("SFTP://host/c.txt", "SFTP for requirements file SFTP://host/c.txt", id="upper-case"),
+    ],
+)
+def test_unsupported_url_scheme(tmp_path: Path, flag: str, url: str, message: str) -> None:
+    (tmp_path / "root.txt").write_text(f"{flag} {url}\n")
+    with pytest.raises(ValueError, match=rf"^unsupported URL scheme {re.escape(message)}$"):
+        _ = RequirementsFile(tmp_path / "root.txt", constraint=False).requirements
+
+
+def test_unsupported_url_scheme_masks_secret_env_var(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIVATE_URL", "ftp://host/hunter2.txt")
+    (tmp_path / "root.txt").write_text("-c ${PRIVATE_URL}\n")
+    with pytest.raises(ValueError, match=r"^unsupported URL scheme ftp for requirements file \*{22}$"):
         _ = RequirementsFile(tmp_path / "root.txt", constraint=False).requirements
 
 

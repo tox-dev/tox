@@ -1220,6 +1220,35 @@ def test_pip_install_missing_nested_file_redacts_secret(
 
 
 @pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        pytest.param("deps", "-r ${PRIVATE_URL}", id="deps"),
+        pytest.param("constraints", "${PRIVATE_URL}", id="constraints"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("url", "scheme"),
+    [
+        pytest.param("ftp://ci:magic@host/c.txt", "ftp", id="ftp"),
+        pytest.param("git+https://ci:magic@host/c.txt", "git+https", id="git-https"),
+    ],
+)
+def test_pip_install_unsupported_url_scheme_redacts_secret(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, field: str, value: str, url: str, scheme: str
+) -> None:
+    monkeypatch.setenv("PRIVATE_URL", url)
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": f"[testenv]\npackage=skip\npass_env=PRIVATE_URL\n{field}={value}"
+    })
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    assert f"unsupported URL scheme {scheme} for requirements file {'*' * len(url)}" in result.out
+    assert "magic" not in result.out
+
+
+@pytest.mark.parametrize(
     ("ini", "expected"),
     [
         pytest.param("", "${PKG_HOST}", id="not-passed"),

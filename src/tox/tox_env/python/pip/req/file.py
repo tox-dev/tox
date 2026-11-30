@@ -61,6 +61,14 @@ _SCHEME_RE: Final[re.Pattern[str]] = re.compile(
     """,
     re.VERBOSE | re.IGNORECASE,
 )
+_ANY_SCHEME_RE: Final[re.Pattern[str]] = re.compile(
+    r"""
+    ^                                       # start of string
+    (?P<scheme> [a-z] [a-z0-9+.-]+ )        # URL scheme, two or more characters so a drive letter does not match
+    ://                                     # authority separator
+    """,
+    re.VERBOSE | re.IGNORECASE,
+)
 _BOMS: Final[tuple[tuple[bytes, str], ...]] = (
     (codecs.BOM_UTF8, "utf-8"),
     (codecs.BOM_UTF32_BE, "utf-32-be"),
@@ -187,10 +195,7 @@ class RequirementsFile:
                     nested_constraint, req_path = False, line.opts.requirements[0]
                 else:
                     nested_constraint, req_path = True, line.opts.constraints[0]
-                if _SCHEME_RE.search(filename):  # original file is over http
-                    req_path = urllib.parse.urljoin(filename, req_path)  # do a url join so relative paths work
-                elif not _SCHEME_RE.search(req_path):  # original file and nested file are paths
-                    req_path = str(Path(filename).parent / req_path)  # do a join so relative paths work
+                req_path = self._resolve_include(filename, req_path)
                 if recurse:
                     # internal access within the requirements parser
                     yield from self._req_parser._parse_and_recurse(  # ruff:ignore[private-member-access]
@@ -379,6 +384,33 @@ class RequirementsFile:
             options = StrConvert.protect_windows_path_backslashes(options)
         return shlex.split(options)
 
+    def _resolve_include(self, filename: str, req_path: str) -> str:
+        if (url := _ANY_SCHEME_RE.match(req_path)) and not _SCHEME_RE.match(req_path):
+            # a path join would rewrite :// to :/ and defeat the exact-value secret mask
+            msg = (
+                f"unsupported URL scheme {url['scheme']} for requirements file "
+                f"{redact_argv([self.redact(req_path)])[0]}"
+            )
+            raise ValueError(msg)
+        if _SCHEME_RE.search(filename):  # original file is over http
+            return urllib.parse.urljoin(filename, req_path)  # do a url join so relative paths work
+        if not _SCHEME_RE.search(req_path):  # original file and nested file are paths
+            return str(Path(filename).parent / req_path)  # do a join so relative paths work
+        return req_path
+
+    def redact(self, text: str) -> str:
+        """Replace the secret values in a text with a placeholder.
+
+        :param text: the text to redact
+
+        :returns: the redacted text
+
+        """
+        secrets: Final[dict[str, str]] = self._secrets | self._req_parser._secrets  # ruff:ignore[private-member-access]  # nested files
+        for value in sorted(secrets, key=len, reverse=True):  # longest first, as a value may contain another one
+            text = text.replace(value, secrets[value])
+        return text
+
     @property
     def _req_parser(self) -> RequirementsFile:
         return self
@@ -490,19 +522,6 @@ class RequirementsFile:
         for feature in getattr(opt, "features_enabled", []):
             yield "--use-feature", feature
         yield from _binary_option_groups(opt)
-
-    def redact(self, text: str) -> str:
-        """Replace the secret values in a text with a placeholder.
-
-        :param text: the text to redact
-
-        :returns: the redacted text
-
-        """
-        secrets: Final[dict[str, str]] = self._secrets | self._req_parser._secrets  # ruff:ignore[private-member-access]  # nested files
-        for value in sorted(secrets, key=len, reverse=True):  # longest first, as a value may contain another one
-            text = text.replace(value, secrets[value])
-        return text
 
 
 class _ParsedLine:
