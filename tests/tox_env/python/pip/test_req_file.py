@@ -12,11 +12,14 @@ from packaging.requirements import Requirement
 from tox.config.loader.native import to_native
 from tox.config.loader.str_convert import StrConvert
 from tox.config.loader.stringify import stringify
+from tox.config.types import Command
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from tests.conftest import ToxIniCreator
+    from tox.config.sets import ConfigSet
     from tox.pytest import ToxProjectCreator, ToxRunOutcome
 
 _BACKSLASH_ESCAPE: Final[pytest.MarkDecorator] = pytest.mark.skipif(
@@ -489,6 +492,84 @@ def test_deps_reference_in_command_keeps_substituted_operand(
     assert [command.args for command in result.env_conf("py")["commands"]] == [
         ["pip", "download", "-f", "wheels --index-url=https://x/simple", "pkg"]
     ]
+
+
+@pytest.mark.parametrize(
+    ("version", "requirement"),
+    [
+        pytest.param('1; "--pre"!=os_name', 'pkg==1; "--pre"!=os_name', id="marker-string"),
+        pytest.param("1; 'a b' in os_name", "pkg==1; 'a b' in os_name", id="marker-blank"),
+        pytest.param("1\t--pre", "pkg==1\t--pre", id="tab"),
+        pytest.param("1 # --pre", "pkg==1", id="comment"),
+    ],
+)
+@pytest.mark.parametrize(
+    "reference",
+    [
+        pytest.param("{deps}", id="local"),
+        pytest.param("{[testenv:inherits]deps}", id="inherited"),
+        pytest.param("{[testenv]deps}", id="section"),
+        pytest.param("{[testenv:own]deps}", id="other-section"),
+    ],
+)
+def test_deps_reference_in_command_keeps_substituted_requirement(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, reference: str, version: str, requirement: str
+) -> None:
+    monkeypatch.setenv("VERSION", version)
+    deps: Final[str] = "deps =\n  pkg=={env:VERSION}\n  -e .\n"
+    ini: Final[str] = f"[testenv:inherits]\n[testenv:own]\n{deps}[testenv]\n{deps}commands = pip download {reference}"
+    result: Final[ToxRunOutcome] = tox_project({"tox.ini": ini}).run("c", "-e", "py", "-k", "commands")
+    result.assert_success()
+    assert [command.args for command in result.env_conf("py")["commands"]] == [
+        ["pip", "download", requirement, "-e", "."]
+    ]
+
+
+def test_deps_section_reference_in_core_command_stays_command_text(tox_ini_conf: ToxIniCreator) -> None:
+    core: Final[ConfigSet] = tox_ini_conf("[tox]\nrun = pip download {[testenv]deps}\n[testenv]\ndeps = a b").core
+    core.add_config("run", of_type=Command, default=Command(["pip"]), desc="core command")
+    assert core.get("run", Command).args == ["pip", "download", "a", "b"]
+
+
+def test_deps_reference_in_quoted_argument_keeps_requirement_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VERSION", '1; "--pre"!=os_name')
+    ini: Final[str] = '[testenv]\ndeps =\n  pkg=={env:VERSION}\n  -e .\ncommands = echo "{deps}"'
+    result: Final[ToxRunOutcome] = tox_project({"tox.ini": ini}).run("c", "-e", "py", "-k", "commands")
+    result.assert_success()
+    assert [command.args for command in result.env_conf("py")["commands"]] == [
+        ["echo", 'pkg==1; "--pre"!=os_name -e .']
+    ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "args"),
+    [
+        pytest.param('pkg; python_version < "3.13"', ['pkg; python_version < "3.13"'], id="marker"),
+        pytest.param(r"pkg @ file:///a\ b", [r"pkg @ file:///a\ b"], id="backslash"),
+        pytest.param('pkg; os_name != "a b" --pre', ['pkg; os_name != "a b"', "--pre"], id="option-after"),
+        pytest.param("pkg # note\n# note\nother", ["pkg", "other"], id="comment"),
+        pytest.param("-e .\n-r 'a b.txt'", ["-e", ".", "-r", "a b.txt"], id="option-lines"),
+    ],
+)
+def test_deps_lines_for_command_round_trip(tmp_path: Path, raw: str, args: list[str]) -> None:
+    python_deps: Final[PythonDeps] = PythonDeps(raw, tmp_path)
+    assert python_deps.lines() == raw.splitlines()
+    assert StrConvert.to_command(" ".join(["pip", *python_deps.lines(for_command=True)])).args == ["pip", *args]
+
+
+@pytest.mark.parametrize(
+    "reference", [pytest.param("{constraints}", id="local"), pytest.param("{[testenv]constraints}", id="section")]
+)
+def test_constraints_reference_in_command_drops_substituted_comment(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, reference: str
+) -> None:
+    monkeypatch.setenv("CONSTRAINTS", "c.txt # --pre")
+    ini: Final[str] = f"[testenv]\nconstraints = {{env:CONSTRAINTS}}\ncommands = pip download -c {reference}"
+    result: Final[ToxRunOutcome] = tox_project({"tox.ini": ini}).run("c", "-e", "py", "-k", "commands")
+    result.assert_success()
+    assert [command.args for command in result.env_conf("py")["commands"]] == [["pip", "download", "-c", "c.txt"]]
 
 
 @pytest.mark.parametrize(

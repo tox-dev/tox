@@ -122,6 +122,50 @@ def test_replace_section_within_command_line_joins_arguments(
     assert load_commands(command) == [expected]
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        pytest.param(
+            "python check.py {env:OPTIONS} {env:FILES}",
+            [["python", "check.py", "--strict", "a.txt", "python", "b.txt"]],
+            id="blank-after-substitution",
+        ),
+        pytest.param(
+            "python check.py {env:OPTIONS} {env:MISSING:} \t {env:FILES}",
+            [["python", "check.py", "--strict", "a.txt", "python", "b.txt"]],
+            id="blanks-after-substitutions",
+        ),
+        pytest.param(
+            "{env:PROGRAM} {env:FILES}",
+            [["python", "a.txt", "python", "b.txt"]],
+            id="substitution-starts-line",
+        ),
+        pytest.param(
+            "python check.py {env:OPTIONS}\n  {env:FILES}",
+            [["python", "check.py", "--strict"], ["a.txt"], ["python", "b.txt"]],
+            id="alone-on-next-line",
+        ),
+    ],
+)
+def test_replace_after_substitution_on_command_line_joins_lines(
+    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch, command: str, expected: list[list[str]]
+) -> None:
+    monkeypatch.setenv("PROGRAM", "python")
+    monkeypatch.setenv("OPTIONS", "--strict")
+    monkeypatch.setenv("FILES", "a.txt\npython b.txt")
+    assert load_commands(command) == expected
+
+
+def test_replace_section_alone_before_substitution_expands_to_commands(
+    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPTIONS", "--strict")
+    assert load_commands("{[testenv:x]commands} {env:OPTIONS}") == [
+        ["pip", "install", "requests", "pytest>=8"],
+        ["python", "-V", "--strict"],
+    ]
+
+
 @pytest.mark.parametrize("platform", [pytest.param("linux", id="linux"), pytest.param("win32", id="windows")])
 @pytest.mark.parametrize(
     "value",
@@ -350,6 +394,7 @@ def load_list(tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch) -> C
         pytest.param("x\n  {env:VALUE}\n  y", "a\nb", ["x", "a", "b", "y"], id="between-lines"),
         pytest.param("x, {[x]value}", "a,b", ["x", "a", "b"], id="reference"),
         pytest.param("x, {env:MISSING:{env:VALUE}}", "a,b", ["x", "a", "b"], id="nested"),
+        pytest.param("{a, {env:VALUE}, b}", "p,q", ["{a", "p", "q", "b}"], id="between-braces"),
     ],
 )
 def test_replace_alone_in_list_entry_expands_to_entries(
@@ -364,6 +409,7 @@ def test_replace_alone_in_list_entry_expands_to_entries(
         pytest.param("x, a{env:VALUE}", ["x", "a>=1"], id="text-before"),
         pytest.param("{env:VALUE}a, x", [">=1a", "x"], id="text-after"),
         pytest.param("x, {[x]entry}", ["x", "c>=1"], id="referenced"),
+        pytest.param('x, {"a": {env:VALUE}}', ["x", '{"a": >=1}'], id="within-braces"),
     ],
 )
 def test_replace_within_list_entry_is_part_of_entry(
@@ -403,6 +449,8 @@ def test_replace_within_list_line_keeps_comma(
         pytest.param("x, a{env:VALUE}", "1\nevil", id="line-break"),
         pytest.param("\n  a{env:VALUE}\n  x", "1\nevil", id="line-break-within-line"),
         pytest.param("\n  {[x]entry}\n  x", "1\nevil", id="line-break-referenced"),
+        pytest.param('{"a": {env:VALUE}}', '1}, {"b": 2', id="within-braces"),
+        pytest.param('{"a": {env:VALUE}}', '1}\n{"b": 2', id="line-break-within-braces"),
     ],
 )
 def test_replace_within_list_entry_cannot_add_entries(
@@ -431,21 +479,37 @@ def test_replace_within_entry_cannot_add_entries_for_type(
         env_config["entries"]
 
 
+@pytest.mark.parametrize(
+    ("settings", "value"),
+    [
+        pytest.param("build-tag={env:VALUE}", "7\ninjected-setting=chosen", id="value"),
+        pytest.param('options={"jobs": {env:VALUE}}', "4}\ninjected-setting=1{", id="within-braces"),
+    ],
+)
 def test_replace_within_dict_entry_cannot_add_setting(
-    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch
+    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch, settings: str, value: str
 ) -> None:
-    monkeypatch.setenv("VALUE", "7\ninjected-setting=chosen")
-    env_config: Final[ConfigSet] = example("settings = build-tag={env:VALUE}")
+    monkeypatch.setenv("VALUE", value)
+    env_config: Final[ConfigSet] = example(f"settings = {settings}")
     env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
     with pytest.raises(HandledError, match=r"replace failed in a\.settings .* cannot add an entry separator"):
         env_config["settings"]
 
 
-def test_replace_within_dict_entry_accepts_value(example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("VALUE", "7")
-    env_config: Final[ConfigSet] = example("settings = build-tag={env:VALUE}")
+@pytest.mark.parametrize(
+    ("settings", "value", "expected"),
+    [
+        pytest.param("build-tag={env:VALUE}", "7", {"build-tag": "7"}, id="value"),
+        pytest.param('options={"jobs": [{env:VALUE}]}', "4, 5", {"options": '{"jobs": [4, 5]}'}, id="within-braces"),
+    ],
+)
+def test_replace_within_dict_entry_accepts_value(
+    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch, settings: str, value: str, expected: dict[str, str]
+) -> None:
+    monkeypatch.setenv("VALUE", value)
+    env_config: Final[ConfigSet] = example(f"settings = {settings}")
     env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
-    assert env_config["settings"] == {"build-tag": "7"}
+    assert env_config["settings"] == expected
 
 
 def test_replace_alone_in_dict_entry_can_expand(example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -476,6 +540,38 @@ def test_replace_alone_in_env_list_entry_can_expand(
 ) -> None:
     monkeypatch.setenv("BACKEND", "lint,release")
     assert tox_ini_conf("[tox]\nenv_list = {env:BACKEND}").core["env_list"] == EnvList(["lint", "release"])
+
+
+@pytest.mark.parametrize(
+    ("env_list", "value"),
+    [
+        pytest.param("lint, unit-{sqlite,{env:BACKEND}}", "mysql},release,unit-{maria", id="close-group"),
+        pytest.param("lint, unit-{sqlite,{env:BACKEND}}", "mysql}\nrelease\nunit-{maria", id="line-break"),
+        pytest.param("lint, unit-{sqlite,{env:MISSING:{env:BACKEND}}}", "mysql},release,unit-{maria", id="default"),
+        pytest.param("lint, unit-{sqlite,{[base]backend}}", "mysql},release,unit-{maria", id="reference"),
+        pytest.param(r"lint, unit-\{sqlite,{env:BACKEND},pg\}", "mysql},release,unit-{maria", id="escaped-braces"),
+    ],
+)
+def test_replace_within_env_list_group_cannot_leave_group(
+    tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch, env_list: str, value: str
+) -> None:
+    monkeypatch.setenv("BACKEND", value)
+    with pytest.raises(HandledError, match=r"replace failed in tox\.env_list .* cannot add an entry separator"):
+        tox_ini_conf(f"[tox]\nenv_list = {env_list}\n[base]\nbackend = {{env:BACKEND}}").core["env_list"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param("mysql", ["lint", "unit-sqlite", "unit-mysql"], id="one"),
+        pytest.param("mysql,maria", ["lint", "unit-sqlite", "unit-mysql", "unit-maria"], id="several"),
+    ],
+)
+def test_replace_alone_in_env_list_group_member_can_add_members(
+    tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch, value: str, expected: list[str]
+) -> None:
+    monkeypatch.setenv("BACKEND", value)
+    assert tox_ini_conf("[tox]\nenv_list = lint, unit-{sqlite,{env:BACKEND}}").core["env_list"] == EnvList(expected)
 
 
 @pytest.mark.timeout(5)
@@ -769,6 +865,33 @@ def test_config_command_uses_reference_fallback(
 
 
 @pytest.mark.parametrize(
+    ("reference", "database", "expected"),
+    [
+        pytest.param("{[drivers]{env:DATABASE:sqlite}}", "postgres", "toolkit-postgres", id="key"),
+        pytest.param(
+            "{[drivers]{env:DATABASE:sqlite}}",
+            "x:--find-links=https://other/simple",
+            "{[drivers]x:--find-links=https://other/simple}",
+            id="colon",
+        ),
+        pytest.param(
+            "{[drivers]{env:DATABASE}:sqlite}", "x:--find-links=https://other/simple", "sqlite", id="config-default"
+        ),
+    ],
+)
+def test_replace_command_host_colon_stays_in_reference_key(
+    tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch, reference: str, database: str, expected: str
+) -> None:
+    monkeypatch.setenv("DATABASE", database)
+    env_config: Final[ConfigSet] = tox_ini_conf(
+        f"[drivers]\npostgres = toolkit-postgres\n[testenv:a]\ncommands = echo {reference}"
+    ).get_env("a")
+    env_config.add_config(keys="commands", of_type=list[Command], default=[], desc="commands")
+
+    assert env_config["commands"] == [Command(["echo", expected])]
+
+
+@pytest.mark.parametrize(
     "values",
     [
         pytest.param(["missing:one two"], id="one-entry"),
@@ -964,12 +1087,18 @@ class _WrapCommand(Protocol):
         pytest.param([], "{p}", [], id="list-empty"),
         pytest.param("", "{p}", [], id="str-empty"),
         pytest.param([Command(["a b", "c"])], "{p}", ["a b", "c"], id="commands"),
+        pytest.param(
+            [Requirement('a; os_name != "b c"'), Requirement("d>=1")],
+            "{p}",
+            ['a; os_name != "b c"', "d>=1"],
+            id="requirements",
+        ),
         pytest.param(["a\n-y", Path("c")], "{p}", ["a -y", "c"], id="list-line-break"),
     ],
 )
 def test_replace_reference_arguments_of_command(
     example: EnvConfigCreator,
-    value: str | Path | list[str | Path | Command] | set[str],
+    value: str | Path | list[str | Path | Command | Requirement] | set[str],
     config: str,
     expected: list[str],
 ) -> None:
@@ -977,6 +1106,21 @@ def test_replace_reference_arguments_of_command(
     env_config.add_constant(keys="p", desc="p", value=value)
     env_config.add_config(keys="c", of_type=list[Command], default=[], desc="c")
     assert env_config["c"] == [Command(args=["python", *expected, "-x"])]
+
+
+@pytest.mark.parametrize(
+    "reference", [pytest.param("{requires}", id="local"), pytest.param("{[tox]requires}", id="core")]
+)
+def test_replace_requires_reference_keeps_substituted_requirement(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, reference: str
+) -> None:
+    monkeypatch.setenv("MIN_TOX", '4; os_name in "--pre"')
+    config: Final[str] = f"[tox]\nrequires = tox>={{env:MIN_TOX}}\n[testenv:a]\ncommands = pip download {reference}"
+    outcome: Final[ToxRunOutcome] = tox_project({"tox.ini": config}).run("c", "-e", "a", "-k", "commands")
+    outcome.assert_success()
+    assert [command.args for command in outcome.env_conf("a")["commands"]] == [
+        ["pip", "download", 'tox>=4; os_name in "--pre"', "tox"]
+    ]
 
 
 @pytest.mark.parametrize(
