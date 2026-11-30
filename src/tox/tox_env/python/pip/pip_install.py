@@ -100,7 +100,7 @@ class PythonInstallerListDependencies(Installer[Python], ABC):
 
 _AS_CONSTRAINT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\[[^\]]*\]$")
 
-_INSTALL_PYLOCK_PATTERN: Final[re.Pattern[str]] = re.compile(r"\$\{([A-Z0-9_]+)\}")
+_PIP_ENV_VAR_PATTERN: Final[re.Pattern[str]] = re.compile(r"\$\{([A-Z0-9_]+)\}")
 
 
 class Pip(PythonInstallerListDependencies):
@@ -298,6 +298,7 @@ class Pip(PythonInstallerListDependencies):
         if of_type == "package_deps" and self.constrain_package_deps and not self._has_constraints:
             constraints_file = self.constraints_file()
             if constraints_file.exists():
+                self._reject_pip_expansion(constraints_file)
                 deps = [*deps, f"-c{constraints_file}"]
 
         outcome = self._env.execute(self.build_install_cmd(deps), stdin=StdinSource.OFF, run_id=f"install_{of_type}")
@@ -322,6 +323,25 @@ class Pip(PythonInstallerListDependencies):
 
         """
         return Path(self._env.env_dir) / "constraints.txt"
+
+    def _reject_pip_expansion(self, constraints_file: Path) -> None:
+        # the file holds final text, so pip expanding a ${NAME} left in it would be a second expansion
+        environment: Final[dict[str, str]] = self._pip_environment()
+        if names := sorted({
+            name
+            for name in _PIP_ENV_VAR_PATTERN.findall(constraints_file.read_text(encoding="locale"))
+            if environment.get(name)
+        }):
+            references = ", ".join(f"${{{name}}}" for name in names)
+            msg = f"{constraints_file} contains {references}, which pip would expand from the environment"
+            raise Fail(msg)
+
+    def _pip_environment(self) -> dict[str, str]:
+        environment = self._env.environment_variables
+        if sys.platform == "win32":
+            # pip sees Windows environment variable names without case distinctions.
+            return {name.upper(): value for name, value in environment.items()}
+        return environment
 
     def build_install_cmd(self, args: Sequence[str]) -> list[str]:
         """Build the install command, placing the arguments where the ``{packages}`` placeholder is.
@@ -372,14 +392,11 @@ class Pip(PythonInstallerListDependencies):
 
     def _install_pylock(self, pylock: Pylock, section: str, of_type: str) -> None:
         new_reqs = sorted(pylock.install_lines())
-        environment = self._env.environment_variables
-        if sys.platform == "win32":
-            # pip sees Windows environment variable names without case distinctions.
-            environment = {name.upper(): value for name, value in environment.items()}
+        environment: Final[dict[str, str]] = self._pip_environment()
         referenced: Final[dict[str, str]] = {
             name: value
             for line in new_reqs
-            for name in _INSTALL_PYLOCK_PATTERN.findall(line)
+            for name in _PIP_ENV_VAR_PATTERN.findall(line)
             if (value := environment.get(name))
         }
         for name, value in referenced.items():
