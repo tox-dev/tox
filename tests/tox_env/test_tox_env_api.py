@@ -120,7 +120,7 @@ def test_work_dir_changeable_by_other_account(
         f"directory {work_dir} (owner uid {work_dir.stat().st_uid}, mode 0777) "
         f"can be changed by an account that cannot change {project.path}"
     ) in result.out
-    assert (kept.exists(), list(work_dir.rglob("pyvenv.cfg"))) == (True, [])
+    assert [path for path in work_dir.rglob("*") if path.is_file()] == [kept]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows")
