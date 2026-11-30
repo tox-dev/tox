@@ -2046,8 +2046,9 @@ Python run
     - a `constraint file <https://pip.pypa.io/en/stable/user_guide/#constraints-files>`_ when the value starts with
       ``-c`` (followed by a file path or URL).
 
-    A requirement or constraint file URL must use the ``http``, ``https`` or ``file`` scheme. tox rejects other schemes,
-    such as ``ftp`` or ``git+https``, before reading the file.
+    A requirement or constraint file written as a ``scheme://`` URL must use the ``http``, ``https`` or ``file`` scheme.
+    tox rejects other schemes, such as ``ftp://`` or ``git+https://``, before reading the file. A value without ``://``,
+    such as ``ftp:host/c.txt``, is read as a file path.
 
     A referenced requirements file may use pip's per-requirement ``--config-settings`` (``-C``) option. Put the option
     in that file, on the requirement line; it is not supported on a ``deps`` entry itself.
