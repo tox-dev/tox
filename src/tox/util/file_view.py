@@ -201,8 +201,8 @@ def _close_exposed_directories(  # simplint: ignore[single-caller-helper]  # the
     directories: list[_StagingDirectory], exposed: int
 ) -> None:
     for entry in directories[exposed:]:
-        # without search access other accounts cannot reach the contents; the write bits alone record the exposure, so
-        # they stay until the contents are gone and a refused or interrupted run is repaired again
+        # without search access other accounts cannot reach the contents; the write bits record the exposure and stay
+        # until the contents are gone, so a refused or interrupted run is repaired again
         os.fchmod(entry.descriptor, stat.S_IMODE(entry.metadata.st_mode) & ~0o055)
     _verify_unchanged_staging_path(directories)
 

@@ -42,18 +42,16 @@ tox logs command invocations inside ``.tox/<env_name>/log``. Environment variabl
 ``secret``, ``token``) are logged with their values redacted to prevent accidental secret leaking in CI/CD environments.
 tox also masks secret-looking inline ``--name=value`` flags in command displays, ``TOX_OVERRIDE`` help defaults, and
 warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, and
-in missing ``requires`` messages. Both rules also apply to errors about rejected command line arguments. The
-space-separated ``--name value`` form is outside the flag masking rule.
+in missing ``requires`` messages. Both also apply to errors about rejected command line arguments. Flag masking skips
+the space-separated ``--name value`` form.
 
-A ``:`` between ``://`` and an ``@`` marks a user name and password, so tox masks everything up to that ``@``, even when
-the user name or password holds an unencoded ``/``, ``?`` or ``#``. Whitespace counts as part of them when it sits on
-one side of the ``:`` only and no ``/`` comes before the ``@``; otherwise it ends the URL, so text after a URL stays
-readable. A URL with a port and an ``@`` in its path, such as ``https://host:8443/path@v1`` or
-``git+ssh://git@host:2222/org/repo@v1``, gets masked up to that ``@`` as well.
+A ``:`` between ``://`` and an ``@`` marks a user name and password, so tox masks everything up to that ``@``, even an
+unencoded ``/``, ``?`` or ``#``. Whitespace counts as part of them only on one side of the ``:`` and with no ``/``
+before the ``@``; otherwise it ends the URL. A URL with a port and an ``@`` in its path, such as
+``https://host:8443/path@v1`` or ``git+ssh://git@host:2222/org/repo@v1``, is masked up to that ``@`` too.
 
-A user name without a password that holds one of these characters stays visible, and so does a user name and password
-whose whitespace breaks the rule above; percent-encode them, for example ``CORP%2Fjane`` for ``CORP/jane`` and
-``Jane%20Doe`` for ``Jane Doe``.
+A user name without a password that holds these characters stays visible, as do credentials whose whitespace breaks that
+rule; percent-encode them, for example ``CORP%2Fjane`` for ``CORP/jane`` and ``Jane%20Doe`` for ``Jane Doe``.
 
 .. ------------------------------------------------------------------------------------------
 

@@ -512,8 +512,8 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
 
         """
         pkg_dir = self.conf.get("pkg_dir", Path)
-        # the build backend replaces a same-named package wherever a link below the work dir or tox root points; a link
-        # at or above the work dir, or on a pkg_dir outside the tox root, is followed so users can keep .tox elsewhere
+        # the build backend replaces a same-named package in a link's target; links at or above the work dir, or on a
+        # pkg_dir outside the tox root, are followed so users can keep .tox elsewhere
         roots = [
             root
             for root in (self.core.get("work_dir", Path), self.core.get("tox_root", Path))
