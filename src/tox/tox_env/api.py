@@ -311,11 +311,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         return self.options.recreate
 
     def setup(self) -> None:
-        """Setup the tox environment.
-
-        :raises Fail: when a link on the way to the work directory leads to a directory tox did not create
-
-        """
+        """Setup the tox environment."""
         if self._run_state["setup"] is False:  # pragma: no branch  # other outcome untested
             self._platform_check()
             if link_msg := work_dir_link_error(self.core, self.options):
