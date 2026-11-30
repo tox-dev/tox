@@ -103,7 +103,7 @@ def ensure_no_foreign_link(path: Path) -> None:
             current = candidate
             continue
         if is_foreign_link(candidate, owners):
-            directory: Final[os.stat_result] = current.stat()
+            directory: os.stat_result = current.stat()
             msg = (
                 f"{candidate} is a link another account can retarget (link owner uid {candidate.lstat().st_uid}, "
                 f"directory owner uid {directory.st_uid}, mode {stat.S_IMODE(directory.st_mode):04o})"
