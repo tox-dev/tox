@@ -1516,8 +1516,9 @@ Run
           deps = pre-commit
           recreate_commands = {env_python} -Im pre_commit clean
 
-    These commands do **not** run on first creation (the environment directory does not exist yet) or on normal
-    re-runs without ``-r``.
+    These commands do **not** run on first creation (the environment directory does not exist yet), on normal re-runs
+    without ``-r``, or when the environment directory is a symlink or Windows junction, which tox removes without
+    following it.
 
 .. conf::
     :keys: commands_pre

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import sys
 from shutil import rmtree
 from textwrap import dedent
 from typing import TYPE_CHECKING, Final
@@ -16,6 +18,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
+
+_RECREATE_COMMANDS_TOML: Final[str] = f"""
+[env_run_base]
+package = "skip"
+allowlist_externals = [{json.dumps(sys.executable)}]
+recreate_commands = [[{json.dumps(sys.executable)}, "-c", "print(1)"]]
+"""
 
 
 def test_recreate(tox_project: ToxProjectCreator) -> None:
@@ -140,6 +149,42 @@ def test_env_link_recreated_without_touching_target(
     assert [(entry.name, entry.read_text()) for entry in outside.glob("*")] == [
         (filename, "keep") for filename in target_files
     ]
+
+
+@pytest.mark.parametrize("link_at", [pytest.param(("py",), id="env-dir"), pytest.param(("py", "log"), id="log-dir")])
+def test_recreate_commands_leave_link_target_untouched(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    link_at: tuple[str, ...],
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.toml": _RECREATE_COMMANDS_TOML})
+    project.run("r").assert_success()
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("keep")
+    link: Final[Path] = project.path.joinpath(".tox", *link_at)
+    rmtree(link)
+    make_link(link, outside)
+
+    project.run("r", "-r").assert_success()
+
+    assert [(entry.name, entry.read_text()) for entry in outside.iterdir()] == [("keep", "keep")]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows")
+def test_recreate_commands_log_file_link_leaves_target_untouched(
+    tox_project: ToxProjectCreator, tmp_path: Path
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.toml": _RECREATE_COMMANDS_TOML})
+    project.run("r").assert_success()
+    victim: Final[Path] = tmp_path / "victim"
+    victim.write_text("keep")
+    (project.path / ".tox" / "py" / "log" / "1-recreate_commands[0].log").symlink_to(victim)
+
+    project.run("r", "-r").assert_success()
+
+    assert victim.read_text() == "keep"
 
 
 @pytest.mark.parametrize("name", [pytest.param("log", id="log"), pytest.param("tmp", id="tmp")])
