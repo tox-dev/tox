@@ -63,6 +63,32 @@ def test_redact_argv_masks_short_flag() -> None:
             "https://***@one.invalid, https://***@two.invalid",
             id="multiple-urls",
         ),
+        pytest.param(
+            "--proxy=http://CORP/jane:hunter2@host:1",
+            "--proxy=http://*****************@host:1",
+            id="slash-in-user",
+        ),
+        pytest.param("http://ci?jane:hunter2@host", "http://***************@host", id="question-mark-in-user"),
+        pytest.param(
+            "http://jane_corp.example#EXT#@tenant.invalid:hunter2@host",
+            "http://*********************************************@host",
+            id="hash-and-at-in-user",
+        ),
+        pytest.param("http://ci:ab/cd@host", "http://********@host", id="slash-in-password"),
+        pytest.param("postgresql://app:ab#cd@host/db", "postgresql://*********@host/db", id="hash-in-password"),
+        pytest.param("http://Jane Doe:hunter2@host", "http://****************@host", id="space-in-user"),
+        pytest.param("http://ci:hun\tter2@host", "http://***********@host", id="tab-in-password"),
+        pytest.param("http://ci:hunter2\n@host", "http://***********@host", id="newline-after-password"),
+        pytest.param(
+            "http://CORP/jane:a/b@c?d@host/x@v1",
+            "http://*****************@host/x@v1",
+            id="delimiters-and-at-in-both",
+        ),
+        pytest.param(
+            "https://example.invalid:8443/path@version",
+            "https://*************************@version",
+            id="port-and-at-in-path",
+        ),
     ],
 )
 def test_redact_argv_masks_url_userinfo(token: str, expected: str) -> None:
@@ -94,6 +120,11 @@ def test_redact_argv_does_not_mask_space_separated_value() -> None:
             "demo-pkg @ https://*********@example.invalid/x --token=***",
             id="url-before-secret-flag",
         ),
+        pytest.param(
+            "https://host:80/x;--password=p@ssword",
+            "https://*****************************",
+            id="secret-flag-under-url-mask",
+        ),
         pytest.param("badoverride;--password=hunter2", "badoverride;--password=*******", id="semicolon-delimiter"),
         pytest.param("--password=hun;ter2", "--password=********", id="semicolon-value"),
         pytest.param("--password;extra=foo", "--password;extra=***", id="semicolon-flag-name"),
@@ -112,6 +143,7 @@ def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -
         pytest.param("--ref=u:token=abc@host", id="keyword-inside-value"),
         pytest.param("https://example.invalid/path@version", id="at-in-path"),
         pytest.param("https://example.invalid?email=user@example.org", id="at-in-query"),
+        pytest.param("git+file:///C:/repo@main", id="drive-path"),
         pytest.param("--deselect=tests/test_a.py::test[--token=1]", id="flag-inside-word"),
     ],
 )

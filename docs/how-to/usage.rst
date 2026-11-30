@@ -32,6 +32,8 @@ Environment variables
 - Setup commands: :ref:`commands_pre`. Teardown commands: :ref:`commands_post`.
 - Change working directory: :ref:`change_dir` (affects install commands too if using relative paths).
 
+.. _howto_logging:
+
 Logging
 =======
 
@@ -41,6 +43,12 @@ tox logs command invocations inside ``.tox/<env_name>/log``. Environment variabl
 tox also masks secret-looking inline ``--name=value`` flags in command displays, ``TOX_OVERRIDE`` help defaults, and
 warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, and
 in missing ``requires`` messages. The space-separated ``--name value`` form is outside the flag masking rule.
+
+A ``:`` between ``://`` and an ``@`` marks a user name and password, so tox masks everything up to that ``@``, even when
+the user name or password holds an unencoded ``/``, ``?``, ``#`` or whitespace. A URL with a port and an ``@`` in its
+path, such as ``https://host:8443/path@v1``, gets masked up to that ``@`` as well. A user name without a password that
+holds one of those characters stays visible, as tox cannot tell it from an ``@`` in a path; percent-encode it, for
+example ``CORP%2Fjane`` for ``CORP/jane``.
 
 .. ------------------------------------------------------------------------------------------
 
@@ -1838,7 +1846,8 @@ tox logs command invocations inside ``.tox/<env_name>/log``. Each execution is r
 
 Environment variables with names containing sensitive words (``access``, ``api``, ``auth``, ``client``, ``cred``,
 ``key``, ``passwd``, ``password``, ``private``, ``pwd``, ``secret``, ``token``) are logged with their values redacted to
-prevent accidental secret leaking. tox also masks URL userinfo in logged commands.
+prevent accidental secret leaking. tox also masks URL userinfo in logged commands; :ref:`howto_logging` lists the cases
+it leaves visible.
 
 ***************************************
  Understand InvocationError exit codes
