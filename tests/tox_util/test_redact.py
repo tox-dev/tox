@@ -104,6 +104,7 @@ def test_redact_argv_does_not_mask_space_separated_value() -> None:
         pytest.param("--opts=--stage=prod:--api-token=abc", "--opts=--stage=prod:--api-token=***", id="colon"),
         pytest.param("--set=args={--api-token=abc}", "--set=args={--api-token=****", id="brace"),
         pytest.param("--run=(--api-token=abc)", "--run=(--api-token=****", id="parenthesis"),
+        pytest.param("--opts=[--api-token=abc]", "--opts=[--api-token=****", id="bracket"),
         pytest.param("--run=x&&--api-token=abc", "--run=x&&--api-token=***", id="ampersand"),
         pytest.param("--run=x|--api-token=abc", "--run=x|--api-token=***", id="pipe"),
     ],
