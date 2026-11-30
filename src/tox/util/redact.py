@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = [
+    "itertools",
+]
+
 import re
+from itertools import chain
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -70,24 +75,49 @@ def redact_argv(argv: Sequence[str]) -> list[str]:
     result: list[str] = []
     for token in argv:
         redacted_token: str = _redact_url_userinfo(token)
-        for match in _INLINE_FLAG_REGEX.finditer(redacted_token):
-            if _SECRET_ENV_VAR_REGEX.match(match.group()):
-                # A fused token has no reliable flag-value boundary.
-                result.append(f"{redacted_token[: match.end()]}{'*' * (len(redacted_token) - match.end())}")
-                break
-        else:
-            result.append(redacted_token)
+        # The URL mask keeps the length but can cover a flag name, so look for the flag before and after masking.
+        # A fused token has no reliable flag-value boundary, so the mask runs from the first secret flag to the end.
+        mask_from: int = min(
+            (
+                match.end()
+                for match in chain(_INLINE_FLAG_REGEX.finditer(token), _INLINE_FLAG_REGEX.finditer(redacted_token))
+                if _SECRET_ENV_VAR_REGEX.match(match.group())
+            ),
+            default=len(redacted_token),
+        )
+        result.append(f"{redacted_token[:mask_from]}{'*' * (len(redacted_token) - mask_from)}")
     return result
 
 
 def _redact_url_userinfo(token: str) -> str:
-    return _REDACT_URL_USERINFO_PATTERN.sub(lambda match: f"{match['scheme']}{'*' * len(match['userinfo'])}@", token)
+    # Userinfo ends at an @, and cutting there keeps a long token without one from being rescanned at every scheme.
+    end: int = token.rfind("@") + 1
+    return (
+        _REDACT_URL_USERINFO_PATTERN.sub(
+            lambda match: f"{match['scheme']}{'*' * len(match['userinfo'])}@",
+            token[:end],
+        )
+        + token[end:]
+    )
 
 
+# Lenient clients, such as the urllib proxy handler, accept a raw / ? # or whitespace in userinfo that RFC 3986 asks to
+# percent-encode; a colon before the @ is what tells such credentials from an @ in a path or query. Whitespace on both
+# sides of the colon, or together with a /, more likely joins a URL to the next words of a script or message.
 _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
         (?P<scheme> [a-zA-Z] [a-zA-Z0-9+.-]* :// )  # the URL scheme
-        (?P<userinfo> [^/?#\s]+ )                    # the user and password before the host
+        (?P<userinfo>
+            (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main
+            (?:
+                [^:\s]* : [^@\s]*                    # the user and password, either may hold / ? #
+                | [^:/]* : [^@/\s]*                  # whitespace in the user, with no /
+                | [^:/\s]* : [^@/]*                  # whitespace in the password, with no /
+            )
+            (?: @ [^/\s]* )?                         # the rest of a password holding @, to the last @ before a /
+            |
+            [^/?#\s]+                                # a user without a password
+        )
         @                                            # the separator before the host
         """,
     flags=re.VERBOSE,
