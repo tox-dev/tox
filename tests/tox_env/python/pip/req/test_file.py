@@ -544,6 +544,23 @@ def test_requirements_env_var_from_environment_provider(monkeypatch: MonkeyPatch
 
 
 @pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        pytest.param("${EXTRA}/${VERSION}", "${VERSION}/1.0", id="value-names-a-later-reference"),
+        pytest.param("${VERSION}/${EXTRA}", "1.0/${VERSION}", id="value-names-an-earlier-reference"),
+        pytest.param("${VERSION}/${EXTRA}/${VERSION}", "1.0/${VERSION}/1.0", id="value-names-a-repeated-reference"),
+    ],
+)
+def test_requirements_env_var_value_is_not_expanded(tmp_path: Path, line: str, expected: str) -> None:
+    requirements_file: Final[Path] = tmp_path / "req.txt"
+    requirements_file.write_text(f"https://example.com/{line}/pkg.whl")
+    req_file: Final[RequirementsFile] = RequirementsFile(
+        requirements_file, constraint=False, environment_provider=lambda: {"EXTRA": "${VERSION}", "VERSION": "1.0"}
+    )
+    assert [str(item) for item in req_file.requirements] == [f"https://example.com/{expected}/pkg.whl"]
+
+
+@pytest.mark.parametrize(
     "flag", [pytest.param("-r", id="dash-r"), pytest.param("--requirement", id="dash-dash-requirement")]
 )
 def test_requirements_txt_transitive(tmp_path: Path, flag: str) -> None:

@@ -2067,7 +2067,7 @@ Python run
     tox expands ``${NAME}`` written in dependency entries and referenced requirement or constraint files from the
     installer environment. Add a host variable to :ref:`pass_env` (unless :ref:`disallow_pass_env` excludes it), or
     define it with :ref:`set_env`, to make it available. Otherwise the reference stays unexpanded. The same rule applies
-    to nested ``-r`` and ``-c`` files.
+    to nested ``-r`` and ``-c`` files. A ``${OTHER}`` inside a variable's value stays literal.
 
     If you are only defining :pep:`508` requirements (aka no pip requirement files), you should use
     :ref:`dependency_groups` instead.
