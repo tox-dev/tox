@@ -62,6 +62,17 @@ def redact_value(name: str, value: str) -> str:
     return value
 
 
+def redact_text(text: str) -> str:
+    """Redact the secrets in free text, such as an error message that quotes a configuration value.
+
+    :param text: the text to redact
+
+    :returns: the text with each space-separated word redacted as :func:`redact_argv` redacts an argument
+
+    """
+    return " ".join(redact_argv(text.split(" ")))
+
+
 def redact_argv(argv: Sequence[str]) -> list[str]:
     """Redact the secrets in the command line arguments, such as the passwords in URLs.
 
@@ -121,5 +132,6 @@ def redact_exception(exception: Exception) -> str:
 __all__ = [
     "redact_argv",
     "redact_exception",
+    "redact_text",
     "redact_value",
 ]

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from tox.util.redact import redact_argv, redact_value
+from tox.util.redact import redact_argv, redact_text, redact_value
 
 
 @pytest.mark.parametrize(
@@ -142,3 +142,19 @@ def test_redact_argv_empty() -> None:
 )
 def test_redact_argv_masks_when_a_newline_precedes_the_keyword(argv: list[str], expected: list[str]) -> None:
     assert redact_argv(argv) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(
+            "value 'run --token=abc' cannot be transformed",
+            "value 'run --token=**** cannot be transformed",
+            id="inline-flag",
+        ),
+        pytest.param("bad https://user:pw@host/x  here", "bad https://*******@host/x  here", id="url-keeps-spacing"),
+        pytest.param("nothing secret here", "nothing secret here", id="plain"),
+    ],
+)
+def test_redact_text(text: str, expected: str) -> None:
+    assert redact_text(text) == expected

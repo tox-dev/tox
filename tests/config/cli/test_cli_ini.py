@@ -217,6 +217,17 @@ def test_cli_ini_read_error_does_not_expose_content(
     assert caplog.messages == [f"failed to read config file {config_file} because {error}"]
 
 
+def test_cli_ini_bad_value_is_redacted(tmp_path: Path, monkeypatch: MonkeyPatch, caplog: LogCaptureFixture) -> None:
+    config_file = tmp_path / "config.ini"
+    config_file.write_text("[tox]\nno_recreate_provision = publish --password=hunter2\n")
+    monkeypatch.setenv("TOX_USER_CONFIG_FILE", str(config_file))
+
+    IniConfig().get("no_recreate_provision", bool)
+
+    assert "hunter2" not in caplog.text
+    assert "value 'publish --password=******** cannot be transformed to bool" in caplog.text
+
+
 @pytest.mark.parametrize(
     ("conf_arg", "filename", "content"),
     [
