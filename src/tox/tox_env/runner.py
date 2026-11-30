@@ -229,7 +229,9 @@ class RunToxEnv(ToxEnv, ABC):
 
     @override
     def _clean(self, transitive: bool = False) -> None:
-        if not self._run_state["clean"] and self.env_dir.exists():
+        if not self._run_state["clean"] and self.env_dir.exists() and self.conf.get("recreate_commands", list[Command]):
+            # recreate_commands log into env_log_dir before the base class checks the links above it
+            self._refuse_link_above(self.env_log_dir)
             try:
                 self._run_recreate_commands()
             except Exception:
@@ -242,8 +244,6 @@ class RunToxEnv(ToxEnv, ABC):
                         pkg_env._clean()  # ruff:ignore[private-member-access]  # internal access
 
     def _run_recreate_commands(self) -> None:
-        if not self.conf.get("recreate_commands", list[Command]):
-            return
         chdir = self.conf.get("change_dir", Path)
         chdir.mkdir(exist_ok=True, parents=True)
         env_dir = self.env_dir
