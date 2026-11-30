@@ -2487,8 +2487,9 @@ Pip installer
     package dependencies during ``install_package_deps`` stage. When this value is set to false, any conflicting package
     dependencies will override explicit dependencies and constraints passed to :ref:`deps`.
 
-    Each constraint must fit on one line of that file: tox fails the environment when one would contain a line break
-    or end in a backslash, since pip would read the rest as a separate line or option.
+    Each constraint must fit on one line of that file: tox fails the environment when one would contain a line break,
+    end in a backslash or start with a pip option other than ``-e``, since pip would read the rest as a separate line or
+    option.
 
     This option has no effect when :ref:`constraints` is set, as the constraints option already applies to package
     dependency installation.

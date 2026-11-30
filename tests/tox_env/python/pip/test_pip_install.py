@@ -1211,7 +1211,7 @@ def test_constrain_package_deps_rejects_multiline_constraint(
     result: Final[ToxRunOutcome] = project.run("r")
 
     result.assert_failed()
-    assert "a constraint cannot contain a line break or end in a backslash" in result.out
+    assert "a constraint cannot contain a line break, end in a backslash or start with a pip option" in result.out
     assert not (project.path / ".tox" / "py" / "constraints.txt").exists()
 
 
@@ -1224,6 +1224,8 @@ def test_constrain_package_deps_rejects_multiline_constraint(
         pytest.param(b"a @ https://host/a.whl?channel=x\f--index-url=https://other/\n", id="form-feed"),
         pytest.param(b"a @ https://host/a.whl?channel=x\r--index-url=https://other/\n", id="carriage-return"),
         pytest.param(b"a @ https://host/a.whl?channel=x\\\n", id="trailing-backslash"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\n--index-url=https://other/\n", id="line-feed"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\n -e x --index-url=https://other/\n", id="indented-option"),
     ],
 )
 def test_frozen_constraints_reject_multiline_constraint(tox_project: ToxProjectCreator, freeze_output: bytes) -> None:
@@ -1233,7 +1235,7 @@ def test_frozen_constraints_reject_multiline_constraint(tox_project: ToxProjectC
     result: Final[ToxRunOutcome] = project.run("r")
 
     result.assert_failed()
-    assert "a constraint cannot contain a line break or end in a backslash" in result.out
+    assert "a constraint cannot contain a line break, end in a backslash or start with a pip option" in result.out
     assert not (project.path / ".tox" / "py" / "constraints.txt").exists()
 
 
@@ -1246,14 +1248,18 @@ def _frozen_constraints_toml(freeze_output: bytes) -> str:
 
 
 def test_frozen_constraints_written_as_utf8_lines(tox_project: ToxProjectCreator) -> None:
+    # written in cp1252, the bytes of "â€¨" decode in pip as U+2028, a line break
     project: Final[ToxProject] = tox_project({
-        "tox.toml": _frozen_constraints_toml("na\u00efve==1\r\nb==2\r\n".encode())
+        "tox.toml": _frozen_constraints_toml("a @ https://host/a.whl?x=\u00e2\u20ac\u00a8\r\n-e b\r\n".encode())
     })
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
     project.run("r").assert_success()
 
-    assert (project.path / ".tox" / "py" / "constraints.txt").read_text(encoding="utf-8") == "na\u00efve==1\nb==2"
+    assert (project.path / ".tox" / "py" / "constraints.txt").read_text(encoding="utf-8").splitlines() == [
+        "a @ https://host/a.whl?x=\u00e2\u20ac\u00a8",
+        "-e b",
+    ]
 
 
 @pytest.mark.parametrize(

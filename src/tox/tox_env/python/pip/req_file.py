@@ -16,7 +16,7 @@ from packaging.requirements import Requirement
 
 from tox.util.typing_compat import override
 
-from .req.file import ParsedRequirement, ReqFileLines, RequirementsFile, unprotect_env_variables
+from .req.file import ParsedRequirement, ReqFileLines, RequirementsFile, spans_lines, unprotect_env_variables
 
 _UNESCAPED_SPACE_RE: Final[re.Pattern[str]] = re.compile(
     r"""
@@ -57,11 +57,9 @@ class _PythonRequirementsFile(RequirementsFile):
         super().__init__(root / "tox.ini", constraint=self._CONSTRAINT, environment_provider=environment_provider)
         if isinstance(raw, list):
             for item in raw:
-                if isinstance(item, Requirement):
-                    entry = str(item)
-                    if entry != "".join(entry.splitlines()) or any(line.endswith("\\") for line in entry.splitlines()):
-                        msg = "a requirement entry cannot contain a line break or end in a backslash"
-                        raise ValueError(msg)
+                if isinstance(item, Requirement) and spans_lines(str(item)):
+                    msg = "a requirement entry cannot contain a line break or end in a backslash"
+                    raise ValueError(msg)
         self._raw = self._normalize_raw(raw if isinstance(raw, str) else "\n".join(str(i) for i in raw))
         self._unroll: tuple[list[str], list[str]] | None = None
         self._req_parser_: RequirementsFile | None = None

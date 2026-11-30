@@ -18,6 +18,7 @@ __lazy_modules__ = [
     "tox.tox_env.python.pylock",
     "urllib.error",
     "urllib.parse",
+    f"{__spec__.parent}.req.file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -48,6 +49,7 @@ from tox.tox_env.python.package import EditableLegacyPackage, EditablePackage, S
 from tox.tox_env.python.pylock import Pylock
 from tox.util.typing_compat import override
 
+from .req.file import spans_lines
 from .req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
@@ -340,10 +342,12 @@ class Pip(PythonInstallerListDependencies):
         return install_command[:opts_at] + list(args) + install_command[opts_at + 1 :]
 
     def _write_constraints(self, constraints: Sequence[str]) -> None:
-        # pip splits a constraints file with str.splitlines() and joins a line ending in a backslash with the next one,
-        # so either would turn the rest of a value into a pip option of its own
-        if any(line != "".join(line.splitlines()) or line.endswith("\\") for line in constraints):
-            msg = "a constraint cannot contain a line break or end in a backslash"
+        # pip reads a line starting with a dash as options such as --index-url, and a line feed in a URL that pip freeze
+        # reports splits off such a line; pip freeze writes editables as -e, which pip refuses as a constraint
+        if any(
+            spans_lines(line) or (line.lstrip().startswith("-") and not line.startswith("-e ")) for line in constraints
+        ):
+            msg = "a constraint cannot contain a line break, end in a backslash or start with a pip option"
             raise Fail(msg)
         # pip decodes the file as UTF-8, where text written in a locale encoding such as cp1252 can decode to U+2028
         self.constraints_file().write_text("\n".join(constraints), encoding="utf-8")
