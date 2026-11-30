@@ -8,6 +8,7 @@ __lazy_modules__ = [
     "pathlib",
     "tox.config.source",
     "tox.report",
+    "tox.util.redact",
     f"{__spec__.parent}.parser",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -19,11 +20,12 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 from tox.config.source import Source, discover_source
 from tox.report import HandledError, ToxHandler, setup_report
+from tox.util.redact import redact_argv
 
 from .parser import Parsed, ToxParser
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from tox.session.state import State
 
@@ -102,13 +104,15 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
             Path(os.devnull).open("w", encoding=locale.getpreferredencoding(do_setlocale=False)) as file_handler,
             redirect_stderr(file_handler),
         ):
-            unknown: Final[list[str]] = pre_parser.parse_known_args(
-                (arg for arg in selection_args if arg not in {"-h", "--help", "--version"}), namespace=selected
-            )[1]
+            to_parse: Final[list[str]] = [arg for arg in selection_args if arg not in {"-h", "--help", "--version"}]
+            unknown: Final[list[str]] = pre_parser.parse_known_args(to_parse, namespace=selected)[1]
+            selector_after_unknown: Final[bool] = (
+                _set_after_unknown(pre_parser, selected, to_parse, unknown, ("config_file", "root_dir")) is not None
+            )
     except SystemExit:
         MANAGER.load_plugins(None)
         return _BaseOptions(guess_verbosity, handler, _empty_source(None))
-    if _config_flag_after_unknown(args, unknown):
+    if selector_after_unknown:
         MANAGER.load_plugins(None)
         return _BaseOptions(guess_verbosity, handler, _empty_source(None))
 
@@ -148,14 +152,36 @@ def _selection_args(args: Sequence[str], completion_current: str | None, last_op
     return args[:-1] if trailing_option else args
 
 
-def _config_flag_after_unknown(args: Sequence[str], unknown: Sequence[str]) -> bool:
-    first_unknown: Final[int] = next(
-        (at for at, arg in enumerate(args) if arg in unknown and arg.startswith("-")), len(args)
+def _set_after_unknown(
+    parser: ToxParser, parsed: Parsed, args: Sequence[str], unknown: Sequence[str], dests: Iterable[str]
+) -> tuple[str, str] | None:
+    # Compare parsed values, not spellings: an option can be abbreviated, joined with its value or sit in a cluster.
+    first_unknown: Final[int | None] = next(
+        (at for at, arg in enumerate(args) if _is_unknown_option(parser, parsed.command, arg, unknown)), None
     )
-    return any(
-        at > first_unknown and (arg in {"-c", "--conf", "--root"} or arg.startswith(("-c=", "--conf=", "--root=")))
-        for at, arg in enumerate(args)
+    if first_unknown is None:
+        return None
+    before = parser.parse_known_args(args[:first_unknown])[0]
+    if before.command != parsed.command:  # the command follows the unknown option, and its parser sets the defaults
+        before = parser.parse_known_args([parsed.command, *args[:first_unknown]])[0]
+    return next(
+        ((dest, args[first_unknown]) for dest in dests if getattr(parsed, dest, None) != getattr(before, dest, None)),
+        None,
     )
+
+
+def _is_unknown_option(parser: ToxParser, command: str, arg: str, unknown: Sequence[str]) -> bool:
+    if not arg.startswith("-"):
+        return False
+    if arg in unknown:
+        return True
+    # Of a cluster of flags argparse reports only the unknown tail, -z for -rz.
+    tails: Final[tuple[str, ...]] = tuple(
+        tail[1:] for tail in unknown if len(tail) > 1 and tail[0] == "-" and tail[1] != "-"
+    )
+    if arg.startswith("--") or not arg.endswith(tails):
+        return False
+    return any(tail.startswith("-") for tail in parser.parse_known_args([command, arg])[1])
 
 
 def _discover_or_fallback(selected: Parsed, args: Sequence[str], *, completing: bool) -> tuple[Source, bool]:
@@ -179,6 +205,21 @@ def _get_all(args: Sequence[str]) -> tuple[Parsed, dict[str, Callable[[State], i
         pass
     parsed, unknown = tox_parser.parse_known_args(args)
     parsed.remainder = unknown
+    provision_options: Final[dict[str, str]] = {
+        "no_provision": "--no-provision",
+        "override": "-x/--override",
+        "work_dir": "--workdir",
+        "discover": "--discover",
+        "skip_env_install": "--skip-env-install",
+        "default_runner": "--runner",
+    }
+    # Only the plugin that tox has yet to provision knows whether its option takes what follows as a value.
+    if (found := _set_after_unknown(tox_parser, parsed, args, unknown, provision_options)) is not None:
+        dest, unknown_option = found
+        tox_parser.error(
+            f"argument {provision_options[dest]}: not allowed after the unrecognized argument "
+            f"{redact_argv([unknown_option])[0]}, whose value it may be"
+        )
     if getattr(parsed, "no_capture", False) and getattr(parsed, "result_json", None):
         tox_parser.error("argument -i/--no-capture: not allowed with argument --result-json")
     return parsed, {k: p for k, (_, p) in tox_parser.handlers.items()}
