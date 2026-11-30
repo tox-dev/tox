@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "collections.abc",
+    "packaging.requirements",
     "pathlib",
     "tox.config.set_env",
     "tox.config.types",
@@ -13,11 +14,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from packaging.requirements import Requirement
+
 from tox.config.set_env import SetEnv
 from tox.config.types import Command, EnvList
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
-from .replacer import Arguments, quote_args
+from .replacer import Arguments, RequirementLines, quote_args
 
 if TYPE_CHECKING:
     from typing_extensions import TypeIs
@@ -36,18 +39,14 @@ def stringify_reference(
     :returns: the text of the value
 
     """
+    if isinstance(value, (PythonDeps, PythonConstraints)):
+        return RequirementLines(stringify(value)[0], command_text="\n".join(value.lines(for_command=True)))
     if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
         return stringify(value)[0]
     if isinstance(value, (str, Path)):
         return Arguments([str(value)])
     entries: Final[list[str]] = [str(entry) for entry in value]
     return Arguments(sorted(entries) if isinstance(value, set) else entries)
-
-
-def _is_command_argument_value(value: object) -> TypeIs[str | Path | Sequence[str | Path] | set[str | Path]]:
-    return isinstance(value, (str, Path)) or (
-        isinstance(value, (Sequence, set)) and all(isinstance(entry, (str, Path)) for entry in value)
-    )
 
 
 def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return-statements]  # distinct outcomes  # simplint: ignore[imprecise-annotation]  # stringifies any configuration value
@@ -77,6 +76,14 @@ def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return
     if isinstance(value, (PythonDeps, PythonConstraints)):
         return stringify(value.lines())
     return str(value), False
+
+
+def _is_command_argument_value(
+    value: object,
+) -> TypeIs[str | Path | Sequence[str | Path | Requirement] | set[str | Path | Requirement]]:
+    return isinstance(value, (str, Path)) or (
+        isinstance(value, (Sequence, set)) and all(isinstance(entry, (str, Path, Requirement)) for entry in value)
+    )
 
 
 __all__ = [
