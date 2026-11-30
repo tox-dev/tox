@@ -50,6 +50,40 @@ def test_work_dir_private_without_package(tox_project: ToxProjectCreator) -> Non
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(("r", "-e", "skipped", "--result-json", ".tox/result.json"), id="journal-of-skipped-run"),
+        pytest.param(("c", "-e", "py", "-o", ".tox/config.ini"), id="config-output"),
+        pytest.param(("r", "-r", "-e", "py", "--notest"), id="recreate-commands"),
+    ],
+)
+def test_work_dir_private_before_env_setup(
+    tox_project: ToxProjectCreator, tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    env_root: Final[Path] = tmp_path / "envs"
+    (env_root / "py").mkdir(parents=True)
+    toml: Final[str] = f"""
+    env_list = ["py"]
+    [env_run_base]
+    package = "skip"
+    env_dir = "{env_root.as_posix()}/{{env_name}}"
+    change_dir = "{{env_tmp_dir}}"
+    recreate_commands = [["python", "-c", "print(1)"]]
+    [env.skipped]
+    platform = "no-such-platform"
+    """
+    project: Final[ToxProject] = tox_project({"tox.toml": toml})
+    previous: Final[int] = os.umask(0o002)
+    try:
+        project.run(*args)
+    finally:
+        os.umask(previous)
+
+    assert stat.S_IMODE((project.path / ".tox").stat().st_mode) == 0o700
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_package_staging_keeps_readable_work_dir(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=wheel"}, base=demo_pkg_inline)
     work_dir: Final[Path] = project.path / ".tox"
