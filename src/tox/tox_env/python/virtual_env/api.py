@@ -10,6 +10,7 @@ __lazy_modules__ = [
     "tox.config.loader.str_convert",
     "tox.execute.local_sub_process",
     "tox.report",
+    "tox.tox_env.api",
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.pip_install",
     "virtualenv",
@@ -37,6 +38,7 @@ from virtualenv.discovery.py_spec import PythonSpec
 from tox.config.loader.str_convert import StrConvert
 from tox.execute.local_sub_process import LocalSubProcessExecutor
 from tox.report import HandledError
+from tox.tox_env.api import ensure_tox_dir
 from tox.tox_env.errors import Skip
 from tox.tox_env.python.api import Python, PythonInfo, VersionInfo
 from tox.tox_env.python.pip.pip_install import Pip
@@ -244,7 +246,11 @@ class VirtualEnv(Python, ABC):
             if (interpreter := probe_python(executable, resolved.marker_environment)) is not None:
                 break
         # only pay the bootstrap cost once an interpreter is found; a missing one skips without it
-        bootstrap = ensure_bootstrap(self.core.get("work_dir", Path), spec) if interpreter is not None else None
+        bootstrap: Path | None = None
+        if interpreter is not None:
+            work_dir: Final[Path] = self.core.get("work_dir", Path)
+            ensure_tox_dir(work_dir, self.core.get("tox_root", Path))
+            bootstrap = ensure_bootstrap(work_dir, spec)
         return SubprocessSession(self.env_dir, bootstrap, env, interpreter)
 
     def _create_imported_session(self, env: dict[str, str]) -> Session:

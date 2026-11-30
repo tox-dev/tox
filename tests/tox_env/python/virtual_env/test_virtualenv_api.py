@@ -14,6 +14,7 @@ from virtualenv.config.cli.parser import VirtualEnvOptions
 from virtualenv.create.creator import Creator
 from virtualenv.discovery.py_info import PythonInfo
 
+from tox.report import HandledError
 from tox.tox_env.python.virtual_env.api import VirtualEnv
 
 if TYPE_CHECKING:
@@ -446,6 +447,39 @@ def test_bootstrap_failure_allows_retry(tox_project: ToxProjectCreator, mocker: 
     with pytest.raises(RuntimeError, match="temporary bootstrap failure"):
         _ = tox_env.session
     assert tox_env.session.creator.interpreter.system_executable == sys.executable
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_bootstrap_refuses_work_dir_changeable_by_other_account(
+    tox_project: ToxProjectCreator, tmp_path: Path, mocker: MockerFixture
+) -> None:
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.api.get_interpreter",
+        autospec=True,
+        return_value=mocker.create_autospec(
+            PythonInfo, instance=True, system_executable=sys.executable, marker_environment={}
+        ),
+    )
+    ensure_bootstrap = mocker.patch("tox.tox_env.python.virtual_env.api.ensure_bootstrap", autospec=True)
+    work_dir: Final[Path] = tmp_path / "shared"
+    work_dir.mkdir()
+    work_dir.chmod(0o777)
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": dedent("""\
+            [env_run_base]
+            package = "skip"
+            virtualenv_spec = "virtualenv<20.22.0"
+            """),
+    })
+    result: Final[ToxRunOutcome] = project.run("--workdir", str(work_dir), "c", "-e", "py", "-k", "package")
+    result.assert_success()
+    tox_env = result.state.envs["py"]
+    assert isinstance(tox_env, VirtualEnv)
+
+    with pytest.raises(HandledError, match=rf"^directory {work_dir} \(owner uid \d+, mode 0777\) can be changed"):
+        _ = tox_env.session
+
+    ensure_bootstrap.assert_not_called()
 
 
 @pytest.fixture

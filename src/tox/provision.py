@@ -274,7 +274,7 @@ def _origin_fragment_matches(info: dict[str, JsonValue], fragment: str) -> bool:
 def run_provision(name: str, state: State) -> int:
     tox_env: PythonRun = cast("PythonRun", state.envs[name])
     # virtualenv builds the provisioning environment inside it, and fails with a traceback when a file is in the way
-    ensure_tox_dir(tox_env.core["work_dir"])
+    ensure_tox_dir(tox_env.core["work_dir"], tox_env.core["tox_root"])
     env_python = tox_env.env_python()
     logging.info("will run in a automatically provisioned python environment under %s", env_python)
     lock_path = tox_env.env_dir / "file.lock"

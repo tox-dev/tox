@@ -640,6 +640,12 @@ the top level of ``tox.toml``. Placing these options in an environment section (
         mkdir -m 755 .tox  # before the first run
         chmod o+rx .tox  # or on an existing work directory
 
+    tox refuses to use a work directory that an account which cannot change the project can change: one that another
+    account owns, or that is group or world writable when the project is not. The same holds for each directory between
+    the work directory and the project, or the filesystem root when the work directory is outside the project. A
+    directory such as ``/tmp/tox`` that another account created first fails with an error naming its owner and mode.
+    Pick a work directory under your home folder, or delete the existing one and let tox create it.
+
 .. conf::
     :keys: temp_dir
     :default: {work_dir}/.tmp
