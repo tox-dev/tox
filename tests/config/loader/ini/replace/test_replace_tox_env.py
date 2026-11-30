@@ -231,6 +231,39 @@ def test_replace_quoted_command_windows_glob_default_keeps_author_quotes(
     assert load_commands(r'python -c "print({glob:C:/no-such-file:\"hello\"})"') == [["python", "-c", 'print("hello")']]
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        pytest.param('tool tests{/}"{env:NAME}" end', ["tool", r"tests\a.py --option b", "end"], id="double-quote"),
+        pytest.param("tool tests{/}'{env:NAME}' end", ["tool", r"tests\a.py --option b", "end"], id="single-quote"),
+        pytest.param(
+            'tool tests{/}{env:_MISSING:}"{env:NAME}" end',
+            ["tool", r"tests\a.py --option b", "end"],
+            id="empty-between",
+        ),
+        pytest.param(
+            'tool {env:DIRECTORY}"{env:NAME}" end',
+            ["tool", r"C:\dir\a.py --option b", "end"],
+            id="value-ending-in-backslash",
+        ),
+        pytest.param(
+            'tool {env:ESCAPED}"{env:NAME}" end', ["tool", r"C:\dir\a.py --option b", "end"], id="value-ending-in-pair"
+        ),
+        pytest.param(r'tool tests\\"{env:NAME}" end', ["tool", r"tests\a.py --option b", "end"], id="literal-pair"),
+        pytest.param(r'tool tests\"{env:NAME}" end', ["tool", 'tests"a.py', "--option", 'b" end'], id="literal-escape"),
+    ],
+)
+def test_replace_windows_backslash_before_quote(
+    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch, command: str, expected: list[str]
+) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "sep", "\\")
+    monkeypatch.setenv("NAME", "a.py --option b")
+    monkeypatch.setenv("DIRECTORY", "C:\\dir\\")
+    monkeypatch.setenv("ESCAPED", "C:\\dir\\\\")
+    assert load_commands(command) == [expected]
+
+
 def test_replace_within_quoted_argument_of_single_command(
     tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch
 ) -> None:

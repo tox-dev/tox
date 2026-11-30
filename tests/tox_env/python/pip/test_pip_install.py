@@ -1825,6 +1825,90 @@ def test_constrain_package_deps_constraint_lines(
     assert (proj.path / ".tox" / "py" / "constraints.txt").read_text().splitlines() == expected
 
 
+_PIP_EXPANDED_URL: Final[str] = "lib @ https://example.invalid/{}/lib-1.0-py3-none-any.whl"
+
+
+@pytest.mark.parametrize(
+    ("platform", "token_name", "config"),
+    [
+        pytest.param(
+            "linux",
+            "API_TOKEN",
+            f"pass_env = API_TOKEN\ndeps = {_PIP_EXPANDED_URL.format('{env:BRANCH}')}",
+            id="host-substitution",
+        ),
+        pytest.param(
+            "linux",
+            "API_TOKEN",
+            f"pass_env = API_TOKEN, BRANCH\ndeps = {_PIP_EXPANDED_URL.format('${BRANCH}')}",
+            id="requirement-variable",
+        ),
+        pytest.param(
+            "linux",
+            "API_TOKEN",
+            "pass_env = API_TOKEN\ndeps = lib\nuse_frozen_constraints = true\n"
+            f"list_dependencies_command = python -c 'print(\"{_PIP_EXPANDED_URL.format('${API_TOKEN}')}\")'",
+            id="frozen",
+        ),
+        pytest.param(
+            "win32",
+            "api_token",
+            f"pass_env = api_token\ndeps = {_PIP_EXPANDED_URL.format('{env:BRANCH}')}",
+            id="windows-case-variant",
+        ),
+    ],
+)
+def test_constrain_package_deps_rejects_pip_expansion(
+    tox_project: ToxProjectCreator,
+    demo_pkg_with_deps: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    platform: str,
+    token_name: str,
+    config: str,
+) -> None:
+    mocker.patch("tox.tox_env.python.pip.pip_install.sys", autospec=True, platform=platform)
+    monkeypatch.setenv("BRANCH", "${API_TOKEN}")
+    monkeypatch.setenv(token_name, "magic")
+    project: Final[ToxProject] = tox_project({
+        **demo_pkg_with_deps,
+        "tox.ini": f"[testenv]\npackage = wheel\nconstrain_package_deps = true\n{config}",
+    })
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    constraints_file: Final[Path] = project.path / ".tox" / "py" / "constraints.txt"
+    assert f"{constraints_file} contains ${{API_TOKEN}}, which pip would" in result.out
+    assert "magic" not in result.out
+    assert "install_package_deps" not in {call[0][3].run_id for call in execute_calls.call_args_list}
+
+
+def test_constrain_package_deps_passes_unset_variable_to_pip(
+    tox_project: ToxProjectCreator, demo_pkg_with_deps: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BRANCH", "${API_TOKEN}")
+    monkeypatch.delenv("API_TOKEN", raising=False)
+    project: Final[ToxProject] = tox_project({
+        **demo_pkg_with_deps,
+        "tox.ini": (
+            "[testenv]\npackage = wheel\nconstrain_package_deps = true\npass_env = API_TOKEN\n"
+            f"deps = {_PIP_EXPANDED_URL.format('{env:BRANCH}')}"
+        ),
+    })
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r").assert_success()
+
+    constraints_file: Final[Path] = project.path / ".tox" / "py" / "constraints.txt"
+    assert constraints_file.read_text() == _PIP_EXPANDED_URL.format("${API_TOKEN}")
+    package_deps_cmd: Final[list[str]] = next(
+        call[0][3].cmd for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
+    )
+    assert f"-c{constraints_file}" in package_deps_cmd
+
+
 def test_pip_resolution_env_var_change_reinstalls(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({
         "tox.ini": """
