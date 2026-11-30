@@ -39,12 +39,14 @@ def stringify_reference(
     :returns: the text of the value
 
     """
-    as_str: Final[str] = stringify(value)[0]
     if isinstance(value, (PythonDeps, PythonConstraints)):
-        return RequirementLines(as_str, command_text="\n".join(value.lines(for_command=True)))
-    if _is_command_argument_value(value) and (not isinstance(value, str) or constant):
-        return Arguments(as_str)
-    return as_str
+        return RequirementLines(stringify(value)[0], command_text="\n".join(value.lines(for_command=True)))
+    if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
+        return stringify(value)[0]
+    if isinstance(value, (str, Path)):
+        return Arguments([str(value)])
+    entries: Final[list[str]] = [str(entry) for entry in value]
+    return Arguments(sorted(entries) if isinstance(value, set) else entries)
 
 
 def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return-statements]  # distinct outcomes  # simplint: ignore[imprecise-annotation]  # stringifies any configuration value

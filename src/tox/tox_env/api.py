@@ -32,7 +32,14 @@ from typing import TYPE_CHECKING, Final, NamedTuple, cast
 from tox.config.set_env import SetEnv
 from tox.execute.request import ExecuteRequest
 from tox.report import HandledError
-from tox.util.path import ensure_cachedir_tag, ensure_empty_dir, ensure_gitignore, ensure_private_dir, is_junction
+from tox.util.path import (
+    check_work_dir_link,
+    ensure_cachedir_tag,
+    ensure_empty_dir,
+    ensure_gitignore,
+    ensure_private_dir,
+    is_junction,
+)
 from tox.util.redact import redact_value
 from tox.util.typing_compat import override
 from tox.util.venv_redirect import forget_venv_redirect, release_venv_redirect
@@ -304,9 +311,16 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         return self.options.recreate
 
     def setup(self) -> None:
-        """Setup the tox environment."""
+        """Setup the tox environment.
+
+        :raises tox.tox_env.errors.Fail: when a link on the way to the work directory leads to a directory tox did not
+            create
+
+        """
         if self._run_state["setup"] is False:  # pragma: no branch  # other outcome untested
             self._platform_check()
+            if link_msg := work_dir_link_error(self.core, self.options):
+                raise Fail(link_msg)
             recreate = self.conf.get("recreate", bool)
             if recreate:
                 self._clean(transitive=True)
@@ -738,6 +752,20 @@ class _Interruption:
         self.allow_execution = False
 
 
+def work_dir_link_error(core: CoreConfigSet, options: Parsed) -> str | None:
+    """Check the links on the way to the work directory, see :func:`tox.util.path.check_work_dir_link`.
+
+    :param core: the core configuration
+    :param options: the parsed command line options
+
+    :returns: why tox must not use the work directory, ``None`` when it may
+
+    """
+    # loading the configuration resolves a --workdir through its links, so check the path as given
+    work_dir: Final[Path] = options.work_dir.absolute() if options.work_dir else core["work_dir"]
+    return check_work_dir_link(work_dir, core["tox_root"])
+
+
 def ensure_tox_dir(path: Path) -> None:
     """Create a directory tox owns, and its parents, readable only by the current user.
 
@@ -761,4 +789,5 @@ __all__ = [
     "ToxEnvCreateArgs",
     "ensure_tox_dir",
     "redact_value",
+    "work_dir_link_error",
 ]

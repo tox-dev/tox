@@ -365,7 +365,7 @@ def test_args_are_paths_when_from_child_dir(tox_project: ToxProjectCreator) -> N
     args = "magic.py", str(project.path), f"..{os.sep}tox.ini", "..", f"..{os.sep}.."
     result = project.run("c", "-e", "py", "-k", "commands", "--", *args, from_cwd=project.path / "w")
     result.assert_success()
-    assert result.out == f"[testenv:py]\ncommands = magic.py {project.path} tox.ini . ..\n"
+    assert result.out == f"[testenv:py]\ncommands = magic.py {project.path} .{os.sep}tox.ini . ..\n"
 
 
 def test_args_are_paths_long_arg(tox_project: ToxProjectCreator) -> None:
@@ -381,7 +381,7 @@ def test_args_are_paths_when_with_change_dir(tox_project: ToxProjectCreator) -> 
     args = "magic.py", str(project.path), "tox.ini", f"w{os.sep}a.txt", "w", "."
     result = project.run("c", "-e", "py", "-k", "commands", "--", *args)
     result.assert_success()
-    assert result.out == f"[testenv:py]\ncommands = magic.py {project.path} ..{os.sep}tox.ini a.txt . ..\n"
+    assert result.out == f"[testenv:py]\ncommands = magic.py {project.path} ..{os.sep}tox.ini .{os.sep}a.txt . ..\n"
 
 
 _POSARGS: Final[str] = '{ replace = "posargs" }'
@@ -541,6 +541,9 @@ def test_args_are_paths_rewrites_program_path(tox_project: ToxProjectCreator, na
         pytest.param("tox.ini", "[testenv]\ncommands=- a {posargs}", "commands", "- a ", id="ini-ignore-exit-code"),
         pytest.param("tox.ini", "[testenv]\ncommands=a {[a]b}\n[a]\nb={posargs}", "commands", "a ", id="ini-reference"),
         pytest.param("tox.ini", "[testenv]\ndeps={posargs}", "deps", "", id="ini-deps"),
+        pytest.param(
+            "tox.ini", "[testenv]\ninstall_command=a\n  {posargs}", "install_command", "a ", id="ini-install-next-line"
+        ),
         pytest.param("tox.toml", f'env_run_base.commands = [["a", {_POSARGS_EXTEND}]]', "commands", "a ", id="toml"),
         pytest.param(
             "tox.toml",
@@ -577,7 +580,39 @@ def test_args_are_paths_rewrite_does_not_become_option(tox_project: ToxProjectCr
     args: Final[tuple[str, str]] = f"w{os.sep}a.txt", f"w{os.sep}--config=evil.cfg"
     result: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", "commands", "--", *args)
     result.assert_success()
-    assert result.out == f"[testenv:py]\ncommands = a.txt .{os.sep}--config=evil.cfg\n"
+    assert result.out == f"[testenv:py]\ncommands = .{os.sep}a.txt .{os.sep}--config=evil.cfg\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "config", "key", "prefix"),
+    [
+        pytest.param("tox.ini", "[testenv]\ncommands=pip install {posargs}", "commands", "pip install ", id="ini"),
+        pytest.param("tox.ini", "[testenv]\ndeps={posargs}", "deps", "", id="ini-deps"),
+        pytest.param(
+            "tox.toml",
+            f'env_run_base.commands = [["pip", "install", {_POSARGS_EXTEND}]]',
+            "commands",
+            "pip install ",
+            id="toml",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("cwd", "arg", "expected"),
+    [
+        pytest.param("billing", ".", f".{os.sep}billing", id="current-dir"),
+        pytest.param("docs", f"..{os.sep}billing", f".{os.sep}billing", id="sibling-dir"),
+        pytest.param(f"billing{os.sep}src", "..", f".{os.sep}billing", id="parent-dir"),
+        pytest.param("docs", f"..{os.sep}billing{os.sep}src", f"billing{os.sep}src", id="nested-dir"),
+    ],
+)
+def test_args_are_paths_rewrite_does_not_become_bare_name(
+    tox_project: ToxProjectCreator, name: str, config: str, key: str, prefix: str, cwd: str, arg: str, expected: str
+) -> None:
+    project: Final[ToxProject] = tox_project({name: config, "billing": {"src": {}}, "docs": {}})
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", key, "--", arg, from_cwd=project.path / cwd)
+    result.assert_success()
+    assert result.out == f"[testenv:py]\n{key} = {prefix}{expected}\n"
 
 
 def test_args_are_paths_falls_back_to_absolute_path(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
