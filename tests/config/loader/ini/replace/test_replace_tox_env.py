@@ -410,6 +410,82 @@ def test_replace_alone_in_env_list_entry_can_expand(
     assert tox_ini_conf("[tox]\nenv_list = {env:BACKEND}").core["env_list"] == EnvList(["lint", "release"])
 
 
+@pytest.mark.parametrize(
+    ("env_list", "value"),
+    [
+        pytest.param("lint, unit-{sqlite,{env:BACKEND}}", "mysql},release,unit-{maria", id="close-group"),
+        pytest.param("lint, unit-{sqlite,{env:BACKEND}}", "mysql}\nrelease\nunit-{maria", id="line-break"),
+        pytest.param("lint, unit-{sqlite,{env:MISSING:{env:BACKEND}}}", "mysql},release,unit-{maria", id="default"),
+        pytest.param("lint, unit-{sqlite,{[base]backend}}", "mysql},release,unit-{maria", id="reference"),
+        pytest.param("lint, unit-{sqlite,my{env:BACKEND}}", "sql,release", id="comma-within-member"),
+        pytest.param(r"lint, unit-\{sqlite,{env:BACKEND},pg\}", "mysql},release,unit-{maria", id="escaped-braces"),
+    ],
+)
+def test_replace_within_env_list_group_cannot_leave_group(
+    tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch, env_list: str, value: str
+) -> None:
+    monkeypatch.setenv("BACKEND", value)
+    with pytest.raises(HandledError, match=r"replace failed in tox\.env_list .* cannot add an entry separator"):
+        tox_ini_conf(f"[tox]\nenv_list = {env_list}\n[base]\nbackend = {{env:BACKEND}}").core["env_list"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param("mysql", ["lint", "unit-sqlite", "unit-mysql"], id="one"),
+        pytest.param("mysql,maria", ["lint", "unit-sqlite", "unit-mysql", "unit-maria"], id="several"),
+    ],
+)
+def test_replace_alone_in_env_list_group_member_can_add_members(
+    tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch, value: str, expected: list[str]
+) -> None:
+    monkeypatch.setenv("BACKEND", value)
+    assert tox_ini_conf("[tox]\nenv_list = lint, unit-{sqlite,{env:BACKEND}}").core["env_list"] == EnvList(expected)
+
+
+def test_replace_within_braces_of_dict_entry_cannot_add_setting(
+    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VALUE", "4}\ninjected-setting=1{")
+    env_config: Final[ConfigSet] = example('settings = options={"jobs": {env:VALUE}}')
+    env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
+    with pytest.raises(HandledError, match=r"replace failed in a\.settings .* cannot add an entry separator"):
+        env_config["settings"]
+
+
+def test_replace_within_braces_of_dict_entry_accepts_value(
+    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VALUE", "4, 5")
+    env_config: Final[ConfigSet] = example('settings = options={"jobs": [{env:VALUE}]}')
+    env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
+    assert env_config["settings"] == {"options": '{"jobs": [4, 5]}'}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param('1}, {"b": 2', id="comma"),
+        pytest.param('1}\n{"b": 2', id="line-break"),
+    ],
+)
+def test_replace_within_braces_of_list_entry_cannot_add_entries(
+    load_list: Callable[[str, str], list[str]], value: str
+) -> None:
+    with pytest.raises(HandledError, match=r"replace failed in a\.entries .* cannot add an entry separator"):
+        load_list('{"a": {env:VALUE}}', value)
+
+
+def test_replace_within_braces_of_list_entry_accepts_value(load_list: Callable[[str, str], list[str]]) -> None:
+    assert load_list('x, {"a": {env:VALUE}}', "1") == ["x", '{"a": 1}']
+
+
+def test_replace_alone_in_list_entry_between_braces_expands_to_entries(
+    load_list: Callable[[str, str], list[str]],
+) -> None:
+    assert load_list("{a, {env:VALUE}, b}", "p,q") == ["{a", "p", "q", "b}"]
+
+
 @pytest.mark.timeout(5)
 def test_replace_list_circular_fan_out_stops(example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MAGIC", "{env:MAGIC}" * 100)
