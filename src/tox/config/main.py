@@ -221,7 +221,7 @@ class Config:
         path_arg = Path(arg)
         is_existing_path = Config._is_existing_path(path_arg, arg)
         # A wrapper can run the first positional value as a program without tox knowing that it does.
-        bare_first_value: bool = is_existing_path and index == 0 and path_arg.name == arg
+        bare_first_value: bool = is_existing_path and index == 0 and Config._is_bare_name(arg)
         executable_file: bool = (
             bare_first_value
             and path_arg.is_file()
@@ -243,6 +243,10 @@ class Config:
             return False
 
     @staticmethod
+    def _is_bare_name(value: str) -> bool:
+        return Path(value).name == value and value != os.pardir
+
+    @staticmethod
     def _rewrite_relative_path(arg: str, to_path_str: str) -> str:
         # Preserve symlink spelling when normalizing parent segments.
         path_arg_str: Final[str] = os.path.abspath(arg)  # ruff:ignore[os-path-abspath]
@@ -256,10 +260,6 @@ class Config:
         ):
             return f"{os.curdir}{os.sep}{relative}"
         return relative
-
-    @staticmethod
-    def _is_bare_name(value: str) -> bool:
-        return Path(value).name == value and value != os.pardir
 
     def sections(self) -> Iterator[Section]:
         """Iterate over the sections of the configuration source.
