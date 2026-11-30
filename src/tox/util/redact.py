@@ -36,7 +36,13 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
 # Compile once for command logging; broken quotes, semicolons, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
-    (?<! [^\s'"=;] )          # not after a word character, quote, equals sign, or semicolon
+    (?:
+        (?<! [^\s'"=;] )      # not after a word character, quote, equals sign, or semicolon
+        # or after whitespace that repr escaped, since argparse errors quote rejected values with repr
+        | (?<= \\[tnr] )
+        | (?<= \\x (?: 0[bc] | 1[c-f] | 85 | a0 ) )
+        | (?<= \\u (?: 1680 | 200[0-9a] | 202[89f] | 205f | 3000 ) )
+    )
     -                         # the dash that starts the flag
     (?: [^\s'"=] | [\r\n] )*  # the flag name, which may span line breaks in a fused token
     =                         # the equals sign that ends the flag

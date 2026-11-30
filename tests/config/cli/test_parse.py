@@ -87,9 +87,19 @@ def test_multi_value_option_keeps_all_values(args: tuple[str, ...], command: str
             "override testenv.deps+: demo @ https://**********@example.invalid has no = sign in it",
             id="sub-command-override",
         ),
+        pytest.param(
+            ("--colored", "a\n--token=hunter2"),
+            "invalid choice: 'a\\n--token=****",
+            id="line-feed-before-secret-flag",
+        ),
+        pytest.param(
+            ("run", "--hashseed", "a\t--api-key=hunter2"),
+            "invalid literal for int() with base 10: 'a\\t--api-key=****",
+            id="tab-before-secret-flag",
+        ),
     ],
 )
-def test_parse_error_masks_url_userinfo(args: tuple[str, ...], expected: str, capsys: CaptureFixture) -> None:
+def test_parse_error_masks_secrets(args: tuple[str, ...], expected: str, capsys: CaptureFixture) -> None:
     with pytest.raises(SystemExit):
         get_options(*args)
     err: Final[str] = capsys.readouterr().err
