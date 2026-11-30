@@ -37,6 +37,10 @@ def test_inline_tox_py(tox_project: ToxProjectCreator) -> None:
         pytest.param(("run", "-e", "--", "-c", "{operator}"), id="positionals"),
         pytest.param(("--colored", "always", "-c", "{operator}", "list"), id="invalid-core-option"),
         pytest.param(("--inline-option", "-c=.", "list"), id="unknown-option-value"),
+        pytest.param(("--inline-option", "-c.", "list"), id="unknown-option-value-joined"),
+        pytest.param(("--inline-option", "--con=.", "list"), id="unknown-option-value-abbreviated"),
+        pytest.param(("--inline-option", "-vc.", "list"), id="unknown-option-value-in-cluster"),
+        pytest.param(("--inline-option", "--roo=.", "list"), id="unknown-option-value-root-abbreviated"),
     ],
 )
 def test_inline_rejects_unselected_plugin(inline_project: ToxProject, tmp_path: Path, args: tuple[str, ...]) -> None:

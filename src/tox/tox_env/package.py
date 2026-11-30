@@ -23,7 +23,7 @@ from filelock import BaseFileLock, FileLock
 
 from tox.util.typing_compat import override
 
-from .api import ToxEnv, ToxEnvCreateArgs, ensure_tox_dir
+from .api import ToxEnv, ToxEnvCreateArgs, ensure_tox_dir, work_dir_link_error
 
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
@@ -99,9 +99,11 @@ class PackageToxEnv(ToxEnv, ABC):
     def register_config(self) -> None:
         super().register_config()
         env_dir: Final[Path] = self.conf.get("env_dir", Path)
-        self._file_lock = FileLock(env_dir / "file.lock")
-        if not env_dir.is_symlink():
-            ensure_tox_dir(env_dir)
+        # setup reports a work directory link tox must not follow, until then nothing may land behind it
+        if work_dir_link_error(self.core, self.options) is None:
+            self._file_lock = FileLock(env_dir / "file.lock")
+            if not env_dir.is_symlink():
+                ensure_tox_dir(env_dir)
         self.conf.add_config(
             keys=["package_root", "setupdir"],
             of_type=Path,
