@@ -668,15 +668,15 @@ def test_env_base_factor_default_posargs_not_substituted(
             commands = [["python", "-c", "print('ok')"]]
         """),
     })
-    outcome = project.run("c", "-e", "task-django42", "-k", "description", "--", "{env_name}")
+    outcome = project.run("c", "-e", "task-django42", "-k", "description", "--", "{env_name} x")
     outcome.assert_success()
-    outcome.assert_out_err("[testenv:task-django42]\ndescription = Test '{env_name}'-7\n", "")
+    outcome.assert_out_err("[testenv:task-django42]\ndescription = Test '{env_name} x'-7\n", "")
 
 
 @pytest.mark.parametrize(
     ("override", "arg", "expected"),
     [
-        pytest.param("django60", "{env_name}", "django60/'{env_name}'", id="posargs"),
+        pytest.param("django60", "{env_name} x", "django60/'{env_name} x'", id="posargs"),
         pytest.param("[]", "x", "[]/x", id="override-brackets"),
     ],
 )
