@@ -1240,6 +1240,13 @@ def test_constrain_package_deps_keeps_secret_env_var(
             "constraints", "requirements.txt", "-c missing-${PYPI_TOKEN}.txt", "missing-*****.txt", id="constraints"
         ),
         pytest.param("deps", "-r requirements.txt", "-r file://${PYPI_TOKEN}/base.txt", "file://*****", id="file-url"),
+        pytest.param(
+            "deps",
+            "-r requirements.txt",
+            "-r https://ci:${PYPI_TOKEN}@127.0.0.1:x/base.txt",
+            "Could not open requirements file https://127.0.0.1:x/base.txt",
+            id="http-url-invalid-port",
+        ),
     ],
 )
 def test_pip_install_missing_nested_file_redacts_secret(

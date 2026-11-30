@@ -2069,6 +2069,10 @@ Python run
     tox rejects requirement and constraint files larger than 10 MiB. For HTTP(S) files, it checks a 120-second deadline
     between response body reads. A server that sends HTTP framing bytes slowly can delay the check.
 
+    An HTTP(S) requirement or constraint URL may carry a user name and password, as in
+    ``-r https://ci:${REQUIREMENTS_TOKEN}@example.com/requirements.txt``. tox sends them as HTTP basic authentication
+    and does not resend them when the server redirects.
+
     A substitution inside a dependency or option entry cannot add a requirements-file line. tox refuses a line break in
     that value, or a backslash at the end of a substituted line, before starting pip. A partial substitution also cannot
     add, remove, or split parsed pip option tokens. This includes ``${VAR}`` expansion. tox still accepts options
