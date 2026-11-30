@@ -2397,6 +2397,11 @@ Python virtual environment packaging
     share one directory between the packaging environments, set ``pkg_dir`` in ``env_pkg_base`` (TOML) or ``[pkgenv]``
     (INI), and in INI refer to it as ``{[pkgenv]pkg_dir}``. See :ref:`glob substitution` for the pattern syntax.
 
+    tox refuses a symlink or Windows junction at this path, or at a directory between it and :ref:`work_dir` (or
+    :ref:`tox_root` when the path is outside the work directory), because the build backend replaces a package with the
+    same file name wherever the link points. A link at or above the work directory, or anywhere on a path outside
+    :ref:`tox_root`, is followed as before.
+
 For INI ``config_settings_*`` entries, tox reads one ``key=value`` pair per line. A substitution inside one pair cannot
 add another line; a substitution occupying a whole line can supply several pairs.
 
