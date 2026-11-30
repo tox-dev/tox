@@ -263,6 +263,83 @@ def test_unroll_redacts_secret_env_vars(tmp_path: Path, monkeypatch: pytest.Monk
     ]
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("magic\n", id="trailing-line-break"),
+        pytest.param("'magic'", id="single-quotes"),
+        pytest.param('"magic"', id="double-quotes"),
+        pytest.param("magic\\wand", id="backslash"),
+        pytest.param("magic'wand'", id="inner-quotes"),
+        pytest.param("magic\x7fwand", id="not-printable"),
+    ],
+)
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param("--find-links https://host/links?token=${PYPI_TOKEN}", id="option"),
+        pytest.param('--find-links "https://host/links?token=${PYPI_TOKEN}"', id="quoted-option"),
+        pytest.param("--extra-index-url ${PYPI_TOKEN}", id="option-value"),
+        pytest.param("a @ https://host/a.whl?token=${PYPI_TOKEN}", id="requirement"),
+    ],
+)
+def test_redacts_secret_env_var_the_parser_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str, value: str
+) -> None:
+    monkeypatch.setenv("PYPI_TOKEN", value)
+    (tmp_path / "nested.txt").write_text(f"{line}\nb")
+    python_deps: Final[PythonDeps] = PythonDeps(raw="-r nested.txt", root=tmp_path)
+
+    text: Final[str] = str(python_deps.unroll())
+
+    assert "magic" not in text
+    assert "wand" not in text
+    assert "****" in text
+
+
+@pytest.mark.parametrize(
+    ("line", "value", "masked"),
+    [
+        pytest.param("--unknown ${PYPI_TOKEN}", "magic\n", "--unknown *****", id="trailing-line-break"),
+        pytest.param("--unknown ${PYPI_TOKEN}", '"magic"', "--unknown *****", id="double-quotes"),
+        pytest.param("--unknown ${PYPI_TOKEN}", "magic'wand'", "--unknown *********", id="inner-quotes"),
+        pytest.param("-f https://host/?token=${PYPI_TOKEN}", "\nmagic", "*****", id="leading-line-break"),
+        pytest.param("-f https://host/?token=${PYPI_TOKEN}", "\tmagic\r\n", "*****", id="surrounding-white-space"),
+        pytest.param("-f https://host/?token=${PYPI_TOKEN}", "magic wand", "****", id="two-words"),
+    ],
+)
+def test_redacts_secret_env_var_the_parser_changes_in_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str, value: str, masked: str
+) -> None:
+    monkeypatch.setenv("PYPI_TOKEN", value)
+    (tmp_path / "nested.txt").write_text(f"{line}\nb")
+    python_deps: Final[PythonDeps] = PythonDeps(raw="-r nested.txt", root=tmp_path)
+
+    with pytest.raises(ValueError, match="unrecognized arguments") as exc_info:
+        python_deps.unroll()
+
+    assert python_deps.redact(str(exc_info.value)) == f"unrecognized arguments: {masked}"
+
+
+@pytest.mark.parametrize(
+    ("value", "masked"),
+    [
+        pytest.param("s3cr'a'b", "******", id="short-quoted-parts"),
+        pytest.param("\x7fab", "******", id="short-part-after-escape"),
+        pytest.param("magic\x7fab", "***********", id="short-part-between-escapes"),
+    ],
+)
+def test_redacts_short_secret_parts_only_where_the_secret_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str, masked: str
+) -> None:
+    monkeypatch.setenv("PYPI_TOKEN", value)
+    (tmp_path / "r.txt").write_text("-f https://host/?t=${PYPI_TOKEN}\nattrs\nabsl-py")
+
+    unrolled: Final[tuple[list[str], list[str]]] = PythonDeps(raw="-r r.txt", root=tmp_path).unroll()
+
+    assert unrolled == ([f"find_links=['https://host/?t={masked}']"], ["absl-py", "attrs"])
+
+
 def test_deps_binary_options_accumulate_across_lines_and_files(tmp_path: Path) -> None:
     # Like pip, --no-binary on separate lines (and in a nested requirements file) all apply.
     (tmp_path / "nested.txt").write_text("--no-binary nested\n")

@@ -205,6 +205,86 @@ def test_meta_dir_link_above_fails_without_touching_target(
     assert [(entry.name, entry.read_text()) for entry in (outside / "meta").iterdir()] == [("keep", "keep")]
 
 
+@pytest.mark.parametrize(
+    "create_link",
+    [
+        pytest.param(
+            _symlink_to,
+            id="symlink",
+            marks=pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows"),
+        ),
+        pytest.param(
+            _junction_to, id="junction", marks=pytest.mark.skipif(os.name != "nt", reason="junctions require Windows")
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("package", "pkg_dir", "link"),
+    [
+        pytest.param("sdist", "{env_dir}/dist", ".tox/.pkg/dist", id="default-sdist"),
+        pytest.param("wheel", "{env_dir}/dist", ".tox/.pkg/dist", id="default-wheel"),
+        pytest.param("sdist-wheel", "{env_dir}/dist", ".tox/.pkg/dist", id="default-sdist-wheel"),
+        pytest.param("wheel", "{tox_root}/artifacts/dist", "artifacts/dist", id="custom"),
+        pytest.param("wheel", "{tox_root}/artifacts/dist", "artifacts", id="above-custom"),
+    ],
+)
+def test_pkg_dir_link_fails_without_touching_target(
+    tox_project: ToxProjectCreator,
+    demo_pkg_inline: Path,
+    tmp_path: Path,
+    create_link: LinkCreator,
+    package: str,
+    pkg_dir: str,
+    link: str,
+) -> None:
+    outside: Final[Path] = tmp_path / "outside"
+    (outside / "dist").mkdir(parents=True)
+    (outside / "keep").write_text("keep")
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": (
+            f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage={package}\nwheel_build_env=.pkg\n"
+            f"[testenv:.pkg]\npkg_dir={pkg_dir}"
+        ),
+    })
+    (project.path / link).parent.mkdir(parents=True, exist_ok=True)
+    create_link(project.path / link, outside)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{project.path / link} is a link on the path where the built package should live" in result.out
+    assert sorted(path.relative_to(outside).as_posix() for path in outside.rglob("*")) == ["dist", "keep"]
+
+
+@pytest.mark.parametrize(
+    ("link", "pkg_dir"),
+    [
+        pytest.param("p/.tox", "{env_dir}/dist", id="linked-work-dir"),
+        pytest.param("linked", "{tox_root}/../linked/dist", id="outside-tox-root"),
+    ],
+)
+@pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows")
+def test_pkg_dir_behind_user_link_outside_project_builds(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, tmp_path: Path, link: str, pkg_dir: str
+) -> None:
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    (tmp_path / link).parent.mkdir(exist_ok=True)
+    (tmp_path / link).symlink_to(outside, target_is_directory=True)
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": (
+            f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
+            f"[testenv:.pkg]\npkg_dir={pkg_dir}"
+        ),
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r", "--notest").assert_success()
+
+    assert [path.name for path in outside.rglob("*.whl")] == ["demo_pkg_inline-1.0.0-py3-none-any.whl"]
+
+
 class LinkCreator(Protocol):
     def __call__(self, link: Path, target: Path) -> None: ...
 

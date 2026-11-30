@@ -177,6 +177,19 @@ def test_parallel_legacy_accepts_no_arg(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": ""}).run("-p", "-h").assert_success()
 
 
+@pytest.mark.parametrize("flag", ["-p", "--parallel"])
+def test_parallel_legacy_no_arg_is_auto(tox_project: ToxProjectCreator, mocker: MockerFixture, flag: str) -> None:
+    mocked = mocker.patch.object(parallel, "execute", autospec=True)
+    tox_project({"tox.ini": ""}).run(flag)
+
+    mocked.assert_called_once_with(
+        mocker.ANY,
+        max_workers=auto_detect_cpus(),
+        has_spinner=mocker.ANY,
+        live=False,
+    )
+
+
 def test_parallel_requires_arg(tox_project: ToxProjectCreator) -> None:
     outcome = tox_project({"tox.ini": ""}).run("p", "-p", "-h")
     outcome.assert_failed()
