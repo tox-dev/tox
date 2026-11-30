@@ -1173,6 +1173,25 @@ def test_pip_install_secret_cache_of_earlier_redaction(secret_requirements_proje
     assert "magic-one" not in cache.read_text()
 
 
+def test_pip_install_cache_of_earlier_redaction_without_secret(secret_requirements_project: ToxProject) -> None:
+    execute_calls: Final[MockType] = secret_requirements_project.patch_execute(
+        lambda request: 0 if "install" in request.run_id else None
+    )
+    secret_requirements_project.run("r").assert_success()
+    cache: Final[Path] = secret_requirements_project.path / ".tox" / "py" / ".tox-info.json"
+    old_cache: Final[dict[str, dict[str, dict[str, JsonValue]]]] = json.loads(cache.read_text())
+    old_cache["PythonRun"]["deps"]["redaction_format"] = 1
+    cache.write_text(json.dumps(old_cache))
+    execute_calls.reset_mock()
+
+    result: Final[ToxRunOutcome] = secret_requirements_project.run("r")
+
+    result.assert_success()
+    assert "recreate env because" not in result.out
+    assert execute_calls.call_count == 0
+    assert json.loads(cache.read_text())["PythonRun"]["deps"]["redaction_format"] == 2
+
+
 @pytest.mark.parametrize(
     "stored",
     [

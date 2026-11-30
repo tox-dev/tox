@@ -223,9 +223,8 @@ class Pip(PythonInstallerListDependencies):
             "constrain_package_deps": self.constrain_package_deps,
             "use_frozen_constraints": self.use_frozen_constraints,
         }
-        redaction_format: int = 2
         new: Final[dict[str, JsonValue]] = {
-            "redaction_format": redaction_format,
+            "redaction_format": 2,
             "options": new_options,
             "requirements": new_requirements,
             "constraints": new_constraints,
@@ -234,11 +233,8 @@ class Pip(PythonInstallerListDependencies):
         }
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
-            if not eq:  # pragma: no branch  # other outcome untested
+            if not eq and self._payload_changed(old, new):
                 if old is not None:
-                    if old.get("redaction_format") != redaction_format:
-                        msg = "install cache format changed"
-                        raise Recreate(msg)
                     self._recreate_if_diff("install flag(s)", new_options, old["options"], lambda item: item)
                     self._recreate_if_diff(
                         "constraint(s)", new_constraints, old["constraints"], operator.itemgetter(slice(3, None))
@@ -282,6 +278,18 @@ class Pip(PythonInstallerListDependencies):
             "PIP_TRUSTED_HOST",
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
+
+    @staticmethod
+    def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
+        if old is None:
+            return True
+        # an old cache that equals the new one but for its format holds no secret in clear, so the env stays
+        if {**old, "redaction_format": new["redaction_format"]} == new:
+            return False
+        if old.get("redaction_format") != new["redaction_format"]:
+            msg = "install cache format changed"
+            raise Recreate(msg)
+        return True
 
     @staticmethod
     def _recreate_if_diff(of_type: str, new_opts: list[str], old_opts: list[str], fmt: Callable[[str], str]) -> None:
