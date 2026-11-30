@@ -361,7 +361,7 @@ def test_run_installpkg_targz(tox_project: ToxProjectCreator, pkg_with_sdist: Pa
     ] == [("base", str(pkg_with_sdist)), ("flake8", str(pkg_with_sdist))]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes and ownership")
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes")
 @pytest.mark.usefixtures("extract_mode")
 def test_installpkg_sdist_metadata(tox_project: ToxProjectCreator, pkg_with_sdist: Path, tmp_path: Path) -> None:
     project = tox_project({"tox.ini": "[testenv]\n[testenv:.pkg_external]\nenv_tmp_dir = {tox_root}/pkg-tmp"})
@@ -369,26 +369,26 @@ def test_installpkg_sdist_metadata(tox_project: ToxProjectCreator, pkg_with_sdis
     archive = tmp_path / pkg_with_sdist.name
     expected_dir = tmp_path / "default-dir"
     expected_dir.mkdir()
-    owner = expected_dir.stat()
+    default_dir_mode = S_IMODE(expected_dir.stat().st_mode)
     with tarfile.open(pkg_with_sdist) as source, tarfile.open(archive, "w:gz") as dest:
         root = source.getmembers()[0].name
         for member in source.getmembers():
             dest.addfile(member, source.extractfile(member) if member.isfile() else None)
-        for name, mode in [("writable.txt", 0o1666), ("executable", 0o755), ("data-dir", 0o777)]:
+        for name, mode, kind in [
+            ("writable.txt", 0o1666, tarfile.REGTYPE),
+            ("executable", 0o755, tarfile.REGTYPE),
+            ("data-dir", 0o777, tarfile.DIRTYPE),
+        ]:
             member = tarfile.TarInfo(f"{root}/{name}")
-            member.mode = mode
-            member.uid, member.gid = owner.st_uid + 1, owner.st_gid + 1
-            if name == "data-dir":
-                member.type = tarfile.DIRTYPE
+            member.mode, member.type = mode, kind
             dest.addfile(member)
 
     project.run("--installpkg", str(archive)).assert_success()
 
     extracted = project.path / "pkg-tmp" / "sdist-extract" / root
-    for name, mode in [("writable.txt", 0o644), ("executable", 0o755), ("data-dir", S_IMODE(owner.st_mode))]:
+    for name, mode in [("writable.txt", 0o644), ("executable", 0o755), ("data-dir", default_dir_mode)]:
         file_stat = (extracted / name).stat()
         assert oct(S_IMODE(file_stat.st_mode)) == oct(mode), name
-        assert (file_stat.st_uid, file_stat.st_gid) == (owner.st_uid, owner.st_gid), name
 
 
 def test_build_wheel_external_creates_change_dir(tox_project: ToxProjectCreator) -> None:

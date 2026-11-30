@@ -245,31 +245,6 @@ def test_safe_extractall_regular(tmp_path: Path) -> None:
     assert (dest / "pkg-1.0" / "a.txt").read_text() == "hi"
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes")
-@pytest.mark.parametrize("extract_mode", [pytest.param("fallback", id="fallback")], indirect=True)
-@pytest.mark.usefixtures("extract_mode")
-def test_safe_extractall_legacy_link_copy(tmp_path: Path, mocker: MockerFixture) -> None:
-    archive = tmp_path / "link.tar.gz"
-    with tarfile.open(archive, "w:gz") as tar:
-        link = tarfile.TarInfo("link")
-        link.type, link.linkname = tarfile.SYMTYPE, "target"
-        tar.addfile(link)
-        target = tarfile.TarInfo("target")
-        target.mode = 0o677  # Execute bits for group and other are ignored if owner cannot execute.
-        target.size = 2
-        tar.addfile(target, io.BytesIO(b"hi"))
-    mocker.patch("tarfile.os.symlink", side_effect=OSError)
-    with tarfile.open(archive) as tar:
-        members = tar.getmembers()
-        for name in ("first", "second"):
-            dest = tmp_path / name
-            safe_extractall(tar, dest)
-            assert (dest / "link").read_bytes() == b"hi"
-            assert S_IMODE((dest / "link").stat().st_mode) == S_IMODE((dest / "target").stat().st_mode) == 0o644
-            assert tar.getmembers() is members
-            assert members[1].mode == 0o677
-
-
 def _make_tar(path: Path, members: list[tuple[str, str, str]]) -> Path:
     with tarfile.open(path, "w:gz") as tar:
         for kind, name, value in members:
@@ -344,3 +319,55 @@ def test_safe_extractall_fallback_rejects_chained_symlink_escape(tmp_path: Path)
     dest.mkdir()
     with tarfile.open(archive) as tar, pytest.raises(Fail, match="cannot extract tar member 'a/b/x' into"):
         safe_extractall(tar, dest)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes")
+@pytest.mark.parametrize("extract_mode", [pytest.param("fallback", id="fallback")], indirect=True)
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_legacy_link_copy(tmp_path: Path, mocker: MockerFixture) -> None:
+    archive = tmp_path / "link.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        link = tarfile.TarInfo("link")
+        link.type, link.linkname = tarfile.SYMTYPE, "target"
+        tar.addfile(link)
+        target = tarfile.TarInfo("target")
+        target.mode = 0o677  # Execute bits for group and other are ignored if owner cannot execute.
+        target.size = 2
+        tar.addfile(target, io.BytesIO(b"hi"))
+    mocker.patch("tarfile.os.symlink", autospec=True, side_effect=OSError)
+
+    with tarfile.open(archive) as tar:
+        members = tar.getmembers()
+        # a second extraction shows the archive's own members were restored after the first
+        safe_extractall(tar, tmp_path / "first")
+        safe_extractall(tar, tmp_path / "second")
+        assert tar.getmembers() is members
+
+    assert members[1].mode == 0o677
+    assert [
+        (
+            (dest / "link").read_bytes(),
+            S_IMODE((dest / "link").stat().st_mode),
+            S_IMODE((dest / "target").stat().st_mode),
+        )
+        for dest in (tmp_path / "first", tmp_path / "second")
+    ] == [(b"hi", 0o644, 0o644)] * 2
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX ownership")
+@pytest.mark.parametrize("extract_mode", [pytest.param("fallback", id="fallback")], indirect=True)
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_legacy_ignores_archived_owner(tmp_path: Path, mocker: MockerFixture) -> None:
+    archive = tmp_path / "owned.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        member = tarfile.TarInfo("owned.txt")
+        member.uid, member.gid, member.uname, member.gname = 4242, 4242, "root", "root"
+        tar.addfile(member)
+    # tarfile applies the archived owner only when it runs as root
+    mocker.patch("tarfile.os.geteuid", autospec=True, return_value=0)
+    chown = mocker.patch("tarfile.os.chown", autospec=True)
+
+    with tarfile.open(archive) as tar:
+        safe_extractall(tar, tmp_path / "dest")
+
+    assert chown.call_args_list == [mocker.call(str(tmp_path / "dest" / "owned.txt"), -1, -1)]
