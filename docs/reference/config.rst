@@ -3621,7 +3621,8 @@ In substitutions, the backslash character ``\`` will act as an escape when prece
 Note that any backslashes remaining after substitution may be processed by ``shlex`` during command parsing. On POSIX
 platforms, the backslash escapes the following character. On Windows, it escapes quotes and other backslashes;
 backslashes before whitespace remain path separators. UNC prefixes retain their leading pair. Single-quoted text is
-literal on both platforms.
+literal on both platforms. A backslash that ends a substituted value, such as ``{/}``, stays a path separator before a
+quote, so ``tests{/}"{env:NAME}"`` and ``tests{/}{posargs}`` remain one argument.
 
 INI splits a command into arguments after substitution. A path reference such as ``{tox_root}`` or ``{env_tmp_dir}``
 stays within one argument even if it contains spaces, quotes or backslashes. The same applies to tox-provided scalar

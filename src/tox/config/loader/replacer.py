@@ -1025,6 +1025,8 @@ class _CommandLinesReplacer(Replacer):
                     continue
             else:
                 text = str(part)
+            if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
+                result.append("\\")
             quote = self._open_quote(quote, text)
             result.append(text)
         return "".join(result)
@@ -1053,6 +1055,12 @@ class _CommandLinesReplacer(Replacer):
             return text.replace("'", "'\"'\"'")
         # escaped comments are restored before command splitting
         return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
+
+    @staticmethod
+    def _escapes_next_char(text: str) -> bool:
+        # Windows command splitting reads a lone backslash before a quote as its escape, so the one ending a value
+        # such as {/} would turn the quote after it into text and split the quoted argument at its blanks.
+        return sys.platform == "win32" and (len(text) - len(text.rstrip("\\"))) % 2 == 1
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
