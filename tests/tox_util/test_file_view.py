@@ -245,8 +245,29 @@ def test_repair_staging_path_rejects_entry_owned_by_other_account(tmp_path: Path
 
     with pytest.raises(PermissionError, match="is owned by uid"):
         repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+    with pytest.raises(PermissionError, match="is owned by uid"):
+        repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
 
-    assert planted.read_bytes() == b"planted"
+    assert (stat.S_IMODE(work_dir.stat().st_mode), planted.read_bytes()) == (0o722, b"planted")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_repair_staging_path_empties_work_dir_after_interrupted_repair(tmp_path: Path, mocker: MockerFixture) -> None:
+    work_dir: Final[Path] = tmp_path / ".tox"
+    planted: Final[Path] = work_dir / ".pkg" / "planted"
+    planted.parent.mkdir(parents=True)
+    planted.write_bytes(b"planted")
+    work_dir.chmod(0o775)
+    tmp_path.chmod(0o755)
+    mocker.patch("tox.util.file_view.ensure_empty_dir", autospec=True, side_effect=KeyboardInterrupt)
+
+    with pytest.raises(KeyboardInterrupt):
+        repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+    closed: Final[tuple[int, bool]] = (stat.S_IMODE(work_dir.stat().st_mode), planted.exists())
+    mocker.stopall()
+    repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+
+    assert (closed, stat.S_IMODE(work_dir.stat().st_mode), list(work_dir.iterdir())) == ((0o720, True), 0o700, [])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
