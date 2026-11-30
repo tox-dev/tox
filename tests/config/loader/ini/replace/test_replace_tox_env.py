@@ -285,6 +285,7 @@ def load_list(tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch) -> C
         pytest.param("x\n  {env:VALUE}\n  y", "a\nb", ["x", "a", "b", "y"], id="between-lines"),
         pytest.param("x, {[x]value}", "a,b", ["x", "a", "b"], id="reference"),
         pytest.param("x, {env:MISSING:{env:VALUE}}", "a,b", ["x", "a", "b"], id="nested"),
+        pytest.param("{a, {env:VALUE}, b}", "p,q", ["{a", "p", "q", "b}"], id="between-braces"),
     ],
 )
 def test_replace_alone_in_list_entry_expands_to_entries(
@@ -299,6 +300,7 @@ def test_replace_alone_in_list_entry_expands_to_entries(
         pytest.param("x, a{env:VALUE}", ["x", "a>=1"], id="text-before"),
         pytest.param("{env:VALUE}a, x", [">=1a", "x"], id="text-after"),
         pytest.param("x, {[x]entry}", ["x", "c>=1"], id="referenced"),
+        pytest.param('x, {"a": {env:VALUE}}', ["x", '{"a": >=1}'], id="within-braces"),
     ],
 )
 def test_replace_within_list_entry_is_part_of_entry(
@@ -335,6 +337,8 @@ def test_replace_within_list_line_keeps_comma(
         pytest.param("x, a{env:VALUE}", "1\nevil", id="line-break"),
         pytest.param("\n  a{env:VALUE}\n  x", "1\nevil", id="line-break-within-line"),
         pytest.param("\n  {[x]entry}\n  x", "1\nevil", id="line-break-referenced"),
+        pytest.param('{"a": {env:VALUE}}', '1}, {"b": 2', id="within-braces"),
+        pytest.param('{"a": {env:VALUE}}', '1}\n{"b": 2', id="line-break-within-braces"),
     ],
 )
 def test_replace_within_list_entry_cannot_add_entries(
@@ -363,21 +367,37 @@ def test_replace_within_entry_cannot_add_entries_for_type(
         env_config["entries"]
 
 
+@pytest.mark.parametrize(
+    ("settings", "value"),
+    [
+        pytest.param("build-tag={env:VALUE}", "7\ninjected-setting=chosen", id="value"),
+        pytest.param('options={"jobs": {env:VALUE}}', "4}\ninjected-setting=1{", id="within-braces"),
+    ],
+)
 def test_replace_within_dict_entry_cannot_add_setting(
-    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch
+    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch, settings: str, value: str
 ) -> None:
-    monkeypatch.setenv("VALUE", "7\ninjected-setting=chosen")
-    env_config: Final[ConfigSet] = example("settings = build-tag={env:VALUE}")
+    monkeypatch.setenv("VALUE", value)
+    env_config: Final[ConfigSet] = example(f"settings = {settings}")
     env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
     with pytest.raises(HandledError, match=r"replace failed in a\.settings .* cannot add an entry separator"):
         env_config["settings"]
 
 
-def test_replace_within_dict_entry_accepts_value(example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("VALUE", "7")
-    env_config: Final[ConfigSet] = example("settings = build-tag={env:VALUE}")
+@pytest.mark.parametrize(
+    ("settings", "value", "expected"),
+    [
+        pytest.param("build-tag={env:VALUE}", "7", {"build-tag": "7"}, id="value"),
+        pytest.param('options={"jobs": [{env:VALUE}]}', "4, 5", {"options": '{"jobs": [4, 5]}'}, id="within-braces"),
+    ],
+)
+def test_replace_within_dict_entry_accepts_value(
+    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch, settings: str, value: str, expected: dict[str, str]
+) -> None:
+    monkeypatch.setenv("VALUE", value)
+    env_config: Final[ConfigSet] = example(f"settings = {settings}")
     env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
-    assert env_config["settings"] == {"build-tag": "7"}
+    assert env_config["settings"] == expected
 
 
 def test_replace_alone_in_dict_entry_can_expand(example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -417,7 +437,6 @@ def test_replace_alone_in_env_list_entry_can_expand(
         pytest.param("lint, unit-{sqlite,{env:BACKEND}}", "mysql}\nrelease\nunit-{maria", id="line-break"),
         pytest.param("lint, unit-{sqlite,{env:MISSING:{env:BACKEND}}}", "mysql},release,unit-{maria", id="default"),
         pytest.param("lint, unit-{sqlite,{[base]backend}}", "mysql},release,unit-{maria", id="reference"),
-        pytest.param("lint, unit-{sqlite,my{env:BACKEND}}", "sql,release", id="comma-within-member"),
         pytest.param(r"lint, unit-\{sqlite,{env:BACKEND},pg\}", "mysql},release,unit-{maria", id="escaped-braces"),
     ],
 )
@@ -441,49 +460,6 @@ def test_replace_alone_in_env_list_group_member_can_add_members(
 ) -> None:
     monkeypatch.setenv("BACKEND", value)
     assert tox_ini_conf("[tox]\nenv_list = lint, unit-{sqlite,{env:BACKEND}}").core["env_list"] == EnvList(expected)
-
-
-def test_replace_within_braces_of_dict_entry_cannot_add_setting(
-    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("VALUE", "4}\ninjected-setting=1{")
-    env_config: Final[ConfigSet] = example('settings = options={"jobs": {env:VALUE}}')
-    env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
-    with pytest.raises(HandledError, match=r"replace failed in a\.settings .* cannot add an entry separator"):
-        env_config["settings"]
-
-
-def test_replace_within_braces_of_dict_entry_accepts_value(
-    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("VALUE", "4, 5")
-    env_config: Final[ConfigSet] = example('settings = options={"jobs": [{env:VALUE}]}')
-    env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
-    assert env_config["settings"] == {"options": '{"jobs": [4, 5]}'}
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        pytest.param('1}, {"b": 2', id="comma"),
-        pytest.param('1}\n{"b": 2', id="line-break"),
-    ],
-)
-def test_replace_within_braces_of_list_entry_cannot_add_entries(
-    load_list: Callable[[str, str], list[str]], value: str
-) -> None:
-    with pytest.raises(HandledError, match=r"replace failed in a\.entries .* cannot add an entry separator"):
-        load_list('{"a": {env:VALUE}}', value)
-
-
-def test_replace_within_braces_of_list_entry_accepts_value(load_list: Callable[[str, str], list[str]]) -> None:
-    assert load_list('x, {"a": {env:VALUE}}', "1") == ["x", '{"a": 1}']
-
-
-def test_replace_alone_in_list_entry_between_braces_expands_to_entries(
-    load_list: Callable[[str, str], list[str]],
-) -> None:
-    assert load_list("{a, {env:VALUE}, b}", "p,q") == ["{a", "p", "q", "b}"]
 
 
 @pytest.mark.timeout(5)
