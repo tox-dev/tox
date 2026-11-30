@@ -378,7 +378,23 @@ class MatchError(Exception):
     """Couldn't find end terminator in MatchExpression."""
 
 
-class HostText(RawText):
+def _flatten_string_fragments(fragments: Sequence[str | _OtherFragment]) -> list[str | _OtherFragment]:
+    result: list[str | _OtherFragment] = []
+    last_str: list[str] = []
+    for obj in fragments:
+        if isinstance(obj, str):
+            last_str.append(obj)
+        else:
+            if last_str:
+                result.append(HostText.from_parts(last_str))
+                last_str = []
+            result.append(obj)
+    if last_str:
+        result.append(HostText.from_parts(last_str))
+    return result
+
+
+class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans through the str replacement interface
     """Text that keeps track of the spans that came from the configuration and of its literal spans.
 
     :var spans: the spans of the text that came from the configuration
@@ -463,6 +479,20 @@ class HostText(RawText):
         """
         return bool(self.literal_spans) and self.literal_spans[0][0] == 0 and self.literal_spans[0][1] >= end
 
+    def find_config(self, char: str, start: int) -> int:
+        """Find the first occurrence of a character that the configuration wrote rather than a host value.
+
+        :param char: the character to find
+        :param start: the index to search from
+
+        :returns: the index of that occurrence, ``-1`` when there is none
+
+        """
+        at = self.find(char, start)
+        while at != -1 and any(span_start <= at < span_end for span_start, span_end in self.spans):
+            at = self.find(char, at + 1)
+        return at
+
     def protect(self, protector: _HostValueProtector) -> str:
         """Protect the spans of the text that came from the configuration, so they are not replaced again.
 
@@ -482,7 +512,7 @@ class HostText(RawText):
             parts.extend((self[offset:start], HostText(protector(self[start:end]), literal_spans=literal_spans)))
             offset = end
         parts.append(self[offset:])
-        return HostText.from_parts(parts)
+        return type(self).from_parts(parts)
 
     @classmethod
     def from_parts(cls, parts: Sequence[str], *, separator: str = "") -> str:
@@ -509,22 +539,6 @@ class HostText(RawText):
             offset += len(part) + (len(separator) if index + 1 < len(parts) else 0)
         joined: Final[str] = separator.join(parts)
         return cls(joined, spans=tuple(spans), literal_spans=tuple(literal_spans)) if spans else joined
-
-
-def _flatten_string_fragments(fragments: Sequence[str | _OtherFragment]) -> list[str | _OtherFragment]:
-    result: list[str | _OtherFragment] = []
-    last_str: list[str] = []
-    for obj in fragments:
-        if isinstance(obj, str):
-            last_str.append(obj)
-        else:
-            if last_str:
-                result.append(HostText.from_parts(last_str))
-                last_str = []
-            result.append(obj)
-    if last_str:
-        result.append(HostText.from_parts(last_str))
-    return result
 
 
 class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
@@ -587,10 +601,7 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         replace_value: Final[str | ConfigDefault | None] = self._replace_args(flattened_args)
         if replace_value is not None:
             return replace_value if isinstance(replace_value, str) else replace_value.text, True
-        self.conf.reject_package_discovery()
-        # Preserve unmatched braces for factor expressions such as {py39,py38}-{,dep}.
-        literal: Final[str] = f"{_REPLACE_START}{_ARG_DELIMITER.join(flattened_args)}{_REPLACE_END}"
-        return HostText(literal) if value.host else literal, False
+        return self._unresolved(value, flattened_args), False
 
     def _flatten_arg(self, value: MatchArg) -> str:
         return self.join(value)
@@ -652,6 +663,12 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         nested.program = self.program
         nested.root = self.root
         return nested
+
+    def _unresolved(self, value: MatchExpression, flattened_args: list[str]) -> str:
+        self.conf.reject_package_discovery()
+        # Preserve unmatched braces for factor expressions such as {py39,py38}-{,dep}.
+        literal: Final[str] = f"{_REPLACE_START}{_ARG_DELIMITER.join(flattened_args)}{_REPLACE_END}"
+        return HostText(literal) if value.host else literal
 
     def expand(self, value: str | MatchExpression) -> str:
         """Resolve the replacements of a value, up to the maximum depth.
@@ -715,7 +732,7 @@ def _replace_env(conf: Config | None, args: list[str], conf_args: ConfigLoadArgs
             raise MatchRecursionError(msg)
 
     if key in os.environ:
-        return HostText(os.environ[key])  # a host variable has always been allowed to hold tokens of its own
+        return _RawHostText(os.environ[key])  # a host variable has always been allowed to hold tokens of its own
 
     return ConfigDefault(text=HostText.from_parts(args[1:], separator=_ARG_DELIMITER), start=2)
 
@@ -734,6 +751,12 @@ def _load_set_env(conf: Config, env_name: str, conf_args: ConfigLoadArgs, key: s
     if key in set_env:
         return set_env.load(key, conf_args)
     return None
+
+
+class _RawHostText(HostText, RawText):
+    # A host variable as read. Text joined from substituted parts keeps its host spans but is not raw: substituting it
+    # again would evaluate the positional arguments and file names next to the host text.
+    __slots__ = ()
 
 
 def _replace_tty(args: list[str]) -> ConfigDefault:
@@ -931,7 +954,10 @@ class _CommandLinesReplacer(Replacer):
         if part.literal or self.root.depth_exhausted:
             return [self._literal_match(part)]
         args: Final[list[list[str | _Replaced]]] = [list(self._split_replaced(arg)) for arg in part.expr]
-        flattened_args: Final[list[str]] = ["".join(map(str, arg)) for arg in args]
+        flattened_args: Final[list[str]] = [
+            HostText.from_parts([piece.text if isinstance(piece, _Replaced) else piece for piece in arg])
+            for arg in args
+        ]
         conf_args: Final[ConfigLoadArgs] = self.conf_args.copy()
         replaced: Final[str | ConfigDefault | None] = self._resolve_replace(
             flattened_args[0], flattened_args[1:], flattened_args, conf_args
@@ -1062,17 +1088,22 @@ class _CommandLinesReplacer(Replacer):
             text = "\n".join(quote_args([entry]) if entry else entry for entry in part.text.entries)
         elif not quote and isinstance(part.text, _GlobMatches):
             text = quote_args(part.text.matches)
+        elif not quote and isinstance(part.text, RequirementLines):
+            text = part.text.command_text
         if quote or self._shares_line(parts, at):
             text = " ".join(text.splitlines())
         return text
 
     @staticmethod
     def _shares_line(value: Sequence[str | _Replaced], at: int) -> bool:
-        before: Final[str | _Replaced] = value[at - 1] if at else ""
+        for part in reversed(value[:at]):
+            if isinstance(part, _Replaced) or part.rpartition("\n")[2].strip():
+                return True
+            if "\n" in part:
+                break
+        # only the next part counts, so {[base]commands} {posargs} still expands to one command per referenced line
         after: Final[str | _Replaced] = value[at + 1] if at + 1 < len(value) else ""
-        if isinstance(before, _Replaced) or isinstance(after, _Replaced):
-            return True
-        return bool(before.rpartition("\n")[2].strip() or after.partition("\n")[0].strip())
+        return isinstance(after, _Replaced) or bool(after.partition("\n")[0].strip())
 
     @staticmethod
     def _escape_within_quote(quote: str, text: str) -> str:
@@ -1151,6 +1182,22 @@ class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values d
         return Arguments(entries)
 
 
+class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
+    """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
+
+    :var command_text: the lines as command text, where each requirement is one argument
+
+    """
+
+    __slots__ = ("command_text",)
+    command_text: str
+
+    def __new__(cls, value: str, *, command_text: str) -> Self:
+        result: Final[Self] = super().__new__(cls, value)
+        result.command_text = command_text
+        return result
+
+
 class _RequirementLinesReplacer(Replacer):
     def __init__(
         self,
@@ -1197,7 +1244,7 @@ class _RequirementLinesReplacer(Replacer):
                 raise ValueError(msg)
             if shares_line:
                 baseline[at] = f"\x00{at}\x00"
-        result: Final[str] = "".join(replaced)
+        result: Final[str] = HostText.from_parts(replaced)
         if baseline != replaced:
             self._callbacks.validate_options("".join(baseline), result)
         return result
@@ -1261,17 +1308,53 @@ class _EntriesReplacer(Replacer):
 
     @override
     def __call__(self, value: MatchArg) -> Sequence[str]:
-        replaced: Final[list[tuple[str, bool]]] = [
-            ((self._literal_match(part), False) if self.root.depth_exhausted else self._replace_match(part))
-            if isinstance(part, MatchExpression)
-            else (part, False)
-            for part in value
-        ]
+        return [text for text, _ in self._replace_parts(value)]
+
+    def _replace_parts(self, value: MatchArg) -> list[tuple[str, bool]]:
+        # a loop, not a comprehension: on Python 3.11 each comprehension adds a frame to every nesting level
+        replaced: Final[list[tuple[str, bool]]] = []
+        for part in value:
+            if not isinstance(part, MatchExpression):
+                replaced.append((part, False))
+            elif self.root.depth_exhausted:
+                replaced.append((self._literal_match(part), False))
+            else:
+                replaced.append(self._replace_match(part))
+        self._check_separators(value, replaced)
+        return replaced
+
+    @override
+    def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
+        args: Final[list[list[tuple[str, bool]]]] = []
+        for arg in value.expr:
+            args.append(self._replace_parts(arg))
+        flattened_args: Final[list[str]] = [HostText.from_parts([part for part, _ in arg]) for arg in args]
+        # calls _replace_args directly: on Python 3.11 every extra frame per nesting level counts against the limit
+        if (replace_value := self._replace_args(flattened_args)) is not None:
+            return replace_value, True
+        # Braces that stay text are part of an entry, and so is what is substituted between them.
+        parts: Final[list[str | MatchExpression]] = [_REPLACE_START]
+        replaced: Final[list[tuple[str, bool]]] = [(_REPLACE_START, False)]
+        for at, (arg, arg_replaced) in enumerate(zip(value.expr, args, strict=True)):
+            delimiter = _ARG_DELIMITER if at + 1 < len(args) else _REPLACE_END
+            parts.extend((*arg, delimiter))
+            replaced.extend((*arg_replaced, (delimiter, False)))
+        self._check_separators(parts, replaced)
+        return self._unresolved(value, flattened_args), False
+
+    def _check_separators(self, value: MatchArg, replaced: Sequence[tuple[str, bool]]) -> None:
         for at, (text, resolved) in enumerate(replaced):
-            if resolved and self._shares_entry(value, at) and any(char in text for char in self.separators):
+            if not resolved:
+                continue
+            if self._shares_entry(value, at):
+                separators = self.separators
+            elif self._within_group(value, at):
+                separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
+            else:
+                continue
+            if any(char in text for char in separators):
                 msg = "a substitution within an entry cannot add an entry separator"
                 raise ValueError(msg)
-        return [text for text, _ in replaced]
 
     def _shares_entry(self, value: MatchArg, at: int) -> bool:
         return self._has_text(reversed(value[:at]), -1) or self._has_text(value[at + 1 :], 0)
@@ -1286,6 +1369,13 @@ class _EntriesReplacer(Replacer):
             if text != part:
                 return False
         return False
+
+    def _within_group(self, value: MatchArg, at: int) -> bool:
+        # Only where braces separate entries, in an environment list, does an open brace start a group of an entry.
+        if _REPLACE_START not in self.separators:
+            return False
+        line: Final[str] = "".join(part for part in value[:at] if isinstance(part, str)).rpartition("\n")[2]
+        return line.count(_REPLACE_START) > line.count(_REPLACE_END)
 
     @override
     def join_value(self, value: MatchArg) -> str:
@@ -1330,6 +1420,7 @@ __all__ = [
     "RawText",
     "ReplaceReference",
     "RequirementLineCallbacks",
+    "RequirementLines",
     "find_replace_expr",
     "load_posargs",
     "quote_args",

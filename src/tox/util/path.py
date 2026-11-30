@@ -110,6 +110,17 @@ def ensure_cachedir_tag(work_dir: Path) -> None:
         tag_path.write_text(_CACHEDIR_TAG, encoding="utf-8")
 
 
+def ensure_private_work_dir(file: Path, work_dir: Path) -> None:
+    """Create the work directory with owner-only access when a file about to be written lies within it.
+
+    :param file: the file about to be written
+    :param work_dir: the work directory
+
+    """
+    if file.parent.resolve().is_relative_to(work_dir.resolve()):
+        ensure_private_dir(work_dir)
+
+
 def ensure_empty_dir(path: Path, except_filename: str | None = None) -> None:
     """Make sure a directory exists and is empty, removing its content.
 
@@ -275,6 +286,7 @@ __all__ = [
     "ensure_gitignore",
     "ensure_no_foreign_link",
     "ensure_private_dir",
+    "ensure_private_work_dir",
     "is_foreign_link",
     "is_junction",
 ]

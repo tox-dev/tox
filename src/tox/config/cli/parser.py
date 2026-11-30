@@ -22,7 +22,7 @@ import sys
 from argparse import SUPPRESS, Action, ArgumentDefaultsHelpFormatter, ArgumentError, ArgumentParser, Namespace
 from pathlib import Path
 from types import GenericAlias, UnionType
-from typing import TYPE_CHECKING, Any, Literal, Self, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, Self, TypeVar, cast, overload
 from weakref import WeakKeyDictionary
 
 from colorama import Fore
@@ -135,13 +135,19 @@ class ArgumentParserWithEnvAndConfig(ArgumentParser):  # simplint: ignore[missin
     ) -> _N:
         res, argv = self.parse_known_args(list(args) if args is not None else None, namespace)
         if argv:
-            self.error(
+            # masked per argument, as masking the joined message would hide the hint after a secret inline flag
+            super().error(
                 f"unrecognized arguments: {' '.join(redact_argv(argv))}\n"
                 "hint: if you tried to pass arguments to a command use -- to separate them from tox ones",
             )
         if getattr(res, "no_capture", False) and getattr(res, "result_json", None):
             self.error("argument -i/--no-capture: not allowed with argument --result-json")
         return cast("_N", res)
+
+    @override
+    def error(self, message: str) -> NoReturn:
+        # argparse quotes the rejected argument as given, and hands over only the formatted message
+        super().error(redact_argv([message])[0])
 
 
 def _infer_type(action: Action) -> type | UnionType:
