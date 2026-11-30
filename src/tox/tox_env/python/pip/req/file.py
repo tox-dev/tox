@@ -4,6 +4,8 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "argparse",
+    "base64",
+    "http.client",
     "locale",
     "packaging.requirements",
     "pathlib",
@@ -24,11 +26,13 @@ import shlex
 import sys
 import urllib.parse
 from argparse import ArgumentParser, Namespace
+from base64 import b64encode
 from collections.abc import Iterator, Mapping
+from http.client import HTTPException
 from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING, Any, Final, Protocol, cast
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from packaging.requirements import InvalidRequirement, Requirement
 
@@ -256,18 +260,22 @@ class RequirementsFile:
 
     def _expand_env_variables(self, lines_enum: ReqFileLines) -> ReqFileLines:
         environment: Mapping[str, str] | None = None
+
+        def expand(match: re.Match[str]) -> str:
+            nonlocal environment
+            if environment is None:
+                environment = os.environ if self._environment_provider is None else self._environment_provider()
+            var_name: Final[str] = match["name"]
+            value = environment.get(var_name)
+            if not value:
+                return match["var"]
+            if (redacted := redact_value(var_name, value)) != value:
+                self._secrets[value] = redacted
+            return value
+
         for line_number, line in lines_enum:
-            expanded_line = line
-            for env_var, var_name in _ENV_VAR_RE.findall(expanded_line):
-                if environment is None:
-                    environment = os.environ if self._environment_provider is None else self._environment_provider()
-                value = environment.get(var_name)
-                if not value:
-                    continue
-                expanded_line = expanded_line.replace(env_var, value)
-                if (redacted := redact_value(var_name, value)) != value:
-                    self._secrets[value] = redacted
-            yield line_number, unprotect_env_variables(expanded_line)
+            # a single pass keeps a ``${NAME}`` inside a substituted value literal instead of expanding it again
+            yield line_number, unprotect_env_variables(_ENV_VAR_RE.sub(expand, line))
 
     def _get_file_content(self, url: str) -> str:
         # Get the content of a file; it may be a filename, file: URL, or http: URL.
@@ -276,8 +284,19 @@ class RequirementsFile:
         #
         # :param url: file path or url
         if (scheme := get_url_scheme(url)) in {"http", "https"}:
-            with urlopen(url, timeout=30) as response:  # ruff:ignore[suspicious-url-open-usage]  # fixed trusted URL
-                return self._read_decode(response, self._strip_url_credentials(url), monotonic() + _HTTP_BODY_TIMEOUT)
+            source = self._strip_url_credentials(url)
+            request = Request(source)  # ruff:ignore[suspicious-url-open-usage]  # fixed trusted URL
+            parts = urllib.parse.urlsplit(url)
+            if parts.username is not None:
+                # urllib does not take credentials from the URL, it would read them as part of the host and port
+                credentials = f"{urllib.parse.unquote(parts.username)}:{urllib.parse.unquote(parts.password or '')}"
+                request.add_unredirected_header("Authorization", f"Basic {b64encode(credentials.encode()).decode()}")
+            try:
+                with urlopen(request, timeout=30) as response:  # ruff:ignore[suspicious-url-open-usage]  # fixed trusted URL
+                    return self._read_decode(response, source, monotonic() + _HTTP_BODY_TIMEOUT)
+            except HTTPException as exc:
+                msg = f"Could not open requirements file {source}: {exc}"
+                raise ValueError(msg) from exc
         elif scheme == "file":
             url = url_to_path(url)
         try:
@@ -286,6 +305,13 @@ class RequirementsFile:
         except OSError as exc:
             msg = f"Could not open requirements file {url}: {exc}"
             raise ValueError(msg) from exc
+
+    @staticmethod
+    def _strip_url_credentials(url: str) -> str:
+        parts: Final[urllib.parse.SplitResult] = urllib.parse.urlsplit(url)
+        if parts.username is None and parts.password is None:
+            return url
+        return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
 
     @staticmethod
     def _read_decode(file_handler: BufferedIOBase, source: str, deadline: float | None = None) -> str:
@@ -331,13 +357,6 @@ class RequirementsFile:
                 raise ValueError(msg)
             chunks.append(chunk)
         return b"".join(chunks)
-
-    @staticmethod
-    def _strip_url_credentials(url: str) -> str:
-        parts: Final[urllib.parse.SplitResult] = urllib.parse.urlsplit(url)
-        if parts.username is None and parts.password is None:
-            return url
-        return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
 
     def _parse_line(self, line: str) -> tuple[str, Namespace]:
         args_str, options_str = self._break_args_options(line)
