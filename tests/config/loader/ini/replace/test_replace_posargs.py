@@ -206,6 +206,19 @@ def test_replace_pos_args_reach_referenced_command_intact(
     assert outcome.env_conf("py")["commands"] == [Command(args=["python", arg, "-x"])]
 
 
+@pytest.mark.parametrize("posargs", [pytest.param((), id="none"), pytest.param(("-v",), id="given")])
+def test_replace_after_pos_args_line_break_stays_one_command(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, posargs: tuple[str, ...]
+) -> None:
+    monkeypatch.setenv("FILES", "a.txt\npython b.txt")
+    project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\ncommands = python check.py {posargs} {env:FILES}"})
+    outcome: Final[ToxRunOutcome] = project.run("c", "-k", "commands", "--", *posargs)
+    outcome.assert_success()
+    assert outcome.env_conf("py")["commands"] == [
+        Command(args=["python", "check.py", *posargs, "a.txt", "python", "b.txt"])
+    ]
+
+
 @pytest.mark.parametrize(
     ("command", "expected"),
     [

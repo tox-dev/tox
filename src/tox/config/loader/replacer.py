@@ -1071,11 +1071,14 @@ class _CommandLinesReplacer(Replacer):
 
     @staticmethod
     def _shares_line(value: Sequence[str | _Replaced], at: int) -> bool:
-        before: Final[str | _Replaced] = value[at - 1] if at else ""
+        for part in reversed(value[:at]):
+            if isinstance(part, _Replaced) or part.rpartition("\n")[2].strip():
+                return True
+            if "\n" in part:
+                break
+        # only the next part counts, so {[base]commands} {posargs} still expands to one command per referenced line
         after: Final[str | _Replaced] = value[at + 1] if at + 1 < len(value) else ""
-        if isinstance(before, _Replaced) or isinstance(after, _Replaced):
-            return True
-        return bool(before.rpartition("\n")[2].strip() or after.partition("\n")[0].strip())
+        return isinstance(after, _Replaced) or bool(after.partition("\n")[0].strip())
 
     @staticmethod
     def _escape_within_quote(quote: str, text: str) -> str:
