@@ -90,8 +90,7 @@ def test_config_extra_envs_survive_repeated_iteration(tmp_path: Path) -> None:
         source=discover_source(config_file, None),
         extra_envs=iter(["plugin-env"]),
     )
-    assert list(config) == ["py38", "plugin-env"]
-    assert list(config) == ["py38", "plugin-env"]
+    assert [list(config), list(config)] == [["py38", "plugin-env"], ["py38", "plugin-env"]]
 
 
 def test_config_some_envs(tox_ini_conf: ToxIniCreator) -> None:
