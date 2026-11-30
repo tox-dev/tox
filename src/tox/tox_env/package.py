@@ -8,7 +8,6 @@ __lazy_modules__ = [
     "functools",
     "pathlib",
     "threading",
-    "tox.util.path",
     "types",
 ]
 
@@ -22,10 +21,9 @@ from typing import TYPE_CHECKING, Any, Final, ParamSpec, TypeVar
 
 from filelock import BaseFileLock, FileLock
 
-from tox.util.path import check_work_dir_link
 from tox.util.typing_compat import override
 
-from .api import ToxEnv, ToxEnvCreateArgs, ensure_tox_dir
+from .api import ToxEnv, ToxEnvCreateArgs, ensure_tox_dir, work_dir_link_error
 
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
@@ -102,7 +100,7 @@ class PackageToxEnv(ToxEnv, ABC):
         super().register_config()
         env_dir: Final[Path] = self.conf.get("env_dir", Path)
         # setup reports a work directory link tox must not follow, until then nothing may land behind it
-        if check_work_dir_link(self.core.get("work_dir", Path), self.core.get("tox_root", Path)) is None:
+        if work_dir_link_error(self.core, self.options) is None:
             self._file_lock = FileLock(env_dir / "file.lock")
             if not env_dir.is_symlink():
                 ensure_tox_dir(env_dir)

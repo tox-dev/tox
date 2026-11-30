@@ -33,10 +33,11 @@ def check_work_dir_link(work_dir: Path, root: Path) -> str | None:
 
     A user may link the work directory elsewhere, for example to another disk, but such a link can also arrive with a
     checkout. tox empties and fills the directories below its work directory, so it follows a link only to a directory
-    that is new, empty, or carries the tag tox writes. A new or empty one is tagged here, before anything fills it.
+    that is new, empty, carries the tag tox writes, or holds an environment of a tox that predates the tag. tox tags
+    such a directory here, before anything fills it.
 
-    :param work_dir: the work directory
-    :param root: the project root; links above it, and work directories outside it, are the user's choice
+    :param work_dir: the work directory, with its links unresolved
+    :param root: the resolved project root; links above it, and work directories outside it, are the user's choice
 
     :returns: why tox must not use the work directory, ``None`` when it may
 
@@ -45,7 +46,7 @@ def check_work_dir_link(work_dir: Path, root: Path) -> str | None:
         (
             path
             for path in (work_dir, *work_dir.parents)
-            if root in path.parents and (path.is_symlink() or is_junction(path))
+            if path.parent.resolve().is_relative_to(root) and (path.is_symlink() or is_junction(path))
         ),
         None,
     )
@@ -55,14 +56,13 @@ def check_work_dir_link(work_dir: Path, root: Path) -> str | None:
         with suppress(OSError, UnicodeDecodeError):
             if (work_dir / "CACHEDIR.TAG").read_text(encoding="utf-8") == _CACHEDIR_TAG:
                 return None
-        try:
+        with suppress(FileExistsError, NotADirectoryError):  # a dangling link or a file is in the way
             ensure_private_dir(work_dir)
-            empty = next(work_dir.iterdir(), None) is None
-        except (FileExistsError, NotADirectoryError):  # a dangling link or a file is in the way
-            empty = False
-        if empty:
-            ensure_cachedir_tag(work_dir)
-            return None
+            entries: Final[list[Path]] = list(work_dir.iterdir())
+            # tox before 4.39 wrote no tag, but recorded each environment it set up
+            if not entries or any((entry / ".tox-info.json").is_file() for entry in entries):
+                ensure_cachedir_tag(work_dir)
+                return None
     return (
         f"{link} links the work directory to a directory tox did not create;"
         " delete the link or point it at an empty directory"

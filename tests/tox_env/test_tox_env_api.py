@@ -180,11 +180,12 @@ def test_env_child_link_replaced_without_touching_target(
     ],
 )
 @pytest.mark.parametrize(
-    ("ini", "link", "work_dir_in_target"),
+    ("ini", "options", "link", "work_dir_in_target"),
     [
-        pytest.param("[testenv]\npackage=skip", ".tox", ".", id="work-dir"),
-        pytest.param("[tox]\nwork_dir=build/tox\n[testenv]\npackage=skip", "build", "tox", id="parent"),
-        pytest.param("[testenv]\npackage=wheel", ".tox", ".", id="package"),
+        pytest.param("[testenv]\npackage=skip", (), ".tox", ".", id="work-dir"),
+        pytest.param("[testenv]\npackage=skip", ("--workdir", ".tox"), ".tox", ".", id="cli-work-dir"),
+        pytest.param("[tox]\nwork_dir=build/tox\n[testenv]\npackage=skip", (), "build", "tox", id="parent"),
+        pytest.param("[testenv]\npackage=wheel", (), ".tox", ".", id="package"),
     ],
 )
 def test_work_dir_link_to_foreign_dir_leaves_target_untouched(
@@ -195,6 +196,7 @@ def test_work_dir_link_to_foreign_dir_leaves_target_untouched(
     args: tuple[str, ...],
     expected_success: bool,
     ini: str,
+    options: tuple[str, ...],
     link: str,
     work_dir_in_target: str,
 ) -> None:
@@ -205,7 +207,7 @@ def test_work_dir_link_to_foreign_dir_leaves_target_untouched(
     keep.write_text("keep")
     make_link(project.path / link, outside)
 
-    result: Final[ToxRunOutcome] = project.run(*args, "-e", "py")
+    result: Final[ToxRunOutcome] = project.run(*options, *args, "-e", "py")
 
     assert result.success is expected_success, result
     message: Final[str] = f"{project.path / link} links the work directory to a directory tox did not create"

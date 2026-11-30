@@ -110,6 +110,7 @@ def test_check_work_dir_link_tags_empty_target(work_dir_link: Path, tmp_path: Pa
     "files",
     [
         pytest.param({"keep": b"keep"}, id="no-tag"),
+        pytest.param({".tox-info.json": b"{}"}, id="info-not-in-env"),
         pytest.param(
             {"CACHEDIR.TAG": b"Signature: 8a477f597d28d172789f06886806bc55\n# another tool\n"}, id="tag-of-another-tool"
         ),
@@ -149,6 +150,15 @@ def test_check_work_dir_link_rejects_file_below_link(work_dir_link: Path, tmp_pa
 
     assert check_work_dir_link(work_dir_link / work_dir_name, work_dir_link.parent) is not None
     assert keep.read_text() == "keep"
+
+
+def test_check_work_dir_link_tags_target_of_older_tox(work_dir_link: Path, tmp_path: Path) -> None:
+    env_dir: Final[Path] = tmp_path / "target" / "py"
+    env_dir.mkdir()
+    (env_dir / ".tox-info.json").write_text("{}")
+
+    assert check_work_dir_link(work_dir_link, work_dir_link.parent) is None
+    assert sorted(entry.name for entry in env_dir.parent.iterdir()) == ["CACHEDIR.TAG", "py"]
 
 
 def test_check_work_dir_link_tags_new_dir_below_link(work_dir_link: Path, tmp_path: Path) -> None:
