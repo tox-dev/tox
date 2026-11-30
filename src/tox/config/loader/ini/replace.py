@@ -57,7 +57,10 @@ class ReplaceReferenceIni(ReplaceReference):
                 return self._load_from_sources(settings, key, conf_args)
             except KeyError:  # if the lookup failed replace - else keep
                 # Missing references may be factor expressions such as {py39,py38}-{,b}.
-                if (default := settings["default"]) is None:
+                # A colon from a host value belongs to the key, so it cannot start a default.
+                if (default := settings["default"]) is None or (
+                    isinstance(value, HostText) and value.from_host(match.start("default") - 1)
+                ):
                     return None
                 return ConfigDefault(
                     text=value.fragment(*match.span("default")) if isinstance(value, HostText) else default,

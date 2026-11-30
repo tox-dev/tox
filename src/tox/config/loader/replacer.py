@@ -455,6 +455,16 @@ class HostText(RawText):
         """
         return bool(self.literal_spans) and self.literal_spans[0][0] == 0 and self.literal_spans[0][1] >= end
 
+    def from_host(self, index: int) -> bool:
+        """Check whether a host value supplied the character at an index.
+
+        :param index: the index of the character
+
+        :returns: whether a host value supplied that character
+
+        """
+        return any(start <= index < end for start, end in self.spans)
+
     def protect(self, protector: _HostValueProtector) -> str:
         """Protect the spans of the text that came from the configuration, so they are not replaced again.
 
@@ -911,7 +921,10 @@ class _CommandLinesReplacer(Replacer):
         if part.literal or self.root.depth_exhausted:
             return [self._literal_match(part)]
         args: Final[list[list[str | _Replaced]]] = [list(self._split_replaced(arg)) for arg in part.expr]
-        flattened_args: Final[list[str]] = ["".join(map(str, arg)) for arg in args]
+        flattened_args: Final[list[str]] = [
+            HostText.from_parts([piece.text if isinstance(piece, _Replaced) else piece for piece in arg])
+            for arg in args
+        ]
         conf_args: Final[ConfigLoadArgs] = self.conf_args.copy()
         replaced: Final[str | ConfigDefault | None] = self._resolve_replace(
             flattened_args[0], flattened_args[1:], flattened_args, conf_args
@@ -1125,7 +1138,7 @@ class _RequirementLinesReplacer(Replacer):
                 raise ValueError(msg)
             if shares_line:
                 baseline[at] = f"\x00{at}\x00"
-        result: Final[str] = "".join(replaced)
+        result: Final[str] = HostText.from_parts(replaced)
         if baseline != replaced:
             self._callbacks.validate_options("".join(baseline), result)
         return result

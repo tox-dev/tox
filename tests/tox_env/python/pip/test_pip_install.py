@@ -277,6 +277,51 @@ def test_pip_install_constraints_substitution_cannot_add_option(
     assert "a requirement substitution cannot change pip options" in result.out
 
 
+@pytest.mark.parametrize(
+    ("database", "expected"),
+    [
+        pytest.param("postgres", "toolkit-postgres", id="key"),
+        pytest.param(
+            "x:--find-links=https://other/simple", "{[drivers]x:--find-links=https://other/simple}", id="colon"
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
+            {
+                "tox.toml": '[drivers]\npostgres="toolkit-postgres"\n[env_run_base]\npackage="skip"\n'
+                'deps=["{[drivers]{env:DATABASE:sqlite}}"]'
+            },
+            id="toml",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[drivers]\npostgres=toolkit-postgres\n[testenv]\npackage=skip\n"
+                "deps={[drivers]{env:DATABASE:sqlite}}"
+            },
+            id="ini",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[drivers]\npostgres=toolkit-postgres\n[testenv]\npackage=skip\n"
+                "set_env=DRIVER={env:DATABASE}\ndeps={[drivers]{env:DRIVER:sqlite}}"
+            },
+            id="ini-set-env",
+        ),
+    ],
+)
+def test_pip_install_deps_host_colon_stays_in_reference_key(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], database: str, expected: str
+) -> None:
+    monkeypatch.setenv("DATABASE", database)
+    result: Final[ToxRunOutcome] = tox_project(files).run("c", "-e", "py", "-k", "deps")
+
+    result.assert_success()
+    assert result.out == f"[testenv:py]\ndeps = {expected}\n"
+
+
 def test_pip_install_deps_substitution_keeps_static_options(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
