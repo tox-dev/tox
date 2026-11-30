@@ -716,6 +716,33 @@ def test_provision_acquires_file_lock(tox_project: ToxProjectCreator) -> None:
     assert lock_held_during_provision.get("held") is True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_provision_recreate_replaces_env_link_without_touching_target(
+    tox_project: ToxProjectCreator, tmp_path: Path
+) -> None:
+    project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    env_dir: Final[Path] = project.path / ".tox" / ".tox"
+    env_dir.parent.mkdir()
+    env_dir.symlink_to(outside, target_is_directory=True)
+    provisioned_with: list[str] = []
+
+    def _record(request: ExecuteRequest) -> int | None:
+        if request.run_id == "provision":
+            provisioned_with.append(request.cmd[0])
+        return 0
+
+    project.patch_execute(_record)
+
+    project.run("r", "-r").assert_success()
+
+    assert not env_dir.is_symlink()
+    assert [Path(python).parent.parent for python in provisioned_with] == [env_dir]
+    assert (env_dir / "pyvenv.cfg").is_file()
+    assert not (outside / "pyvenv.cfg").exists()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_provision_locks_legacy_work_dir_before_provisioned_tox(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})

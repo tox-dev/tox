@@ -275,13 +275,12 @@ def run_provision(name: str, state: State) -> int:
     tox_env: PythonRun = cast("PythonRun", state.envs[name])
     # virtualenv builds the provisioning environment inside it, and fails with a traceback when a file is in the way
     ensure_tox_dir(tox_env.core["work_dir"])
-    env_python = tox_env.env_python()
-    logging.info("will run in a automatically provisioned python environment under %s", env_python)
+    logging.info("will run in a automatically provisioned python environment under %s", tox_env.env_dir)
     lock_path = tox_env.env_dir / "file.lock"
     ensure_private_dir(lock_path.parent)
     with FileLock(lock_path):
         try:
-            return _setup_and_execute(tox_env, env_python, state)
+            return _setup_and_execute(tox_env, state)
         except Skip as exception:
             msg = f"cannot provision tox environment {tox_env.conf['env_name']} because {exception}"
             raise HandledError(msg) from exception
@@ -289,8 +288,10 @@ def run_provision(name: str, state: State) -> int:
             tox_env.teardown()
 
 
-def _setup_and_execute(tox_env: PythonRun, env_python: Path, state: State) -> int:
+def _setup_and_execute(tox_env: PythonRun, state: State) -> int:
     tox_env.setup()
+    # only after setup, which may have replaced a link at the environment directory
+    env_python = tox_env.env_python()
     # -m adds the start directory to sys.path, where another user may have planted a module.
     args: list[str] = [str(env_python), "-P" if tox_env.base_python.version_info >= (3, 11) else "-I", "-m", "tox"]
     if state.conf.options.is_colored and "--colored" not in state.args:
