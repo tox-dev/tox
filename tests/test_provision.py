@@ -717,12 +717,15 @@ def test_provision_acquires_file_lock(tox_project: ToxProjectCreator) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+@pytest.mark.parametrize("target_files", [pytest.param(("keep",), id="existing"), pytest.param((), id="dangling")])
 def test_provision_recreate_replaces_env_link_without_touching_target(
-    tox_project: ToxProjectCreator, tmp_path: Path
+    tox_project: ToxProjectCreator, tmp_path: Path, target_files: tuple[str, ...]
 ) -> None:
     project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
     outside: Final[Path] = tmp_path / "outside"
-    outside.mkdir()
+    for filename in target_files:
+        outside.mkdir()
+        (outside / filename).write_text("keep")
     env_dir: Final[Path] = project.path / ".tox" / ".tox"
     env_dir.parent.mkdir()
     env_dir.symlink_to(outside, target_is_directory=True)
@@ -740,7 +743,9 @@ def test_provision_recreate_replaces_env_link_without_touching_target(
     assert not env_dir.is_symlink()
     assert [Path(python).parent.parent for python in provisioned_with] == [env_dir]
     assert (env_dir / "pyvenv.cfg").is_file()
-    assert not (outside / "pyvenv.cfg").exists()
+    assert [(entry.name, entry.read_text()) for entry in outside.glob("*")] == [
+        (filename, "keep") for filename in target_files
+    ]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
