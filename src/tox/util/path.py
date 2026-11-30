@@ -6,6 +6,7 @@ __lazy_modules__ = [
     "shutil",
 ]
 
+import errno
 import os
 import stat
 import sys
@@ -82,36 +83,56 @@ def ensure_empty_dir(path: Path, except_filename: str | None = None) -> None:
 def ensure_no_foreign_link(path: Path) -> None:
     """Refuse a path that passes through a link another account can retarget.
 
-    :param path: the path to check, together with each of its parents
+    :param path: the path to check, together with each of its parents and every link target met while resolving it
 
-    :raises ForeignLinkError: when the path or one of its parents is a link that :func:`is_foreign_link` reports
+    :raises ForeignLinkError: when resolving the path meets a link that :func:`is_foreign_link` reports
+    :raises OSError: when resolving the path follows more links than the operating system would
 
     """
     if sys.platform == "win32":  # pragma: win32 cover
         return
     owners: Final[frozenset[int]] = frozenset({0, os.geteuid()})
     absolute: Final[Path] = path.absolute()
-    for candidate in (absolute, *absolute.parents):
+    current = Path(absolute.anchor)
+    pending: Final[list[str]] = list(reversed(absolute.parts[1:]))
+    # walk one component at a time, since resolving in one go would hide a foreign link behind a trusted one
+    links_left = 40  # the Linux kernel's limit on links followed in one lookup
+    while pending:
+        candidate = current.parent if (part := pending.pop()) == ".." else current / part
+        if not candidate.is_symlink():
+            current = candidate
+            continue
         if is_foreign_link(candidate, owners):
+            directory: Final[os.stat_result] = current.stat()
             msg = (
-                f"{candidate} is a link owned by uid {candidate.lstat().st_uid} in a directory other accounts can write"
+                f"{candidate} is a link another account can retarget (link owner uid {candidate.lstat().st_uid}, "
+                f"directory owner uid {directory.st_uid}, mode {stat.S_IMODE(directory.st_mode):04o})"
             )
             raise ForeignLinkError(msg)
+        if (links_left := links_left - 1) < 0:
+            raise OSError(errno.ELOOP, os.strerror(errno.ELOOP), str(path))
+        target = candidate.readlink()
+        if target.is_absolute():
+            current = Path(target.anchor)
+            target = target.relative_to(current)
+        pending.extend(reversed(target.parts))
 
 
 def is_foreign_link(path: Path, owners: frozenset[int]) -> bool:
-    """Check whether a path is a link that an account outside *owners* created in a directory others can write.
+    """Check whether a path is a link that an account outside *owners* can retarget.
 
     :param path: the path to check
     :param owners: the user ids trusted to create links
 
-    :returns: ``True`` when such an account can point the link anywhere
+    :returns: ``True`` when another account owns the directory holding the link, or owns the link inside a directory
+        others can write
 
     """
-    return (
-        path.is_symlink()
-        and bool(path.parent.stat().st_mode & (stat.S_IWGRP | stat.S_IWOTH))
-        and path.lstat().st_uid not in owners
+    if not path.is_symlink():
+        return False
+    directory: Final[os.stat_result] = path.parent.stat()
+    return directory.st_uid not in owners or (
+        bool(directory.st_mode & (stat.S_IWGRP | stat.S_IWOTH)) and path.lstat().st_uid not in owners
     )
 
 

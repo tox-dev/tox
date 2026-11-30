@@ -475,7 +475,7 @@ def test_env_dirs_refuse_foreign_link_above(
     result: Final[ToxRunOutcome] = project.run("r", "-r", "-e", "py", *(arg.format(link=link) for arg in cli))
 
     result.assert_failed()
-    assert f"{link} is a link owned by uid " in result.out
+    assert f"{link} is a link another account can retarget (link owner uid " in result.out
     assert thesis.read_text() == "keep"
 
 

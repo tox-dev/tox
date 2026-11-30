@@ -20,7 +20,7 @@ from tox.util.path import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from typing import Protocol
 
     from pytest_mock import MockerFixture
@@ -299,43 +299,77 @@ def test_ensure_empty_dir_unlinks_file_symlink(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX link ownership")
-def test_ensure_empty_dir_refuses_foreign_link_above(tmp_path: Path, mocker: MockerFixture) -> None:
+@pytest.mark.parametrize(
+    ("mode", "entry", "euid_shift", "link_shift"),
+    [
+        pytest.param(0o1777, "shared/logs", 0, 1, id="foreign-link-in-shared-dir"),
+        pytest.param(0o755, "shared/logs", 1, 0, id="link-in-foreign-dir"),
+        pytest.param(0o1777, "mine", 0, 1, id="own-link-to-foreign-link"),
+    ],
+)
+def test_ensure_empty_dir_refuses_foreign_link_above(
+    tmp_path: Path, mocker: MockerFixture, mode: int, entry: str, euid_shift: int, link_shift: int
+) -> None:
+    docs: Final[Path] = _shared_link_layout(tmp_path, mocker, mode, euid_shift, link_shift)
+    me: Final[int] = docs.stat().st_uid
+
+    with pytest.raises(ForeignLinkError) as exc_info:
+        ensure_empty_dir(tmp_path / entry / "docs")
+
+    assert (str(exc_info.value), (docs / "thesis.txt").exists()) == (
+        (
+            f"{tmp_path / 'shared' / 'logs'} is a link another account can retarget "
+            f"(link owner uid {me + link_shift}, directory owner uid {me}, mode {mode:04o})"
+        ),
+        True,
+    )
+
+
+def _shared_link_layout(tmp_path: Path, mocker: MockerFixture, mode: int, euid_shift: int, link_shift: int) -> Path:
     (shared := tmp_path / "shared").mkdir()
-    shared.chmod(0o1777)
-    (thesis := tmp_path / "home" / "docs" / "thesis.txt").parent.mkdir(parents=True)
-    thesis.write_text("keep")
-    (shared / "logs").symlink_to(tmp_path / "home", target_is_directory=True)
-    mocker.patch("os.geteuid", autospec=True, return_value=thesis.stat().st_uid + 1)
+    (docs := tmp_path / "home" / "docs").mkdir(parents=True)
+    (docs / "thesis.txt").write_text("keep")
+    (link := shared / "logs").symlink_to(Path("..") / "home", target_is_directory=True)
+    (tmp_path / "mine").symlink_to(link, target_is_directory=True)
+    shared.chmod(mode)
+    mocker.patch("os.geteuid", autospec=True, return_value=docs.stat().st_uid + euid_shift)
+    original_lstat: Final[Callable[[Path], os.stat_result]] = Path.lstat
 
-    with pytest.raises(
-        ForeignLinkError, match=f"^{shared / 'logs'} is a link owned by uid {thesis.stat().st_uid} in a "
-    ):
-        ensure_empty_dir(shared / "logs" / "docs")
+    def lstat_as_other_account(path: Path) -> os.stat_result:
+        values: Final[list[int | float]] = list(original_lstat(path))
+        values[4] += link_shift * (path == link)
+        return os.stat_result(values)
 
-    assert thesis.read_text() == "keep"
+    mocker.patch.object(Path, "lstat", autospec=True, side_effect=lstat_as_other_account)
+    return docs
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX link ownership")
 @pytest.mark.parametrize(
-    ("mode", "other_account"),
+    ("mode", "link_shift"),
     [
-        pytest.param(0o1777, False, id="own-link"),
-        pytest.param(0o755, True, id="private-parent"),
+        pytest.param(0o1777, 0, id="own-link-in-shared-dir"),
+        pytest.param(0o755, 1, id="foreign-link-in-own-private-dir"),
     ],
 )
 def test_ensure_empty_dir_follows_trusted_link_above(
-    tmp_path: Path, mocker: MockerFixture, mode: int, other_account: bool
+    tmp_path: Path, mocker: MockerFixture, mode: int, link_shift: int
 ) -> None:
-    (shared := tmp_path / "shared").mkdir()
-    (dest := tmp_path / "home" / "docs").mkdir(parents=True)
-    (dest / "old.log").write_text("remove")
-    (shared / "logs").symlink_to(tmp_path / "home", target_is_directory=True)
-    shared.chmod(mode)
-    mocker.patch("os.geteuid", autospec=True, return_value=dest.stat().st_uid + other_account)
+    docs: Final[Path] = _shared_link_layout(tmp_path, mocker, mode, 0, link_shift)
 
-    ensure_empty_dir(shared / "logs" / "docs")
+    ensure_empty_dir(tmp_path / "mine" / "docs")
 
-    assert list(dest.iterdir()) == []
+    assert list(docs.iterdir()) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX link resolution")
+def test_ensure_empty_dir_refuses_link_loop(tmp_path: Path) -> None:
+    (loop := tmp_path / "loop").symlink_to(loop)
+
+    with pytest.raises(OSError, match=os.strerror(errno.ELOOP)) as exc_info:
+        ensure_empty_dir(loop / "docs")
+
+    assert exc_info.value.errno == errno.ELOOP
 
 
 def test_ensure_gitignore_creates_file(tmp_path: Path) -> None:
