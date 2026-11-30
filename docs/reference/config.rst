@@ -2073,8 +2073,9 @@ Python run
     that value, or a backslash at the end of a substituted line, before starting pip. A partial substitution also cannot
     add, remove, or split parsed pip option tokens. This includes ``${VAR}`` expansion. tox still accepts options
     written on the same line in the configuration. A substitution alone in its entry, such as ``{[testenv]deps}``, can
-    still supply multiple requirements. tox also refuses a globbed requirement path containing a line break or ending
-    in a backslash.
+    still supply multiple requirements. A path reference such as ``{change_dir}``, or one entry of a referenced list,
+    stays a single requirement, so tox refuses a line break within it. tox also refuses a globbed requirement path
+    containing a line break or ending in a backslash.
 
     tox expands ``${NAME}`` written in dependency entries and referenced requirement or constraint files from the
     installer environment. Add a host variable to :ref:`pass_env` (unless :ref:`disallow_pass_env` excludes it), or
@@ -3638,10 +3639,11 @@ quote, so ``tests{/}"{env:NAME}"`` and ``tests{/}{posargs}`` remain one argument
 INI splits a command into arguments after substitution. A path reference such as ``{tox_root}`` or ``{env_tmp_dir}``
 stays within one argument even if it contains spaces, quotes or backslashes. The same applies to tox-provided scalar
 values such as ``{host_python}`` and ``{tox_root_name}``, and to each unquoted entry of a referenced list such as
-``{base_python}``. A reference inside a larger word stays in that word, so ``python {tox_root}{/}scripts{/}report.py``
-needs no extra quotes. A string setting, a key from another section, or an environment variable remains command text
-when unquoted, so ``shlex`` may split it. Within a quoted argument, a substitution stays in that argument even if its
-value contains quotes or backslashes; for example, ``"--title={env:TITLE}"`` remains one argument.
+``{base_python}``. tox replaces a line break within such a value with a space. A reference inside a larger word stays in
+that word, so ``python {tox_root}{/}scripts{/}report.py`` needs no extra quotes. A string setting, a key from another
+section, or an environment variable remains command text when unquoted, so ``shlex`` may split it. Within a quoted
+argument, a substitution stays in that argument even if its value contains quotes or backslashes; for example,
+``"--title={env:TITLE}"`` remains one argument.
 
 Special substitutions that accept additional colon-delimited ``:`` parameters cannot have a space after the ``:`` at the
 beginning of line (e.g. ``{posargs: magic}`` would be parsed as factorial ``{posargs``, having value magic).
