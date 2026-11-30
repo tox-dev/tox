@@ -142,7 +142,9 @@ class IniLoader(StrConvert, Loader[str]):
 
         def replacer(raw_: str | MatchExpression, args_: ConfigLoadArgs, *, recursive: bool = True) -> str:
             try:
-                reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(conf, self)
+                reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(
+                    conf, self, command=of_type in {Command, list[Command]}
+                )
                 if not recursive:
                     return replace_once(conf, reference, raw_, args_)
                 if of_type in {PythonDeps, PythonConstraints}:
@@ -173,7 +175,9 @@ class IniLoader(StrConvert, Loader[str]):
 
     @override
     def substitute(self, value: str, conf: Config, args: ConfigLoadArgs, *, of_type: type[V] | UnionType) -> str:
-        reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(conf, self)
+        reference: Final[ReplaceReferenceIni] = ReplaceReferenceIni(
+            conf, self, command=of_type in {Command, list[Command]}
+        )
         if of_type in {PythonDeps, PythonConstraints}:
             return replace_requirement_lines(
                 conf,

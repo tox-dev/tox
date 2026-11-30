@@ -3621,11 +3621,12 @@ INI splits a command into arguments after substitution. A path reference such as
 stays within one argument even if it contains spaces, quotes or backslashes. The same applies to tox-provided scalar
 values such as ``{host_python}`` and ``{tox_root_name}``, and to each unquoted entry of a referenced list such as
 ``{base_python}`` or :ref:`requires`. A reference inside a larger word stays in that word, so ``python
-{tox_root}{/}scripts{/}report.py`` needs no extra quotes. An unquoted reference to :ref:`deps` or :ref:`constraints`
-passes each requirement as one argument, including its environment marker, splits pip options the way pip does, and
-leaves out comments. A string setting, a key from another section, or an environment variable remains command text when
-unquoted, so ``shlex`` may split it. Within a quoted argument, a substitution stays in that argument even if its value
-contains quotes or backslashes; for example, ``"--title={env:TITLE}"`` remains one argument.
+{tox_root}{/}scripts{/}report.py`` needs no extra quotes. An unquoted reference to :ref:`deps` or :ref:`constraints`,
+whether local or to another section such as ``{[testenv]deps}``, passes each requirement as one argument with its
+environment marker, splits pip options the way pip does, and leaves out comments. A string setting, another key from
+another section, or an environment variable remains command text when unquoted, so ``shlex`` may split it. Within a
+quoted argument, a substitution stays in that argument even if its value contains quotes or backslashes; for example,
+``"--title={env:TITLE}"`` remains one argument.
 
 Special substitutions that accept additional colon-delimited ``:`` parameters cannot have a space after the ``:`` at the
 beginning of line (e.g. ``{posargs: magic}`` would be parsed as factorial ``{posargs``, having value magic).
