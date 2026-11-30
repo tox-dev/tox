@@ -169,6 +169,8 @@ def _infer_type(action: Action) -> type | UnionType:
 
 
 ToxParserT = TypeVar("ToxParserT", bound="ToxParser")
+MAX_HASH_SEED: Final[int] = 4294967295
+"""The largest value ``PYTHONHASHSEED`` accepts, the upper bound of the range CPython allows."""
 DEFAULT_VERBOSITY: Final[int] = 2
 """Verbosity used when no verbosity flag is given, an index into the log levels."""
 
@@ -368,7 +370,7 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
             hashseed_default = int(hashseed)
         else:
             # hash seed needs no cryptographic randomness
-            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else 4294967295)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
+            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else MAX_HASH_SEED)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
 
         if ENV not in sub_parser.inherit:
             defaults.update(
@@ -413,11 +415,11 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
                 else:
                     try:
                         result = int(cast("str", values))
-                        if result <= 0:
-                            msg = "must be greater than zero"
-                            raise ValueError(msg)  # ruff:ignore[raise-within-try]  # maps error in try
                     except ValueError as exc:
                         raise ArgumentError(self, str(exc)) from exc
+                    if not 0 < result <= MAX_HASH_SEED:
+                        msg = "must be greater than zero" if result <= 0 else f"must be at most {MAX_HASH_SEED}"
+                        raise ArgumentError(self, msg)
                 setattr(namespace, self.dest, result)
 
         sub_parser.add_argument(

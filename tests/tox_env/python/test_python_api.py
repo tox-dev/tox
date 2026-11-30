@@ -563,6 +563,12 @@ def test_python_set_hash_seed_negative(tox_project: ToxProjectCreator) -> None:
     assert "tox run: error: argument --hashseed: must be greater than zero" in result.err
 
 
+def test_python_set_hash_seed_too_large(tox_project: ToxProjectCreator) -> None:
+    result = tox_project({"tox.ini": ""}).run("r", "-e", "py", "--hashseed", "4294967296")
+    result.assert_failed(2)
+    assert "tox run: error: argument --hashseed: must be at most 4294967295" in result.err
+
+
 def test_python_set_hash_seed_incorrect(tox_project: ToxProjectCreator) -> None:
     result = tox_project({"tox.ini": ""}).run("r", "-e", "py", "--hashseed", "ok")
     result.assert_failed(2)
