@@ -192,7 +192,7 @@ class TomlLoader(Loader[TomlTypes]):
                 ),
             )
         if of_type in {Command, list[Command]}:
-            return replace_command_lines(conf, reference, value, args)
+            return replace_command_lines(conf, reference, value, args, single_command=of_type == Command)
         return replace_for(of_type)(conf, reference, value, args)
 
     @override

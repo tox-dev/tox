@@ -82,7 +82,12 @@ _OtherFragment = TypeVar("_OtherFragment")
 
 
 def replace_command_lines(
-    conf: Config, reference: ReplaceReference, value: str | MatchExpression, args: ConfigLoadArgs
+    conf: Config,
+    reference: ReplaceReference,
+    value: str | MatchExpression,
+    args: ConfigLoadArgs,
+    *,
+    single_command: bool = False,
 ) -> str:
     """Replace all active tokens within value, where each line of value is one command.
 
@@ -90,11 +95,14 @@ def replace_command_lines(
     :param reference: the configuration key the value belongs to
     :param value: the command lines to expand
     :param args: the loader arguments that scope the lookup
+    :param single_command: whether the whole value is one command, so its quoted arguments may span lines
 
     :returns: the value with every active token replaced
 
     """
-    replacer: Final[_CommandLinesReplacer] = _CommandLinesReplacer(conf, reference, conf_args=args)
+    replacer: Final[_CommandLinesReplacer] = _CommandLinesReplacer(
+        conf, reference, conf_args=args, single_command=single_command
+    )
     replacer.program = True
     return replacer.expand(value)
 
@@ -884,6 +892,18 @@ _ESCAPE_WITHIN_QUOTE_PATTERN: Final[re.Pattern[str]] = re.compile(r'\\(?!\#)|"')
 
 
 class _CommandLinesReplacer(Replacer):
+    def __init__(
+        self,
+        conf: Config,
+        reference: ReplaceReference,
+        conf_args: ConfigLoadArgs,
+        depth: int = 0,
+        *,
+        single_command: bool = False,
+    ) -> None:
+        super().__init__(conf, reference, conf_args, depth)
+        self.single_command = single_command
+
     @override
     def join_value(self, value: MatchArg) -> str:
         parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(list(self._split_replaced(value)))
@@ -901,9 +921,9 @@ class _CommandLinesReplacer(Replacer):
         finally:
             self.program = program
 
-    @staticmethod
-    def _within_program(text: str) -> bool:
-        return not _WITHIN_PROGRAM_PATTERN.search(text.rpartition("\n")[2].lstrip().lstrip("-!"))
+    def _within_program(self, text: str) -> bool:
+        command: Final[str] = text if self.single_command else text.rpartition("\n")[2]
+        return not _WITHIN_PROGRAM_PATTERN.search(command.lstrip().lstrip("-!"))
 
     def _split_part(self, part: str | MatchExpression) -> list[str | _Replaced]:
         if not isinstance(part, MatchExpression):
@@ -936,9 +956,8 @@ class _CommandLinesReplacer(Replacer):
         unresolved_parts.append(_REPLACE_END)
         return unresolved_parts
 
-    @classmethod
     def _default_parts(
-        cls, default: ConfigDefault, args: list[list[str | _Replaced]], flattened_args: list[str]
+        self, default: ConfigDefault, args: list[list[str | _Replaced]], flattened_args: list[str]
     ) -> list[str | _Replaced]:
         if default.start_is_offset:
             offset = default.start
@@ -947,7 +966,7 @@ class _CommandLinesReplacer(Replacer):
                     args = args[index:]
                     if offset:
                         prefix = _ARG_DELIMITER.join([*flattened_args[:index], text[:offset]])
-                        args[0] = cls._trim_default_arg(args[0], offset, quote=cls._open_quote("", prefix))
+                        args[0] = self._trim_default_arg(args[0], offset, quote=self._open_quote("", prefix))
                     break
                 offset -= len(text) + len(_ARG_DELIMITER)
         else:
@@ -972,11 +991,11 @@ class _CommandLinesReplacer(Replacer):
             offset -= len(text)
         return []
 
-    @staticmethod
-    def _open_quote(quote: str, text: str) -> str:
+    def _open_quote(self, quote: str, text: str) -> str:
         escaped = False
         for char in text:
-            if char == "\n":
+            # shlex splits a single command as a whole, so there a quote stays open across a line break
+            if char == "\n" and not self.single_command:
                 quote, escaped = "", False
             elif escaped:
                 escaped = False
@@ -1013,6 +1032,12 @@ class _CommandLinesReplacer(Replacer):
                 for part in nested_parts
             ),
         )
+
+    @override
+    def _nested(self, conf_args: ConfigLoadArgs) -> Self:
+        nested: Final[Self] = super()._nested(conf_args)
+        nested.single_command = self.single_command
+        return nested
 
     def _join_replaced(self, parts: Sequence[str | _Replaced]) -> str:
         result: Final[list[str]] = []
