@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     from tests.config.loader.conftest import ReplaceOne
-    from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
+    from tox.pytest import MonkeyPatch, ToxProject, ToxProjectCreator, ToxRunOutcome
 
 
 @pytest.mark.parametrize(
@@ -204,3 +204,24 @@ def test_replace_pos_args_reach_referenced_command_intact(
     outcome: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", "commands", "--", arg)
     outcome.assert_success()
     assert outcome.env_conf("py")["commands"] == [Command(args=["python", arg, "-x"])]
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        pytest.param("tests{/}{posargs}", r"tests\a.py --option b", id="separator"),
+        pytest.param("{/}{/}server{/}{posargs}", r"\\server\a.py --option b", id="unc"),
+        pytest.param("{env:_MISSING:tests{/}}{posargs}", r"tests\a.py --option b", id="default"),
+        pytest.param(r"tests\\{posargs}", r"tests\a.py --option b", id="escaped-literal"),
+    ],
+)
+def test_replace_pos_args_after_windows_path_separator_stay_one_argument(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, monkeypatch: MonkeyPatch, command: str, expected: str
+) -> None:
+    for module in ("tox.config.loader.replacer", "tox.config.loader.str_convert"):
+        mocker.patch(f"{module}.sys", mocker.create_autospec(sys, platform="win32"))
+    monkeypatch.setattr("os.sep", "\\")
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[testenv]\ncommands = python {command} -x"})
+    outcome: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", "commands", "--", "a.py --option b")
+    outcome.assert_success()
+    assert outcome.env_conf("py")["commands"] == [Command(args=["python", expected, "-x"])]
