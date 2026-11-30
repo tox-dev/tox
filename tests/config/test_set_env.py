@@ -1514,27 +1514,29 @@ def test_set_env_include_env_without_set_env(eval_set_env: EvalSetEnv) -> None:
     assert eval_set_env(config).load("A") == "1"
 
 
-_REF_ENV: Final[str] = """
-[env_run_base]
-package = "skip"
-[env.source]
-set_env = { MESSAGE = "{env:HOST_MESSAGE:}", ARGS = "{posargs}", NAME = "{env_name}" }
-[env.other]
-set_env = { replace = "ref", env = "source", key = "set_env" }
-[env.py]
-set_env = "{[env.other]set_env}"
-"""
-
-
 @pytest.mark.parametrize("envs", ["other,source", "source,other"])
 def test_set_env_toml_ref_env_is_not_shared(tox_project: ToxProjectCreator, envs: str) -> None:
-    result: Final[ToxRunOutcome] = tox_project({"tox.toml": _REF_ENV}).run("c", "-k", "set_env", "-e", envs)
+    config: Final[str] = """
+    [env_run_base]
+    package = "skip"
+    [env.source]
+    set_env = { file = "{env_name}.env", NAME = "{env_name}" }
+    [env.other]
+    set_env = { replace = "ref", env = "source", key = "set_env" }
+    """
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": textwrap.dedent(config),
+        "source.env": "FROM=source",
+        "other.env": "FROM=other",
+    })
+
+    result: Final[ToxRunOutcome] = project.run("c", "-k", "set_env", "-e", envs)
 
     result.assert_success()
     loaded: Final[list[SetEnv]] = [result.env_conf(name).get("set_env", SetEnv) for name in ("other", "source")]
-    assert [(set_env.load("NAME"), set_env.load("TOX_ENV_NAME")) for set_env in loaded] == [
-        ("source", "other"),
-        ("source", "source"),
+    assert [tuple(set_env.load(key) for key in ("FROM", "NAME", "TOX_ENV_NAME")) for set_env in loaded] == [
+        ("source", "source", "other"),
+        ("source", "source", "source"),
     ]
 
 
@@ -1544,8 +1546,18 @@ def test_set_env_toml_ref_env_included_as_written(
 ) -> None:
     monkeypatch.setenv("HOST_MESSAGE", "subject\nINJECTED=1")
     monkeypatch.setenv("SECRET", "s3cret")
+    config: Final[str] = """
+    [env_run_base]
+    package = "skip"
+    [env.source]
+    set_env = { MESSAGE = "{env:HOST_MESSAGE:}", ARGS = "{posargs}", NAME = "{env_name}" }
+    [env.other]
+    set_env = { replace = "ref", env = "source", key = "set_env" }
+    [env.py]
+    set_env = "{[env.other]set_env}"
+    """
 
-    result: Final[ToxRunOutcome] = tox_project({"tox.toml": _REF_ENV}).run(
+    result: Final[ToxRunOutcome] = tox_project({"tox.toml": textwrap.dedent(config)}).run(
         "c", "-k", "set_env", "-e", envs, "--", "{env:SECRET}"
     )
 
