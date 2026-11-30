@@ -250,9 +250,16 @@ class Config:
             relative: Final[str] = os.path.relpath(path_arg_str, to_path_str)
         except ValueError:  # on Windows, relpath fails across drives (e.g. subst mounts)
             return path_arg_str
-        if relative.startswith("-") and not arg.startswith("-"):
+        # pip and similar tools look up a bare name on the package index, and a leading dash reads as an option.
+        if (relative.startswith("-") and not arg.startswith("-")) or (
+            Config._is_bare_name(relative) and not Config._is_bare_name(arg)
+        ):
             return f"{os.curdir}{os.sep}{relative}"
         return relative
+
+    @staticmethod
+    def _is_bare_name(value: str) -> bool:
+        return Path(value).name == value and value != os.pardir
 
     def sections(self) -> Iterator[Section]:
         """Iterate over the sections of the configuration source.

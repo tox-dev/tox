@@ -1627,7 +1627,10 @@ Run
 
     When true, tox rewrites a relative positional argument that names an existing file or directory to keep it pointing
     at the same entry after the command changes to :ref:`change_dir`. If the rewrite makes an argument start with ``-``
-    when it did not before, tox prefixes ``./`` (``.\\`` on Windows) so the command receives a path operand.
+    when it did not before, or turns a path such as ``.`` or ``../billing`` into a bare name, tox prefixes ``./``
+    (``.\\`` on Windows) so the command receives a path operand. For example, ``pip install .`` run from a ``billing``
+    folder inside :ref:`change_dir` becomes ``pip install ./billing``; ``pip install billing`` would look the name up on
+    the package index.
 
     For ``tox exec`` or a command whose program comes from ``{posargs}``, tox leaves a bare first value such as
     ``python`` for ``PATH`` lookup. It also leaves a bare executable first positional value unchanged because wrappers
