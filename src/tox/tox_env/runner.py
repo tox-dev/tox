@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "tox.config.types",
     "tox.execute",
     "tox.session.cmd.run.single",
+    "tox.util.path",
     f"{__spec__.parent}.errors",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.package",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -23,6 +24,7 @@ from typing import TYPE_CHECKING, Final
 from tox.config.types import Command, EnvList
 from tox.execute import Outcome
 from tox.session.cmd.run.single import run_command_set
+from tox.util.path import ensure_empty_dir, is_junction
 from tox.util.typing_compat import override
 
 from .api import ToxEnv, ToxEnvCreateArgs
@@ -229,7 +231,9 @@ class RunToxEnv(ToxEnv, ABC):
 
     @override
     def _clean(self, transitive: bool = False) -> None:
-        if not self._run_state["clean"] and self.env_dir.exists():
+        env_dir: Final[Path] = self.env_dir
+        # a link is not an environment tox built: running in it would put the logs into the link's target
+        if not self._run_state["clean"] and not (env_dir.is_symlink() or is_junction(env_dir)) and env_dir.exists():
             try:
                 self._run_recreate_commands()
             except Exception:
@@ -244,6 +248,8 @@ class RunToxEnv(ToxEnv, ABC):
     def _run_recreate_commands(self) -> None:
         if not self.conf.get("recreate_commands", list[Command]):
             return
+        # the previous run's logs are about to go anyway, and emptying drops a link planted in place of the log folder
+        ensure_empty_dir(self.env_log_dir)
         chdir = self.conf.get("change_dir", Path)
         chdir.mkdir(exist_ok=True, parents=True)
         env_dir = self.env_dir

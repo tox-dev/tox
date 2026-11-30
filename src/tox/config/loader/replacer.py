@@ -82,7 +82,12 @@ _OtherFragment = TypeVar("_OtherFragment")
 
 
 def replace_command_lines(
-    conf: Config, reference: ReplaceReference, value: str | MatchExpression, args: ConfigLoadArgs
+    conf: Config,
+    reference: ReplaceReference,
+    value: str | MatchExpression,
+    args: ConfigLoadArgs,
+    *,
+    single_command: bool = False,
 ) -> str:
     """Replace all active tokens within value, where each line of value is one command.
 
@@ -90,11 +95,14 @@ def replace_command_lines(
     :param reference: the configuration key the value belongs to
     :param value: the command lines to expand
     :param args: the loader arguments that scope the lookup
+    :param single_command: whether the whole value is one command, so its quoted arguments may span lines
 
     :returns: the value with every active token replaced
 
     """
-    replacer: Final[_CommandLinesReplacer] = _CommandLinesReplacer(conf, reference, conf_args=args)
+    replacer: Final[_CommandLinesReplacer] = _CommandLinesReplacer(
+        conf, reference, conf_args=args, single_command=single_command
+    )
     replacer.program = True
     return replacer.expand(value)
 
@@ -884,6 +892,18 @@ _ESCAPE_WITHIN_QUOTE_PATTERN: Final[re.Pattern[str]] = re.compile(r'\\(?!\#)|"')
 
 
 class _CommandLinesReplacer(Replacer):
+    def __init__(
+        self,
+        conf: Config,
+        reference: ReplaceReference,
+        conf_args: ConfigLoadArgs,
+        depth: int = 0,
+        *,
+        single_command: bool = False,
+    ) -> None:
+        super().__init__(conf, reference, conf_args, depth)
+        self.single_command = single_command
+
     @override
     def join_value(self, value: MatchArg) -> str:
         parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(list(self._split_replaced(value)))
@@ -901,9 +921,9 @@ class _CommandLinesReplacer(Replacer):
         finally:
             self.program = program
 
-    @staticmethod
-    def _within_program(text: str) -> bool:
-        return not _WITHIN_PROGRAM_PATTERN.search(text.rpartition("\n")[2].lstrip().lstrip("-!"))
+    def _within_program(self, text: str) -> bool:
+        command: Final[str] = text if self.single_command else text.rpartition("\n")[2]
+        return not _WITHIN_PROGRAM_PATTERN.search(command.lstrip().lstrip("-!"))
 
     def _split_part(self, part: str | MatchExpression) -> list[str | _Replaced]:
         if not isinstance(part, MatchExpression):
@@ -936,9 +956,8 @@ class _CommandLinesReplacer(Replacer):
         unresolved_parts.append(_REPLACE_END)
         return unresolved_parts
 
-    @classmethod
     def _default_parts(
-        cls, default: ConfigDefault, args: list[list[str | _Replaced]], flattened_args: list[str]
+        self, default: ConfigDefault, args: list[list[str | _Replaced]], flattened_args: list[str]
     ) -> list[str | _Replaced]:
         if default.start_is_offset:
             offset = default.start
@@ -947,7 +966,7 @@ class _CommandLinesReplacer(Replacer):
                     args = args[index:]
                     if offset:
                         prefix = _ARG_DELIMITER.join([*flattened_args[:index], text[:offset]])
-                        args[0] = cls._trim_default_arg(args[0], offset, quote=cls._open_quote("", prefix))
+                        args[0] = self._trim_default_arg(args[0], offset, quote=self._open_quote("", prefix))
                     break
                 offset -= len(text) + len(_ARG_DELIMITER)
         else:
@@ -972,11 +991,11 @@ class _CommandLinesReplacer(Replacer):
             offset -= len(text)
         return []
 
-    @staticmethod
-    def _open_quote(quote: str, text: str) -> str:
+    def _open_quote(self, quote: str, text: str) -> str:
         escaped = False
         for char in text:
-            if char == "\n":
+            # shlex splits a single command as a whole, so there a quote stays open across a line break
+            if char == "\n" and not self.single_command:
                 quote, escaped = "", False
             elif escaped:
                 escaped = False
@@ -1014,6 +1033,12 @@ class _CommandLinesReplacer(Replacer):
             ),
         )
 
+    @override
+    def _nested(self, conf_args: ConfigLoadArgs) -> Self:
+        nested: Final[Self] = super()._nested(conf_args)
+        nested.single_command = self.single_command
+        return nested
+
     def _join_replaced(self, parts: Sequence[str | _Replaced]) -> str:
         result: Final[list[str]] = []
         quote = ""
@@ -1025,6 +1050,8 @@ class _CommandLinesReplacer(Replacer):
                     continue
             else:
                 text = str(part)
+            if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
+                result.append("\\")
             quote = self._open_quote(quote, text)
             result.append(text)
         return "".join(result)
@@ -1032,7 +1059,7 @@ class _CommandLinesReplacer(Replacer):
     def _replaced_text(self, part: _Replaced, quote: str, parts: Sequence[str | _Replaced], at: int) -> str:
         text = part.quoted_text if quote and part.quoted_text is not None else str(part)
         if not quote and isinstance(part.text, Arguments):
-            text = "\n".join(quote_args([line]) if line else line for line in part.text.split("\n"))
+            text = "\n".join(quote_args([entry]) if entry else entry for entry in part.text.entries)
         elif not quote and isinstance(part.text, _GlobMatches):
             text = quote_args(part.text.matches)
         if quote or self._shares_line(parts, at):
@@ -1054,6 +1081,12 @@ class _CommandLinesReplacer(Replacer):
         # escaped comments are restored before command splitting
         return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
 
+    @staticmethod
+    def _escapes_next_char(text: str) -> bool:
+        # Windows command splitting reads a lone backslash before a quote as its escape, so the one ending a value
+        # such as {/} would turn the quote after it into text and split the quoted argument at its blanks.
+        return sys.platform == "win32" and (len(text) - len(text.rstrip("\\"))) % 2 == 1
+
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
 class _Replaced:
@@ -1068,17 +1101,54 @@ class _Replaced:
         if (quoted := self.quoted_text) is not None:
             # Shell quoting changes delimiter offsets while keeping their order.
             quoted = quoted.split(_ARG_DELIMITER, self.text.count(_ARG_DELIMITER, 0, offset))[-1]
-        suffix = self.text[offset:]
         return _Replaced(
-            text=Arguments(suffix) if isinstance(self.text, Arguments) else quote + suffix,
+            text=self.text.after(offset) if isinstance(self.text, Arguments) else quote + self.text[offset:],
             quoted_text=quoted,
         )
 
 
 class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values distinct from command text
-    """Text of replacement arguments, kept apart from the command text they are part of."""
+    """Text of replacement arguments, kept apart from the command text they are part of.
 
-    __slots__ = ()
+    :param entries: the arguments, joined by line breaks in the text
+
+    :var entries: the arguments, kept whole when one contains a line break
+
+    """
+
+    __slots__ = ("entries",)
+    entries: tuple[str, ...]
+
+    def __new__(cls, entries: Sequence[str]) -> Self:
+        """Join the arguments into one text.
+
+        :param entries: the arguments
+
+        :returns: the text of the arguments
+
+        """
+        result: Final[Self] = super().__new__(cls, "\n".join(entries))
+        result.entries = tuple(entries)
+        return result
+
+    @property
+    def entry_has_line_break(self) -> bool:
+        """Whether one of the arguments contains a line break."""
+        return any(entry != "".join(entry.splitlines()) for entry in self.entries)
+
+    def after(self, offset: int) -> Arguments:
+        """Drop the text before an offset, keeping the boundaries of the remaining arguments.
+
+        :param offset: where the remaining text starts
+
+        :returns: the remaining arguments
+
+        """
+        entries: Final[list[str]] = list(self.entries)
+        while offset > len(entries[0]):
+            offset -= len(entries.pop(0)) + 1
+        entries[0] = entries[0][offset:]
+        return Arguments(entries)
 
 
 class _RequirementLinesReplacer(Replacer):
@@ -1120,7 +1190,9 @@ class _RequirementLinesReplacer(Replacer):
             ):
                 msg = "a requirement substitution cannot end a line with a backslash"
                 raise ValueError(msg)
-            if (shares_line := self._shares_line(value, at)) and text != "".join(text.splitlines()):
+            if ((shares_line := self._shares_line(value, at)) and text != "".join(text.splitlines())) or (
+                isinstance(text, Arguments) and text.entry_has_line_break
+            ):
                 msg = "a substitution within a requirement cannot add a line break"
                 raise ValueError(msg)
             if shares_line:
