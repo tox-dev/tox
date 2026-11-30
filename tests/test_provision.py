@@ -771,7 +771,8 @@ def test_provision_reports_entry_owned_by_other_account(tox_project: ToxProjectC
 
     mocker.patch("tox.util.file_view.os.lstat", autospec=True, side_effect=lstat_as_other_account)
 
-    result = project.run("r")
+    project.run("r").assert_failed()
+    result = project.run("r")  # the same command run again must not use the work dir tox refused to empty
 
     output: Final[str] = result.out + result.err
     result.assert_failed()
