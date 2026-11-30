@@ -578,7 +578,10 @@ def _add_core_arguments(parser: ArgumentParser) -> None:
         default=None,
         type=Path,
         of_type=Path | None,
-        help="configuration file/folder for tox (if not specified will discover one)",
+        help=(
+            "configuration file/folder for tox (if not specified will discover one); TOML files must be named "
+            "tox.toml or pyproject.toml"
+        ),
     )
     parser.add_argument(
         "--workdir",
