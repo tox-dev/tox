@@ -152,8 +152,10 @@ class TomlLoader(Loader[TomlTypes]):
                 of_type if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)) else None
             ),
         )
-        result = self.to(unroll(raw, skip_str=True) if delay_replace else unroll(raw), of_type, factory)
-        if delay_replace and conf is not None:  # the core section supports no replacement
+        unrolled = unroll(raw, skip_str=True) if delay_replace else unroll(raw)
+        result = self.to(unrolled, of_type, factory)
+        # a set_env copied from a ref already resolves in the referenced environment, values and file selectors alike
+        if delay_replace and conf is not None and not isinstance(unrolled, SetEnv):
             loader = self
 
             def _toml_replacer(value: str | MatchExpression, args_: ConfigLoadArgs, *, recursive: bool = True) -> str:

@@ -16,6 +16,7 @@ __lazy_modules__ = [
     "tox.report",
     "tox.tox_env.errors",
     "tox.util.graph",
+    "tox.util.path",
     "tox.util.venv_redirect",
     "urllib.parse",
     "urllib.request",
@@ -45,6 +46,7 @@ from tox.journal import write_journal
 from tox.report import HandledError
 from tox.tox_env.errors import Fail
 from tox.util.graph import stable_topological_sort
+from tox.util.path import ensure_private_work_dir
 from tox.util.spinner import MISS_DURATION, Spinner
 from tox.util.typing_compat import override
 from tox.util.venv_redirect import record_venv_redirect, venv_redirect_path
@@ -592,8 +594,11 @@ def _finalize_run(
     ordered_results = _order_results(state, results, to_run_list)
     journal_error: OSError | None = None
     try:
+        if (result_json := state.conf.options.result_json) is not None:
+            # a run that skips every environment has not created the work directory yet
+            ensure_private_work_dir(Path(result_json), state.conf.core["work_dir"])
         write_journal(
-            state.conf.options.result_json,
+            result_json,
             state._journal,  # ruff:ignore[private-member-access]  # session journal
         )
     except OSError as exception:

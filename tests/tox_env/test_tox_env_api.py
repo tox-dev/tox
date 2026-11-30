@@ -155,14 +155,29 @@ def test_package_env_symlink_leaves_target_untouched(
     assert list(outside.iterdir()) == []
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"tox.ini": "[testenv]\npackage=skip"}, id="skip"),
+        # the default wheel_build_env asks for the run environment's interpreter before it is cleaned
+        pytest.param(
+            {
+                "tox.ini": "[testenv]\npackage=wheel",
+                "pyproject.toml": '[build-system]\nrequires=[]\nbuild-backend="setuptools.build_meta"',
+            },
+            id="wheel",
+        ),
+    ],
+)
 @pytest.mark.parametrize("target_files", [pytest.param(("keep",), id="existing"), pytest.param((), id="dangling")])
 def test_env_link_recreated_without_touching_target(
     tox_project: ToxProjectCreator,
     tmp_path: Path,
     make_link: Callable[[Path, Path], object],
     target_files: tuple[str, ...],
+    files: dict[str, str],
 ) -> None:
-    project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    project: Final[ToxProject] = tox_project(files)
     outside: Final[Path] = tmp_path / "outside"
     for filename in target_files:
         outside.mkdir()
@@ -171,7 +186,7 @@ def test_env_link_recreated_without_touching_target(
     env_dir.parent.mkdir()
     make_link(env_dir, outside)
 
-    project.run("r", "-r").assert_success()
+    project.run("r", "-r", "--skip-pkg-install").assert_success()
 
     assert env_dir.is_dir()
     assert not env_dir.is_symlink()

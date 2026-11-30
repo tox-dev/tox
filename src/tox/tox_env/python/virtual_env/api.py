@@ -193,6 +193,13 @@ class VirtualEnv(Python, ABC):
         }
 
     @override
+    def _clean(self, transitive: bool = False) -> None:
+        super()._clean(transitive)
+        # virtualenv resolves the destination when building the session, so one built before cleaning still points
+        # where a replaced link pointed
+        self._virtualenv_session = None
+
+    @override
     def create_python_env(self) -> None:
         self.session.run()
 
