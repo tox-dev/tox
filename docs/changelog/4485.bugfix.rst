@@ -1,2 +1,2 @@
-Keep a configuration or root option given as ``--conf=<path>``, ``-c<path>`` or ``--root=<path>`` when completing a
-following option in the shell, instead of discovering the configuration and ``toxfile.py`` from the current directory.
+Keep a joined ``--conf=<path>``, ``-c<path>`` or ``--root=<path>`` during shell completion instead of loading the
+current directory's project.
