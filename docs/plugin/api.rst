@@ -112,6 +112,8 @@ environments
 
 .. autoclass:: tox.tox_env.api.ToxEnvCreateArgs
 
+.. autoclass:: tox.tox_env.errors.Fail
+
 .. autoclass:: tox.tox_env.runner.RunToxEnv
     :members:
 
