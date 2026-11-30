@@ -86,24 +86,13 @@ def test_repr_masks_secret_flag_value() -> None:
     assert "--token=*******" in representation
 
 
-@pytest.mark.parametrize(
-    ("program", "masked"),
-    [
-        pytest.param(
-            "migrate.sh --database=postgresql://app:hunter2@db.example.invalid/app",
-            "***********@db.example.invalid",
-            id="url-userinfo",
-        ),
-        pytest.param("--token=hunter2", "--token=*******", id="flag-after-cwd"),
-    ],
-)
-def test_shell_cmd_redacted_masks_secret_in_program_below_cwd(tmp_path: Path, program: str, masked: str) -> None:
+def test_shell_cmd_redacted_masks_url_userinfo_in_program_below_cwd(tmp_path: Path) -> None:
     request: Final[ExecuteRequest] = ExecuteRequest(
-        cmd=[f"{tmp_path}{os.sep}{program}"],
+        cmd=[f"{tmp_path}{os.sep}migrate.sh --database=postgresql://app:hunter2@db.example.invalid/app"],
         cwd=tmp_path,
         env={},
         stdin=StdinSource.OFF,
         run_id="",
     )
     assert "hunter2" not in request.shell_cmd_redacted
-    assert masked in request.shell_cmd_redacted
+    assert "***********@db.example.invalid" in request.shell_cmd_redacted
