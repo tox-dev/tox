@@ -563,7 +563,9 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     A list of environments to run by default (when the user does not specify anything during the invocation).
 
     In INI configuration, a substitution within an environment name cannot add a comma, line break or brace group.
-    Put a substitution on its own entry when it is meant to supply several environments.
+    Put a substitution on its own entry when it is meant to supply several environments. A substitution that is a whole
+    member of a factor group, as in ``unit-{sqlite,{env:BACKEND}}``, can supply several members of that group, but
+    cannot add a brace or a line break.
 
     .. versionchanged:: 3.4.0
 
@@ -662,9 +664,10 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     If this directory is a symlink inside :ref:`work_dir`, tox replaces the link with a directory. A configured path
     outside :ref:`work_dir` may remain a symlink. On POSIX, package staging rejects a path that an account unable to
     change the project directory can rename. A work directory left writable by such accounts is made private and emptied
-    once at the start of a run, so tox recreates its environments. If package staging needs new work, temporary or
-    staging directories, tox creates them with owner-only access. Existing directories that only the project's writers
-    can change keep their permissions.
+    once at the start of a run, so tox recreates its environments. tox does not remove an entry that such an account
+    owns: the run fails, the work directory stays closed to other accounts, and later runs fail the same way until the
+    entry is gone. If package staging needs new work, temporary or staging directories, tox creates them with owner-only
+    access. Existing directories that only the project's writers can change keep their permissions.
 
 .. conf::
     :keys: venv_redirect
@@ -1639,7 +1642,10 @@ Run
 
     When true, tox rewrites a relative positional argument that names an existing file or directory to keep it pointing
     at the same entry after the command changes to :ref:`change_dir`. If the rewrite makes an argument start with ``-``
-    when it did not before, tox prefixes ``./`` (``.\\`` on Windows) so the command receives a path operand.
+    when it did not before, or turns a path such as ``.`` or ``../billing`` into a bare name, tox prefixes ``./``
+    (``.\\`` on Windows) so the command receives a path operand. For example, ``pip install .`` run from a ``billing``
+    folder inside :ref:`change_dir` becomes ``pip install ./billing``; ``pip install billing`` would look the name up on
+    the package index.
 
     For ``tox exec`` or a command whose program comes from ``{posargs}``, tox leaves a bare first value such as
     ``python`` for ``PATH`` lookup. It also leaves a bare executable first positional value unchanged because wrappers
@@ -2397,6 +2403,11 @@ Python virtual environment packaging
     share one directory between the packaging environments, set ``pkg_dir`` in ``env_pkg_base`` (TOML) or ``[pkgenv]``
     (INI), and in INI refer to it as ``{[pkgenv]pkg_dir}``. See :ref:`glob substitution` for the pattern syntax.
 
+    tox refuses a symlink or Windows junction at this path, or at a directory between it and :ref:`work_dir` (or
+    :ref:`tox_root` when the path is outside the work directory), because the build backend replaces a package with the
+    same file name wherever the link points. A link at or above the work directory, or anywhere on a path outside
+    :ref:`tox_root`, is followed as before.
+
 For INI ``config_settings_*`` entries, tox reads one ``key=value`` pair per line. A substitution inside one pair cannot
 add another line; a substitution occupying a whole line can supply several pairs.
 
@@ -2754,6 +2765,11 @@ extends:
     .. code-block:: bash
 
        tox c -e test -k extras -x testenv.extras=blue
+
+    The referencing environment reads the override text as written, like the overridden section does: comment
+    stripping, ``\#`` unescaping and factor filtering apply to the file only. A ``#`` in an override needs no ``\#``
+    escape, and one written stays in the value, so
+    ``-x 'testenv.deps=pkg @ https://host/pkg.whl#sha256=...'`` keeps its hash pin in ``test`` too.
 
 Escaping dots in override keys
 ==============================
@@ -3255,8 +3271,9 @@ referenced lines as if you wrote them in place and substitutes each value when i
 rules <set-env-resolution>`.
 
 In :ref:`commands`, :ref:`commands_pre` and :ref:`commands_post` a reference alone on its line expands to one command
-per referenced line. A reference that shares its line with other text joins the referenced lines into that command as
-arguments:
+per referenced line. A substitution later on that line, as in ``{[testenv:lint]commands} {posargs}``, adds its value to
+the last of those commands. A reference with text right after it, or with text or another substitution before it on its
+line, as in ``{env:WRAPPER} {[testenv:lint]commands}``, joins the referenced lines into that command as arguments:
 
 .. code-block:: ini
 
@@ -3604,7 +3621,10 @@ create your virtual env for the developers. This also supports ranges in the sam
 
 **Value substitution** operates through the ``{...}`` string-substitution pattern. The string inside the curly braces
 may reference a global or per-environment config key as described above. A brace group is a reference only when its
-content starts with a key or ``[section]key``. For example, ``{"url": "https://example.com"}`` remains text.
+content starts with a key or ``[section]key``. For example, ``{"url": "https://example.com"}`` remains text. A ``:``
+from a host environment variable never starts the default of a reference. With ``DATABASE=x:y`` and no key ``x`` in
+``[drivers]``, ``{[drivers]{env:DATABASE}}`` remains text instead of falling back to ``y``, and
+``{[drivers]{env:DATABASE}:sqlite}`` falls back to ``sqlite``.
 
 tox substitutes a key's value when it loads the key, then substitutes expressions in referenced configuration text or
 host environment variables. If nested expansion exceeds the depth limit, tox logs one warning for that value and leaves
@@ -3643,11 +3663,13 @@ quote, so ``tests{/}"{env:NAME}"`` and ``tests{/}{posargs}`` remain one argument
 INI splits a command into arguments after substitution. A path reference such as ``{tox_root}`` or ``{env_tmp_dir}``
 stays within one argument even if it contains spaces, quotes or backslashes. The same applies to tox-provided scalar
 values such as ``{host_python}`` and ``{tox_root_name}``, and to each unquoted entry of a referenced list such as
-``{base_python}``. tox replaces a line break within such a value with a space. A reference inside a larger word stays in
-that word, so ``python {tox_root}{/}scripts{/}report.py`` needs no extra quotes. A string setting, a key from another
-section, or an environment variable remains command text when unquoted, so ``shlex`` may split it. Within a quoted
-argument, a substitution stays in that argument even if its value contains quotes or backslashes; for example,
-``"--title={env:TITLE}"`` remains one argument.
+``{base_python}`` or :ref:`requires`. tox replaces a line break within such a value with a space. A reference inside a
+larger word stays in that word, so ``python {tox_root}{/}scripts{/}report.py`` needs no extra quotes. An unquoted
+reference to :ref:`deps` or :ref:`constraints`, whether local or to another section such as ``{[testenv]deps}``, passes
+each requirement as one argument with its environment marker, splits pip options the way pip does, and leaves out
+comments. A string setting, another key from another section, or an environment variable remains command text when
+unquoted, so ``shlex`` may split it. Within a quoted argument, a substitution stays in that argument even if its value
+contains quotes or backslashes; for example, ``"--title={env:TITLE}"`` remains one argument.
 
 Special substitutions that accept additional colon-delimited ``:`` parameters cannot have a space after the ``:`` at the
 beginning of line (e.g. ``{posargs: magic}`` would be parsed as factorial ``{posargs``, having value magic).

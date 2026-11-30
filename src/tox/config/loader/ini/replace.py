@@ -7,19 +7,23 @@ __lazy_modules__ = [
     "re",
     "tox.config.loader.api",
     "tox.config.loader.stringify",
+    "tox.config.of_type",
     "tox.config.sets",
+    "tox.tox_env.python.pip.req_file",
 ]
 
 import re
 from configparser import SectionProxy
 from functools import cache
 from re import Pattern
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from tox.config.loader.api import apply_overrides_to_raw
 from tox.config.loader.replacer import ConfigDefault, HostText, RawText, ReplaceReference
 from tox.config.loader.stringify import stringify_reference
+from tox.config.of_type import ConfigDynamicDefinition
 from tox.config.sets import EnvConfigSet
+from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
@@ -37,12 +41,14 @@ class ReplaceReferenceIni(ReplaceReference):
 
     :param conf: the global config
     :param loader: the ini loader the value was read with
+    :param command: whether the value is a command, where a referenced requirement has to stay one argument
 
     """
 
-    def __init__(self, conf: Config, loader: IniLoader) -> None:
+    def __init__(self, conf: Config, loader: IniLoader, *, command: bool) -> None:
         self.conf = conf
         self.loader = loader
+        self.command = command
 
     @override
     def __call__(self, value: str, conf_args: ConfigLoadArgs) -> str | ConfigDefault | None:
@@ -59,18 +65,21 @@ class ReplaceReferenceIni(ReplaceReference):
                 # Missing references may be factor expressions such as {py39,py38}-{,b}.
                 if (default := settings["default"]) is None:
                     return None
-                return ConfigDefault(
-                    text=value.fragment(*match.span("default")) if isinstance(value, HostText) else default,
-                    start=match.start("default"),
-                    start_is_offset=True,
-                )
+                start = match.start("default")
+                if isinstance(value, HostText):
+                    # A colon from a host value never starts the default.
+                    if (colon := value.find_config(":", start - 1)) == -1:
+                        return None
+                    start = colon + 1
+                    default = value.fragment(start, match.end("default"))
+                return ConfigDefault(text=default, start=start, start_is_offset=True)
         return None
 
     def _load_from_sources(self, settings: dict[str, str | None], key: str, conf_args: ConfigLoadArgs) -> str:
         for src in self._config_value_sources(settings["env"], settings["section"], conf_args.env_name):
             try:
                 if isinstance(src, SectionProxy):
-                    return RawText(self._resolve_section_proxy(src, key, conf_args))
+                    return self._section_proxy_value(src, key, conf_args)
                 if isinstance(src, EnvConfigSet) and key in {"set_env", "setenv"}:
                     return src.set_env_lines(conf_args.chain)
                 return stringify_reference(src.load(key, conf_args.chain), constant=src.is_constant(key))
@@ -102,22 +111,48 @@ class ReplaceReferenceIni(ReplaceReference):
         if env is not None and env in self.conf:
             yield self.conf.get_env(env)
 
+    def _section_proxy_value(self, src: SectionProxy, key: str, conf_args: ConfigLoadArgs) -> str:
+        text: Final[str] = self._resolve_section_proxy(src, key, conf_args)
+        if self.command and (definition := self._requirement_definition(key, conf_args.env_name)) is not None:
+            # a command splits raw text again, so the requirements are built first and each stays one argument
+            return stringify_reference(
+                self.loader.build(key, definition.of_type, definition.factory, self.conf, text, conf_args),
+                constant=False,
+            )
+        return RawText(text)
+
     def _resolve_section_proxy(self, src: SectionProxy, key: str, args: ConfigLoadArgs) -> str:
         # Resolve a key from a SectionProxy, returning empty string when factor filtering empties the value.
         keys = {"set_env", "setenv"} if key in {"set_env", "setenv"} else {key}
         overrides = [entry for entry in self.conf.overrides.get(src.name, []) if entry.key in keys]
         set_env_override = key in {"set_env", "setenv"} and bool(overrides)
-        raw = src[key] if set_env_override else apply_overrides_to_raw(overrides, key, src[key])
+        raw = src[key]
         try:
             processed = self.loader.process_raw(self.conf, args.env_name, raw)
         except KeyError:
             # Factor filtering can empty an existing section value.
             processed = ""
         if not set_env_override:
-            return processed
+            # Fold after processing: override text is literal, like on the direct path, so a #sha256= pin survives.
+            folded = apply_overrides_to_raw(overrides, key, processed)
+            return folded if processed else folded.removeprefix("\n")
         args = args.copy()
         args.chain.append(f"{src.name}.{key}")
         return self.loader.set_env_reference(processed, overrides, self.conf, args).config.lines()
+
+    def _requirement_definition(
+        self, key: str, env_name: str | None
+    ) -> ConfigDynamicDefinition[PythonDeps | PythonConstraints] | None:
+        if env_name is None:
+            return None
+        for definition in self.conf.get_env(env_name).get_configs():
+            if (
+                key in definition.keys
+                and isinstance(definition, ConfigDynamicDefinition)
+                and definition.of_type in {PythonDeps, PythonConstraints}
+            ):
+                return definition
+        return None
 
 
 @cache

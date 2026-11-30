@@ -158,6 +158,31 @@ def test_config_in_toml_replace_posargs_str_literal(
 
 
 @pytest.mark.parametrize(
+    ("reference", "arg", "expected"),
+    [
+        pytest.param("{env:ARGS}", "{env_name}", ["{env_name}-7"], id="set-env"),
+        pytest.param("{missing:{posargs}-{env:HOST}}", "{env_name}", ["{env_name}-7"], id="key-reference-default"),
+        pytest.param("{env:SHELL_ARGS}", "[] ; echo injected #", ["7", "[] ; echo injected #"], id="shell-quoting"),
+    ],
+)
+def test_config_in_toml_replace_posargs_str_literal_next_to_host_variable(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, reference: str, arg: str, expected: list[str]
+) -> None:
+    monkeypatch.setenv("HOST", "7")
+    project: Final[ToxProject] = tox_project({
+        "pyproject.toml": f"""
+        [tool.tox.env.A]
+        set_env.ARGS = "{{posargs}}-{{env:HOST}}"
+        set_env.SHELL_ARGS = "{{env:HOST}} {{posargs}}"
+        commands = [["python", "{reference}"]]
+        """
+    })
+    outcome: Final[ToxRunOutcome] = project.run("c", "-e", "A", "-k", "commands", "--", arg)
+    outcome.assert_success()
+    assert shlex.split(outcome.env_conf("A")["commands"][0].args[1]) == expected
+
+
+@pytest.mark.parametrize(
     ("substitute", "posargs", "expected"),
     [
         pytest.param("", ["--report={env_name}.xml"], ["--report={env_name}.xml"], id="default-literal"),
