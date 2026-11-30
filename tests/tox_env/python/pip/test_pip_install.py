@@ -277,6 +277,48 @@ def test_pip_install_constraints_substitution_cannot_add_option(
     assert "a requirement substitution cannot change pip options" in result.out
 
 
+_PATH_VERSIONS: Final[list[pytest.ParameterSet]] = [
+    pytest.param("=x/../../planted", id="arbitrary-equality-path"),
+    pytest.param("=x\\..\\planted", id="arbitrary-equality-windows-path"),
+    pytest.param("1.0+x.zip", id="local-version-archive"),
+]
+
+
+@pytest.mark.parametrize("version", _PATH_VERSIONS)
+def test_pip_install_deps_version_cannot_name_path(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    monkeypatch.setenv("VERSION", version)
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": '[env_run_base]\npackage="skip"\ndeps=["setuptools=={env:VERSION}"]'
+    })
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
+
+    result.assert_failed()
+    assert f"pip would install setuptools=={version} from a local path" in result.out
+    assert execute_calls.call_count == 0
+
+
+@pytest.mark.parametrize("version", _PATH_VERSIONS)
+def test_pip_install_pkg_env_deps_version_cannot_name_path(
+    tox_project: ToxProjectCreator, demo_pkg_setuptools: Path, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    monkeypatch.setenv("VERSION", version)
+    project: Final[ToxProject] = tox_project(
+        {"tox.ini": "[testenv]\npackage=editable-legacy\n[testenv:.pkg]\ndeps=setuptools=={env:VERSION}"},
+        base=demo_pkg_setuptools,
+    )
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"pip would install setuptools=={version} from a local path" in result.out
+    assert [call[0][3].run_id for call in execute_calls.call_args_list] == ["install_requires"]
+
+
 def test_pip_install_deps_substitution_keeps_static_options(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -991,6 +1033,24 @@ def test_force_dep_applies_to_package_deps(
 
     calls = [i[0][3].cmd[5:] for i in execute_calls.call_args_list if i[0][3].run_id == "install_package_deps"]
     assert calls == [[forced]]
+
+
+def test_force_dep_version_cannot_name_path(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    proj = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=wheel",
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+            "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: wheel\n"),
+        },
+    )
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result = proj.run("le", "-e", "py", "--force-dep", "wheel===x/../../planted")
+
+    result.assert_failed()
+    assert "pip would install wheel===x/../../planted from a local path" in result.out
+    assert "install_package_deps" not in [i[0][3].run_id for i in execute_calls.call_args_list]
 
 
 def test_pkg_env_dep_remove_recreate(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:

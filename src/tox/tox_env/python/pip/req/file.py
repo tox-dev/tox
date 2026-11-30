@@ -37,7 +37,7 @@ from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
 
 from .args import build_parser
-from .util import VCS, get_url_scheme, handle_binary_option, is_url, url_to_path
+from .util import VCS, get_url_scheme, handle_binary_option, is_url, reads_as_path, url_to_path
 
 if TYPE_CHECKING:
     from io import BufferedIOBase
@@ -556,13 +556,20 @@ class ParsedRequirement:
         req = req.encode("utf-8").decode("utf-8")
         try:
             self._requirement: Requirement | Path | str = Requirement(req)
+            named = self._requirement.url is None
         except InvalidRequirement:
+            named = False
             if is_url(req) or any(req.startswith(f"{v}+") and is_url(req[len(v) + 1 :]) for v in VCS):
                 self._requirement = req
             elif _VERSION_SPECIFIER.search(req):
+                named = True
                 self._requirement = req  # invalid requirement with version specifier — let pip report the error
             else:
                 self._requirement = _local_requirement(req, from_file)
+        # an editable is a path by design, a named requirement must stay one when pip reads it
+        if named and not options.get("is_editable") and reads_as_path(req):
+            msg = f"pip would install {req} from a local path instead of a release"
+            raise ValueError(msg)
         self._options = options
         self._from_file = from_file
         self._lineno = lineno
