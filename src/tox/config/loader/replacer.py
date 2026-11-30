@@ -370,7 +370,23 @@ class MatchError(Exception):
     """Couldn't find end terminator in MatchExpression."""
 
 
-class HostText(RawText):
+def _flatten_string_fragments(fragments: Sequence[str | _OtherFragment]) -> list[str | _OtherFragment]:
+    result: list[str | _OtherFragment] = []
+    last_str: list[str] = []
+    for obj in fragments:
+        if isinstance(obj, str):
+            last_str.append(obj)
+        else:
+            if last_str:
+                result.append(HostText.from_parts(last_str))
+                last_str = []
+            result.append(obj)
+    if last_str:
+        result.append(HostText.from_parts(last_str))
+    return result
+
+
+class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans through the str replacement interface
     """Text that keeps track of the spans that came from the configuration and of its literal spans.
 
     :var spans: the spans of the text that came from the configuration
@@ -474,7 +490,7 @@ class HostText(RawText):
             parts.extend((self[offset:start], HostText(protector(self[start:end]), literal_spans=literal_spans)))
             offset = end
         parts.append(self[offset:])
-        return HostText.from_parts(parts)
+        return type(self).from_parts(parts)
 
     @classmethod
     def from_parts(cls, parts: Sequence[str], *, separator: str = "") -> str:
@@ -501,22 +517,6 @@ class HostText(RawText):
             offset += len(part) + (len(separator) if index + 1 < len(parts) else 0)
         joined: Final[str] = separator.join(parts)
         return cls(joined, spans=tuple(spans), literal_spans=tuple(literal_spans)) if spans else joined
-
-
-def _flatten_string_fragments(fragments: Sequence[str | _OtherFragment]) -> list[str | _OtherFragment]:
-    result: list[str | _OtherFragment] = []
-    last_str: list[str] = []
-    for obj in fragments:
-        if isinstance(obj, str):
-            last_str.append(obj)
-        else:
-            if last_str:
-                result.append(HostText.from_parts(last_str))
-                last_str = []
-            result.append(obj)
-    if last_str:
-        result.append(HostText.from_parts(last_str))
-    return result
 
 
 class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
@@ -707,7 +707,7 @@ def _replace_env(conf: Config | None, args: list[str], conf_args: ConfigLoadArgs
             raise MatchRecursionError(msg)
 
     if key in os.environ:
-        return HostText(os.environ[key])  # a host variable has always been allowed to hold tokens of its own
+        return _RawHostText(os.environ[key])  # a host variable has always been allowed to hold tokens of its own
 
     return ConfigDefault(text=HostText.from_parts(args[1:], separator=_ARG_DELIMITER), start=2)
 
@@ -726,6 +726,12 @@ def _load_set_env(conf: Config, env_name: str, conf_args: ConfigLoadArgs, key: s
     if key in set_env:
         return set_env.load(key, conf_args)
     return None
+
+
+class _RawHostText(HostText, RawText):
+    # A host variable as read. Text joined from substituted parts keeps its host spans but is not raw: substituting it
+    # again would evaluate the positional arguments and file names next to the host text.
+    __slots__ = ()
 
 
 def _replace_tty(args: list[str]) -> ConfigDefault:

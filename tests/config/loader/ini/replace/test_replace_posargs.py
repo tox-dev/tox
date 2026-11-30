@@ -204,3 +204,40 @@ def test_replace_pos_args_reach_referenced_command_intact(
     outcome: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", "commands", "--", arg)
     outcome.assert_success()
     assert outcome.env_conf("py")["commands"] == [Command(args=["python", arg, "-x"])]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        pytest.param("set_env = ARGS={posargs}-{env:HOST}\ncommands = python {env:ARGS}", id="set-env"),
+        pytest.param(
+            "set_env =\n  ARGS={posargs}-{env:HOST}\n  MORE={env:ARGS}\ncommands = python {env:MORE}",
+            id="set-env-chain",
+        ),
+        pytest.param(
+            "set_env = ARGS={posargs}-{env:HOST}\ndescription = {env:ARGS}\ncommands = python {description}",
+            id="set-env-key-reference",
+        ),
+    ],
+)
+@pytest.mark.parametrize("arg", ["{env_name}", "{posargs} -x"])
+def test_replace_pos_args_reach_command_intact_next_to_host_variable(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, config: str, arg: str
+) -> None:
+    monkeypatch.setenv("HOST", "7")
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[testenv]\n{config}"})
+    outcome: Final[ToxRunOutcome] = project.run("c", "-k", "commands", "--", arg)
+    outcome.assert_success()
+    assert outcome.env_conf("py")["commands"] == [Command(args=["python", f"{arg}-7"])]
+
+
+def test_replace_host_variable_substituted_through_set_env(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOST", "{env_name}")
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\nset_env = ARGS=a-{env:HOST}\ncommands = python {env:ARGS}"
+    })
+    outcome: Final[ToxRunOutcome] = project.run("c", "-k", "commands")
+    outcome.assert_success()
+    assert outcome.env_conf("py")["commands"] == [Command(args=["python", "a-py"])]
