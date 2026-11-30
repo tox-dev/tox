@@ -207,6 +207,50 @@ def test_pip_install_deps_substitution_cannot_add_line(
 
 
 @pytest.mark.parametrize(
+    "line_break", [pytest.param("\n", id="line-feed"), pytest.param("\u2028", id="line-separator")]
+)
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
+            {"tox.toml": '[env_run_base]\npackage="skip"\nchange_dir="{env:SERVICE}"\ndeps=["{change_dir}"]'},
+            id="toml-deps",
+        ),
+        pytest.param(
+            {"tox.toml": '[env_run_base]\npackage="skip"\nchange_dir="{env:SERVICE}"\nconstraints=["{change_dir}"]'},
+            id="toml-constraints",
+        ),
+        pytest.param(
+            {
+                "tox.toml": '[env_run_base]\npackage="skip"\nchange_dir="{env:SERVICE}"\n'
+                '[env.py]\ndeps=[{replace="ref", env="py", key="change_dir"}]'
+            },
+            id="toml-ref-table",
+        ),
+        pytest.param(
+            {"tox.ini": "[testenv]\npackage=skip\nchange_dir={env:SERVICE}\ndeps={change_dir}"}, id="ini-deps"
+        ),
+        pytest.param(
+            {"tox.ini": "[testenv]\npackage=skip\nchange_dir={env:SERVICE}\nconstraints={change_dir}"},
+            id="ini-constraints",
+        ),
+    ],
+)
+def test_pip_install_path_reference_cannot_add_line(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], line_break: str
+) -> None:
+    monkeypatch.setenv("SERVICE", f"billing{line_break}pkg")
+    project: Final[ToxProject] = tox_project(files)
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
+
+    result.assert_failed()
+    assert "a substitution within a requirement cannot add a line break" in result.out
+    assert execute_calls.call_count == 0
+
+
+@pytest.mark.parametrize(
     "files",
     [
         pytest.param({"tox.toml": '[env_run_base]\npackage="skip"\ndeps="a"\nconstraints=["{env:C}.txt"]'}, id="toml"),

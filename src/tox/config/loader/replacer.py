@@ -1032,7 +1032,7 @@ class _CommandLinesReplacer(Replacer):
     def _replaced_text(self, part: _Replaced, quote: str, parts: Sequence[str | _Replaced], at: int) -> str:
         text = part.quoted_text if quote and part.quoted_text is not None else str(part)
         if not quote and isinstance(part.text, Arguments):
-            text = "\n".join(quote_args([line]) if line else line for line in part.text.split("\n"))
+            text = "\n".join(quote_args([entry]) if entry else entry for entry in part.text.entries)
         elif not quote and isinstance(part.text, _GlobMatches):
             text = quote_args(part.text.matches)
         if quote or self._shares_line(parts, at):
@@ -1068,17 +1068,54 @@ class _Replaced:
         if (quoted := self.quoted_text) is not None:
             # Shell quoting changes delimiter offsets while keeping their order.
             quoted = quoted.split(_ARG_DELIMITER, self.text.count(_ARG_DELIMITER, 0, offset))[-1]
-        suffix = self.text[offset:]
         return _Replaced(
-            text=Arguments(suffix) if isinstance(self.text, Arguments) else quote + suffix,
+            text=self.text.after(offset) if isinstance(self.text, Arguments) else quote + self.text[offset:],
             quoted_text=quoted,
         )
 
 
 class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values distinct from command text
-    """Text of replacement arguments, kept apart from the command text they are part of."""
+    """Text of replacement arguments, kept apart from the command text they are part of.
 
-    __slots__ = ()
+    :param entries: the arguments, joined by line breaks in the text
+
+    :var entries: the arguments, kept whole when one contains a line break
+
+    """
+
+    __slots__ = ("entries",)
+    entries: tuple[str, ...]
+
+    def __new__(cls, entries: Sequence[str]) -> Self:
+        """Join the arguments into one text.
+
+        :param entries: the arguments
+
+        :returns: the text of the arguments
+
+        """
+        result: Final[Self] = super().__new__(cls, "\n".join(entries))
+        result.entries = tuple(entries)
+        return result
+
+    @property
+    def entry_has_line_break(self) -> bool:
+        """Whether one of the arguments contains a line break."""
+        return any(entry != "".join(entry.splitlines()) for entry in self.entries)
+
+    def after(self, offset: int) -> Arguments:
+        """Drop the text before an offset, keeping the boundaries of the remaining arguments.
+
+        :param offset: where the remaining text starts
+
+        :returns: the remaining arguments
+
+        """
+        entries: Final[list[str]] = list(self.entries)
+        while offset > len(entries[0]):
+            offset -= len(entries.pop(0)) + 1
+        entries[0] = entries[0][offset:]
+        return Arguments(entries)
 
 
 class _RequirementLinesReplacer(Replacer):
@@ -1120,7 +1157,9 @@ class _RequirementLinesReplacer(Replacer):
             ):
                 msg = "a requirement substitution cannot end a line with a backslash"
                 raise ValueError(msg)
-            if (shares_line := self._shares_line(value, at)) and text != "".join(text.splitlines()):
+            if ((shares_line := self._shares_line(value, at)) and text != "".join(text.splitlines())) or (
+                isinstance(text, Arguments) and text.entry_has_line_break
+            ):
                 msg = "a substitution within a requirement cannot add a line break"
                 raise ValueError(msg)
             if shares_line:

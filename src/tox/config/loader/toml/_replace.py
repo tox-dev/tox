@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, Final, Protocol, cast
 from tox.config.loader.api import apply_overrides_to_raw
 from tox.config.loader.ini.factor import active_factors
 from tox.config.loader.replacer import (
+    Arguments,
     HostText,
     MatchError,
     MatchExpression,
@@ -232,7 +233,15 @@ class Unroll:
     def _replace_ref(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool = False) -> TomlTypes:
         if self.conf is not None and (env := value.get("env")) and (key := value.get("key")):
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
-            return self._to_raw(self.conf.get_env(cast("str", env))[cast("str", key)])
+            referenced = self.conf.get_env(cast("str", env))[cast("str", key)]
+            if (
+                self.requirement_entries
+                and isinstance(text := stringify_reference(referenced, constant=False), Arguments)
+                and text.entry_has_line_break
+            ):
+                msg = "a substitution within a requirement cannot add a line break"
+                raise ValueError(msg)
+            return self._to_raw(referenced)
         if of := value.get("of"):
             validated_of = validate(of, list[str])
             if (path := self.loader.section.SEP.join(validated_of)) in self._refs:
