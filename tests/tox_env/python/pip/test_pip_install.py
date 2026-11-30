@@ -73,7 +73,7 @@ def test_pip_install_empty_command_error(tox_project: ToxProjectCreator) -> None
     pip = tox_project({"tox.ini": "[testenv]\ninstall_command="}).run("l").state.envs["py"].installer
 
     with pytest.raises(
-        HandledError, match=r"failed to load py\.install_command: attempting to parse the value into a command"
+        HandledError, match=r"failed to load py\.install_command: attempting to parse '' into a command"
     ):
         pip.install([Requirement("name")], "section", "type")
 
@@ -96,7 +96,7 @@ def test_pip_toml_empty_command_error(
 ) -> None:
     pip = tox_project({"tox.toml": f"[env.py]\n{key} = []"}).run("l").state.envs["py"].installer
 
-    with pytest.raises(HandledError, match=rf"failed to load py\.{key}: attempting to parse the value into a command"):
+    with pytest.raises(HandledError, match=rf"failed to load py\.{key}: attempting to parse \[\] into a command"):
         use(pip)
 
 

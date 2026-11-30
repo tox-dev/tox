@@ -125,16 +125,8 @@ def test_malformed_ini_in_dir_reports_error(tox_project: ToxProjectCreator) -> N
 @pytest.mark.parametrize(
     ("core_value", "message"),
     [
-        pytest.param(
-            "min_version = notaversion",
-            "min_version: value cannot cast to <class 'packaging.version.Version'>",
-            id="min_version",
-        ),
-        pytest.param(
-            "requires = ===bad!!!",
-            "requires: Expected package name at the start of dependency specifier",
-            id="requires",
-        ),
+        pytest.param("min_version = notaversion", "min_version: Invalid version", id="min_version"),
+        pytest.param("requires = ===bad!!!", "requires: Expected package name", id="requires"),
         pytest.param("env_list = {py39,py310", "env_list: {py39", id="env_list"),
     ],
 )

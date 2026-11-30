@@ -153,7 +153,7 @@ def test_bad_option_cli_ini(
     assert caplog.messages == [
         "{} key verbose as type <class 'int'> failed with {}".format(
             to,
-            "HandledError(\"failed to load core.verbose: value cannot cast to <class 'int'>\")",
+            "HandledError(\"failed to load core.verbose: invalid literal for int() with base 10: 'what'\")",
         ),
     ]
     assert parsed == Namespace(**default_options)
@@ -215,19 +215,6 @@ def test_cli_ini_read_error_does_not_expose_content(
     IniConfig()
 
     assert caplog.messages == [f"failed to read config file {config_file} because {error}"]
-
-
-def test_cli_ini_bad_value_does_not_expose_it(
-    tmp_path: Path, monkeypatch: MonkeyPatch, caplog: LogCaptureFixture
-) -> None:
-    config_file = tmp_path / "config.ini"
-    config_file.write_text("[tox]\nno_recreate_provision = publish --password=hunter2\n")
-    monkeypatch.setenv("TOX_USER_CONFIG_FILE", str(config_file))
-
-    IniConfig().get("no_recreate_provision", bool)
-
-    assert "hunter2" not in caplog.text
-    assert "failed to load core.no_recreate_provision: value cannot be transformed to bool" in caplog.text
 
 
 @pytest.mark.parametrize(

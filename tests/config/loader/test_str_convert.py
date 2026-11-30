@@ -82,25 +82,23 @@ def test_str_convert_ok(
 @pytest.mark.parametrize(
     ("raw", "of_type", "exc_type", "msg"),
     [
-        pytest.param("a", TypeVar, TypeError, r"value cannot cast to .*typing.TypeVar.*", id="fail_typevar"),
-        pytest.param("3", Literal["1", "2"], ValueError, r"value must be one of \('1', '2'\)", id="fail_literal_1_2"),
+        pytest.param("a", TypeVar, TypeError, r"a cannot cast to .*typing.TypeVar.*", id="fail_typevar"),
+        pytest.param("3", Literal["1", "2"], ValueError, r"3 must be one of \('1', '2'\)", id="fail_literal_1_2"),
         pytest.param(
             "3",
             Union[str, int],  # ruff:ignore[non-pep604-annotation-union]  # tests Union spelling
             TypeError,
-            r"value cannot cast to (typing.Union\[str, int\]|str \| int)",
+            r"3 cannot cast to (typing.Union\[str, int\]|str \| int)",
             id="fail_union_str_int",
         ),
         pytest.param(
             "3",
             str | int,
             TypeError,
-            r"value cannot cast to (typing.Union\[str, int\]|str \| int)",
+            r"3 cannot cast to (typing.Union\[str, int\]|str \| int)",
             id="fail_union_bar_str_int",
         ),
-        pytest.param(
-            "", Command, ValueError, r"attempting to parse the value into a command failed", id="fail_empty_command"
-        ),
+        pytest.param("", Command, ValueError, r"attempting to parse '' into a command failed", id="fail_empty_command"),
         pytest.param("", Path, ValueError, r"path value is empty", id="fail_empty_path"),
         pytest.param("  ", Path, ValueError, r"path value is empty", id="fail_blank_path"),
     ],

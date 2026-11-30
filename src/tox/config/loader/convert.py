@@ -3,7 +3,6 @@ from __future__ import annotations
 __lazy_modules__ = [
     "collections",
     "inspect",
-    "packaging.requirements",
     "pathlib",
     "tox.config.types",
     "types",
@@ -18,8 +17,6 @@ from inspect import isclass
 from pathlib import Path
 from types import UnionType
 from typing import Any, Generic, Literal, TypeVar, Union, cast, get_args, get_origin
-
-from packaging.requirements import InvalidRequirement
 
 from tox.config.types import Command, EnvList
 
@@ -68,7 +65,7 @@ class Convert(ABC, Generic[T]):
             return raw
         if factory:
             return factory(raw)
-        return _cast(raw, cast("type[V]", of_type))
+        return cast("Callable[[T], V]", of_type)(raw)
 
     def _to_typing(  # follows the protocol
         self, raw: T, of_type: type[V] | UnionType, factory: Factory[V]
@@ -93,12 +90,12 @@ class Convert(ABC, Generic[T]):
         elif origin in {Literal, type(Literal)}:
             choice = type_args
             if raw not in choice:
-                msg = f"value must be one of {choice}"
+                msg = f"{raw} must be one of {choice}"
                 raise ValueError(msg)
             result = raw
         if result is not _Missing.MISSING:
             return cast("V", result)
-        msg = f"value cannot cast to {of_type!r}"
+        msg = f"{raw} cannot cast to {of_type!r}"
         raise TypeError(msg)
 
     @staticmethod
@@ -216,20 +213,6 @@ class Convert(ABC, Generic[T]):
 
         """
         raise NotImplementedError
-
-
-def _cast(raw: T, of_type: type[V]) -> V:
-    if of_type.__module__.partition(".")[0] == "tox":  # tox types word their errors without the value
-        return cast("Callable[[T], V]", of_type)(raw)
-    try:
-        return cast("Callable[[T], V]", of_type)(raw)
-    except InvalidRequirement as exception:
-        # the first line names the parse error; the requirement and a caret follow it
-        raise ValueError(str(exception).partition("\n")[0]) from exception
-    except (TypeError, ValueError) as exception:
-        # types outside tox, such as int, quote the raw value, which can hold a secret
-        msg = f"value cannot cast to {of_type!r}"
-        raise ValueError(msg) from exception
 
 
 class _Missing(Enum):

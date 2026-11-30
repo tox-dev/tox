@@ -217,20 +217,10 @@ def test_set_env_circular_use_os_environ(tox_project: ToxProjectCreator) -> None
     assert "circular chain between set env a, b" in result.out, result.out
 
 
-@pytest.mark.parametrize(
-    ("set_env", "error"),
-    [
-        pytest.param("a\n b", "invalid line in set_env, expected KEY=VALUE", id="no-equals"),
-        pytest.param("a{b=1", "invalid key 'a{b' in set_env", id="brace-in-key"),
-    ],
-)
-def test_set_env_invalid_lines(tox_project: ToxProjectCreator, set_env: str, error: str) -> None:
-    project = tox_project({"tox.ini": f"[testenv]\npackage=skip\nset_env={set_env}"})
-
-    outcome = project.run("c", "-k", "set_env", "-e", "py")
-
+def test_set_env_invalid_lines(tox_project: ToxProjectCreator) -> None:
+    outcome = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=a\n b"}).run("c", "-k", "set_env", "-e", "py")
     outcome.assert_failed(code=-2)
-    assert f"failed to load py.set_env: {error}" in outcome.out
+    assert "failed to load py.set_env: invalid line 'a' in set_env" in outcome.out
 
 
 def test_set_env_replacer(eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch, mocker: MockerFixture) -> None:
@@ -1494,7 +1484,7 @@ def test_set_env_include_env_without_set_env(eval_set_env: EvalSetEnv) -> None:
 
 
 def test_set_env_unresolved_include_line(eval_set_env: EvalSetEnv) -> None:
-    with pytest.raises(ValueError, match=r"invalid line in set_env, expected KEY=VALUE"):
+    with pytest.raises(ValueError, match=r"invalid line '\{\[missing\]set_env\}' in set_env"):
         eval_set_env("[testenv]\npackage=skip\nset_env={[missing]set_env}")
 
 

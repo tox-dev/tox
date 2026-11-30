@@ -174,7 +174,7 @@ def test_show_config_empty_install_command_exception(tox_project: ToxProjectCrea
     outcome.assert_failed(code=-1)
     txt = (
         "\ninstall_command = # Exception: "
-        "HandledError('failed to load a.install_command: attempting to parse the value into a command failed')"
+        "HandledError(\"failed to load a.install_command: attempting to parse '' into a command failed\")"
     )
     assert txt in outcome.out
 

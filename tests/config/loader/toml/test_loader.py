@@ -117,7 +117,7 @@ def test_toml_loader_command_list_drops_empty() -> None:
 
 
 def test_toml_loader_command_empty_nok() -> None:
-    with pytest.raises(HandledError, match=rf"{_PREFIX}attempting to parse the value into a command failed"):
+    with pytest.raises(HandledError, match=rf"{_PREFIX}attempting to parse \[\] into a command failed"):
         perform_load([], Command)
 
 

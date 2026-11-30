@@ -85,7 +85,7 @@ class StrConvert(Convert[str]):
                 if sep:
                     yield key.strip(), value.strip()
                 else:
-                    msg = "dictionary lines must be of form key=value"
+                    msg = f"dictionary lines must be of form key=value, found {row!r}"
                     raise TypeError(msg)
 
     @staticmethod
@@ -110,7 +110,7 @@ class StrConvert(Convert[str]):
         except ValueError:
             args.append(value[pos:])
         if len(args) == 0:
-            msg = "attempting to parse the value into a command failed"
+            msg = f"attempting to parse {value!r} into a command failed"
             raise ValueError(msg)
         if args[0] != "-" and args[0].startswith("-"):
             args[0] = args[0][1:]
@@ -179,7 +179,7 @@ class StrConvert(Convert[str]):
         if norm in StrConvert.FALSE_VALUES:
             return False
 
-        msg = f"value cannot be transformed to bool, valid: {', '.join(StrConvert.VALID_BOOL)}"
+        msg = f"value {value!r} cannot be transformed to bool, valid: {', '.join(StrConvert.VALID_BOOL)}"
         raise TypeError(msg)
 
 

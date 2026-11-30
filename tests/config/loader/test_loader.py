@@ -410,4 +410,4 @@ def test_bad_value_is_handled_error(
 ) -> None:
     outcome = tox_project(files).run(*args, "-e", "py")
     outcome.assert_failed(code=-2)
-    assert "HandledError| failed to load py.skip_install: value cannot be transformed to bool" in outcome.out
+    assert "HandledError| failed to load py.skip_install: value 'maybe' cannot be transformed to bool" in outcome.out

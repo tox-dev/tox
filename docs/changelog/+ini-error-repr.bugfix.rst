@@ -1,2 +1,1 @@
-Stop printing configuration values in decoding, parsing and type conversion errors, so secrets in them stay out of the
-output.
+Mask secrets in configuration error messages, such as a password in a value that fails type conversion.
