@@ -73,7 +73,7 @@ class Unroll:
     :param loader: the loader the value was read by
     :param args: the arguments of the configuration load
     :param program_depth: the nesting depth at which the first program word sits, if any
-    :param requirement_entries: whether the value holds requirement entries
+    :param requirement_type: the setting type of the requirement entries the value holds, ``None`` when it holds none
 
     :var factors: the factors active for the environment being loaded
 
@@ -86,14 +86,14 @@ class Unroll:
         args: ConfigLoadArgs,
         *,
         program_depth: int | None,
-        requirement_entries: bool,
+        requirement_type: type[PythonDeps | PythonConstraints] | None,
     ) -> None:
         self.conf = conf
         self.loader = loader
         self.args = args
         # Spreads can move the first program word through nested lists.
         self._program_depth = program_depth
-        self.requirement_entries = requirement_entries
+        self.requirement_type = requirement_type
         self._refs: list[str] = []
         self.factors = active_factors(args.env_name)
 
@@ -106,14 +106,14 @@ class Unroll:
         if isinstance(value, str):
             if not skip_str and self.conf is not None:  # core config does not support string substitution
                 reference: Final[TomlReplaceLoader] = TomlReplaceLoader(self.conf, self.loader)
-                if self.requirement_entries:
+                if self.requirement_type is not None:
                     value = replace_requirement_lines(
                         self.conf,
                         reference,
                         value,
                         self.args,
                         callbacks=RequirementLineCallbacks(
-                            validate_options=PythonDeps.validate_requirement_options,
+                            validate_options=self.requirement_type.validate_requirement_options,
                             protect_host_value=protect_env_variables,
                         ),
                     )
@@ -207,7 +207,7 @@ class Unroll:
         # use a copy of the chain so this substitution's env references do not leak into
         # adjacent entries of the same value tree and spuriously trip the circular check (#2869)
         result: Final[str] = replace_env(self.conf, [name, validate(default, str)], self.args.copy())
-        if self.requirement_entries and isinstance(result, HostText):
+        if self.requirement_type is not None and isinstance(result, HostText):
             return result.protect(protect_env_variables)
         return result
 
@@ -219,7 +219,7 @@ class Unroll:
         if skip_str:  # set_env resolves it when read, seeing the keys next to it
             return MatchExpression([["glob"], *(_parse_arg(resolved.get(key, "")) for key in ("pattern", "default"))])
         result: Final[list[TomlTypes] | str] = _replace_glob_toml(self.conf, {**value, **resolved})
-        if self.requirement_entries:
+        if self.requirement_type is not None:
             for entry in result if isinstance(result, list) else [result]:
                 if isinstance(entry, str) and (entry != "".join(entry.splitlines()) or entry.endswith("\\")):
                     msg = "a globbed requirement path cannot contain a line break or end in a backslash"
