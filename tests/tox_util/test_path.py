@@ -11,7 +11,13 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from tox.util.path import ensure_cachedir_tag, ensure_empty_dir, ensure_gitignore, ensure_private_dir
+from tox.util.path import (
+    ensure_cachedir_tag,
+    ensure_empty_dir,
+    ensure_gitignore,
+    ensure_private_dir,
+    ensure_private_work_dir,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -90,6 +96,22 @@ def test_ensure_private_dir_rejects_file(tmp_path: Path) -> None:
 
     with pytest.raises(FileExistsError):
         ensure_private_dir(path)
+
+
+@pytest.mark.parametrize(
+    ("file", "created"),
+    [
+        pytest.param(Path("work") / "out" / "result.json", True, id="inside"),
+        pytest.param(Path("work") / ".." / "result.json", False, id="dot-dot-outside"),
+        pytest.param(Path("result.json"), False, id="outside"),
+    ],
+)
+def test_ensure_private_work_dir_only_for_files_within(tmp_path: Path, file: Path, created: bool) -> None:
+    work_dir: Final[Path] = tmp_path / "work"
+
+    ensure_private_work_dir(tmp_path / file, work_dir)
+
+    assert (work_dir.is_dir(), (work_dir / "out").exists()) == (created, False)
 
 
 def test_ensure_empty_dir_file(tmp_path: Path) -> None:
