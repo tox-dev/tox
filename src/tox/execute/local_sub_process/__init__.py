@@ -128,6 +128,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         super().__init__(request, options, out, err)
         self.process: Popen[bytes] | None = None
         self._cmd: list[str] | None = None
+        self._lookup_error: FileNotFoundError | None = None
         self._read_stderr: ReadViaThread | None = None
         self._read_stdout: ReadViaThread | None = None
         self._file_no_generators: list[Generator[int, Popen[bytes], None]] = []
@@ -155,9 +156,8 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
             cmd = batch_file_command_line(resolved_cmd[0], resolved_cmd[1:])
             executable = str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "cmd.exe")
         try:
-            if sys.platform == "win32" and Path(resolved_cmd[0]).name == resolved_cmd[0]:
-                # CreateProcess would search the application and current directories for a name PATH lacks.
-                raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), resolved_cmd[0])
+            if self._lookup_error is not None:
+                raise self._lookup_error
             self.process = process = Popen(
                 cmd,
                 executable=executable,
@@ -251,6 +251,8 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
             for name in names:
                 if (candidate := Path(entry).absolute() / name).is_file():
                     return str(candidate)
+        # CreateProcess would search the application and current directories for a name PATH lacks.
+        self._lookup_error = FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), base)
         return None
 
     def _check_allowed(self, base: str, executable: str) -> None:
