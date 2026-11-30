@@ -263,13 +263,17 @@ Before loading an inline plugin:
 - tox reads core options to set up logging (see :ref:`sys-reporting`).
 - Built-in and installed plugins register CLI options without loading ``toxfile.py``.
 - tox parses those options, discovers the configuration source (see :ref:`sys-configuration`), then loads its inline
-  plugin (see :ref:`sys-plugins`). An invalid known option or an unknown option before ``-c``, ``--conf``, or ``--root``
-  stops the run before inline import. The config selector could be a value of that unknown option.
+  plugin (see :ref:`sys-plugins`). An invalid known option, or an unknown option before ``-c``, ``--conf``, or
+  ``--root``, stops the run before inline import, because the config selector could be a value of that unknown option.
+  tox compares parsed values, so abbreviated, joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too.
 
 After loading the selected inline plugin:
 
 - All plugins register their arguments via the ``tox_add_option`` hook.
-- tox performs a full ``argparse`` parse over all arguments.
+- tox performs a full ``argparse`` parse over all arguments. An option it does not know may belong to a plugin listed in
+  ``requires`` that tox has yet to provision. ``--no-provision``, ``-x``, ``--workdir``, ``--discover``,
+  ``--skip-env-install`` or ``--runner`` after such an option stops the run with exit code 2, because it could be a
+  value of that unknown option.
 - tox stores subcommand handlers in ``Parsed.cmd_handlers``.
 
 Key classes
