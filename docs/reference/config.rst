@@ -644,6 +644,13 @@ the top level of ``tox.toml``. Placing these options in an environment section (
         mkdir -m 755 .tox  # before the first run
         chmod o+rx .tox  # or on an existing work directory
 
+    The work directory, or a directory between it and :ref:`tox_root`, may be a symlink or a Windows junction, for
+    example to keep the environments on another disk. A link can also arrive with a checkout, so tox follows it only to
+    an empty directory, a new directory under an existing link target, or a directory some tox run already used: one
+    holding the ``CACHEDIR.TAG`` file tox writes into every work directory, or an environment made by a tox older than
+    4.39, which wrote no tag. tox cannot tell whether that run was for this project. For any other target the run fails
+    before tox changes anything there; delete the link, or point it at an empty directory.
+
 .. conf::
     :keys: temp_dir
     :default: {work_dir}/.tmp
@@ -2062,12 +2069,17 @@ Python run
     tox rejects requirement and constraint files larger than 10 MiB. For HTTP(S) files, it checks a 120-second deadline
     between response body reads. A server that sends HTTP framing bytes slowly can delay the check.
 
+    An HTTP(S) requirement or constraint URL may carry a user name and password, as in
+    ``-r https://ci:${REQUIREMENTS_TOKEN}@example.com/requirements.txt``. tox sends them as HTTP basic authentication
+    and does not resend them when the server redirects.
+
     A substitution inside a dependency or option entry cannot add a requirements-file line. tox refuses a line break in
     that value, or a backslash at the end of a substituted line, before starting pip. A partial substitution also cannot
     add, remove, or split parsed pip option tokens. This includes ``${VAR}`` expansion. tox still accepts options
     written on the same line in the configuration. A substitution alone in its entry, such as ``{[testenv]deps}``, can
-    still supply multiple requirements. tox also refuses a globbed requirement path containing a line break or ending
-    in a backslash.
+    still supply multiple requirements. A path reference such as ``{change_dir}``, or one entry of a referenced list,
+    stays a single requirement, so tox refuses a line break within it. tox also refuses a globbed requirement path
+    containing a line break or ending in a backslash.
 
     tox expands ``${NAME}`` written in dependency entries and referenced requirement or constraint files from the
     installer environment. Add a host variable to :ref:`pass_env` (unless :ref:`disallow_pass_env` excludes it), or
@@ -3631,10 +3643,11 @@ quote, so ``tests{/}"{env:NAME}"`` and ``tests{/}{posargs}`` remain one argument
 INI splits a command into arguments after substitution. A path reference such as ``{tox_root}`` or ``{env_tmp_dir}``
 stays within one argument even if it contains spaces, quotes or backslashes. The same applies to tox-provided scalar
 values such as ``{host_python}`` and ``{tox_root_name}``, and to each unquoted entry of a referenced list such as
-``{base_python}``. A reference inside a larger word stays in that word, so ``python {tox_root}{/}scripts{/}report.py``
-needs no extra quotes. A string setting, a key from another section, or an environment variable remains command text
-when unquoted, so ``shlex`` may split it. Within a quoted argument, a substitution stays in that argument even if its
-value contains quotes or backslashes; for example, ``"--title={env:TITLE}"`` remains one argument.
+``{base_python}``. tox replaces a line break within such a value with a space. A reference inside a larger word stays in
+that word, so ``python {tox_root}{/}scripts{/}report.py`` needs no extra quotes. A string setting, a key from another
+section, or an environment variable remains command text when unquoted, so ``shlex`` may split it. Within a quoted
+argument, a substitution stays in that argument even if its value contains quotes or backslashes; for example,
+``"--title={env:TITLE}"`` remains one argument.
 
 Special substitutions that accept additional colon-delimited ``:`` parameters cannot have a space after the ``:`` at the
 beginning of line (e.g. ``{posargs: magic}`` would be parsed as factorial ``{posargs``, having value magic).

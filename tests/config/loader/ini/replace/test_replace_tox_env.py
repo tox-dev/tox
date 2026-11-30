@@ -725,9 +725,16 @@ def test_config_command_uses_reference_fallback(
     assert outcome.env_conf("a")["commands"] == [Command(["echo", expected])]
 
 
-def test_replace_reference_default_keeps_literal_argument(example: EnvConfigCreator) -> None:
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param(["missing:one two"], id="one-entry"),
+        pytest.param(["[testenv:x", "y]missing:one two"], id="later-entry"),
+    ],
+)
+def test_replace_reference_default_keeps_literal_argument(example: EnvConfigCreator, values: list[str]) -> None:
     env_config = example("commands = echo {{values}}")
-    env_config.add_constant(keys="values", desc="values", value=["missing:one two"])
+    env_config.add_constant(keys="values", desc="values", value=values)
     env_config.add_config(keys="commands", of_type=list[Command], default=[], desc="commands")
     assert env_config["commands"] == [Command(["echo", "one two"])]
 
@@ -888,6 +895,7 @@ class _WrapCommand(Protocol):
         pytest.param([], "{p}", [], id="list-empty"),
         pytest.param("", "{p}", [], id="str-empty"),
         pytest.param([Command(["a b", "c"])], "{p}", ["a b", "c"], id="commands"),
+        pytest.param(["a\n-y", Path("c")], "{p}", ["a -y", "c"], id="list-line-break"),
     ],
 )
 def test_replace_reference_arguments_of_command(
@@ -917,6 +925,24 @@ def test_replace_reference_to_path_setting_one_argument_of_command(
     env_config.add_config(keys="p", of_type=Path, default=Path(), desc="p")
     env_config.add_config(keys="c", of_type=list[Command], default=[], desc="c")
     assert env_config["c"] == [Command(args=["python", f"{tmp_path / 'c' / suffix}/c", "-x"])]
+
+
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        pytest.param("python {p} -x", ["python", "a -y", "-x"], id="within"),
+        pytest.param("python {p}", ["python", "a -y"], id="line-end"),
+        pytest.param("python --opt={p} -x", ["python", "--opt=a -y", "-x"], id="option"),
+        pytest.param("python {p} {p}", ["python", "a -y", "a -y"], id="twice"),
+    ],
+)
+def test_replace_reference_to_path_with_line_break_one_argument_of_command(
+    example: EnvConfigCreator, config: str, expected: list[str]
+) -> None:
+    env_config: Final[ConfigSet] = example(f"c = {config}")
+    env_config.add_constant(keys="p", desc="p", value=Path("a\n-y"))
+    env_config.add_config(keys="c", of_type=list[Command], default=[], desc="c")
+    assert env_config["c"] == [Command(args=expected)]
 
 
 def test_replace_reference_to_str_setting_is_command_text(example: EnvConfigCreator) -> None:

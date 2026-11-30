@@ -36,10 +36,18 @@ def stringify_reference(
     :returns: the text of the value
 
     """
-    as_str: Final[str] = stringify(value)[0]
-    if _is_command_argument_value(value) and (not isinstance(value, str) or constant):
-        return Arguments(as_str)
-    return as_str
+    if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
+        return stringify(value)[0]
+    if isinstance(value, (str, Path)):
+        return Arguments([str(value)])
+    entries: Final[list[str]] = [str(entry) for entry in value]
+    return Arguments(sorted(entries) if isinstance(value, set) else entries)
+
+
+def _is_command_argument_value(value: object) -> TypeIs[str | Path | Sequence[str | Path] | set[str | Path]]:
+    return isinstance(value, (str, Path)) or (
+        isinstance(value, (Sequence, set)) and all(isinstance(entry, (str, Path)) for entry in value)
+    )
 
 
 def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return-statements]  # distinct outcomes  # simplint: ignore[imprecise-annotation]  # stringifies any configuration value
@@ -69,12 +77,6 @@ def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return
     if isinstance(value, (PythonDeps, PythonConstraints)):
         return stringify(value.lines())
     return str(value), False
-
-
-def _is_command_argument_value(value: object) -> TypeIs[str | Path | Sequence[str | Path] | set[str | Path]]:
-    return isinstance(value, (str, Path)) or (
-        isinstance(value, (Sequence, set)) and all(isinstance(entry, (str, Path)) for entry in value)
-    )
 
 
 __all__ = [
