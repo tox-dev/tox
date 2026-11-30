@@ -83,10 +83,12 @@ class ExecuteRequest:
         return self._shell_cmd(redact=False)
 
     def _shell_cmd(self, *, redact: bool) -> str:
+        # Path turns a fused ``scheme://`` into ``scheme:/``, which the URL rule no longer matches.
+        program: Final[str] = redact_argv(self.cmd[:1])[0] if redact else self.cmd[0]
         try:
-            exe = str(Path(self.cmd[0]).relative_to(self.cwd))
+            exe = str(Path(program).relative_to(self.cwd))
         except ValueError:
-            exe = self.cmd[0]
+            exe = program
         cmd = [exe, *self.cmd[1:]]
         if redact:
             cmd = redact_argv(cmd)

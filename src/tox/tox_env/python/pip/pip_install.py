@@ -102,7 +102,7 @@ class PythonInstallerListDependencies(Installer[Python], ABC):
 
 _AS_CONSTRAINT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\[[^\]]*\]$")
 
-_INSTALL_PYLOCK_PATTERN: Final[re.Pattern[str]] = re.compile(r"\$\{([A-Z0-9_]+)\}")
+_PIP_ENV_VAR_PATTERN: Final[re.Pattern[str]] = re.compile(r"\$\{([A-Z0-9_]+)\}")
 
 
 class Pip(PythonInstallerListDependencies):
@@ -225,9 +225,8 @@ class Pip(PythonInstallerListDependencies):
             "constrain_package_deps": self.constrain_package_deps,
             "use_frozen_constraints": self.use_frozen_constraints,
         }
-        redaction_format: int = 1
         new: Final[dict[str, JsonValue]] = {
-            "redaction_format": redaction_format,
+            "redaction_format": 2,
             "options": new_options,
             "requirements": new_requirements,
             "constraints": new_constraints,
@@ -236,11 +235,8 @@ class Pip(PythonInstallerListDependencies):
         }
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
-            if not eq:  # pragma: no branch  # other outcome untested
+            if not eq and self._payload_changed(old, new):
                 if old is not None:
-                    if old.get("redaction_format") != redaction_format:
-                        msg = "install cache format changed"
-                        raise Recreate(msg)
                     self._recreate_if_diff("install flag(s)", new_options, old["options"], lambda item: item)
                     self._recreate_if_diff(
                         "constraint(s)", new_constraints, old["constraints"], operator.itemgetter(slice(3, None))
@@ -286,6 +282,18 @@ class Pip(PythonInstallerListDependencies):
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
 
     @staticmethod
+    def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
+        if old is None:
+            return True
+        # an old cache that equals the new one but for its format holds no secret in clear, so the env stays
+        if {**old, "redaction_format": new["redaction_format"]} == new:
+            return False
+        if old.get("redaction_format") != new["redaction_format"]:
+            msg = "install cache format changed"
+            raise Recreate(msg)
+        return True
+
+    @staticmethod
     def _recreate_if_diff(of_type: str, new_opts: list[str], old_opts: list[str], fmt: Callable[[str], str]) -> None:
         if old_opts == new_opts:
             return
@@ -300,6 +308,7 @@ class Pip(PythonInstallerListDependencies):
         if of_type == "package_deps" and self.constrain_package_deps and not self._has_constraints:
             constraints_file = self.constraints_file()
             if constraints_file.exists():
+                self._reject_pip_expansion(constraints_file)
                 deps = [*deps, f"-c{constraints_file}"]
 
         outcome = self._env.execute(self.build_install_cmd(deps), stdin=StdinSource.OFF, run_id=f"install_{of_type}")
@@ -324,6 +333,25 @@ class Pip(PythonInstallerListDependencies):
 
         """
         return Path(self._env.env_dir) / "constraints.txt"
+
+    def _reject_pip_expansion(self, constraints_file: Path) -> None:
+        # the file holds final text, so pip expanding a ${NAME} left in it would be a second expansion
+        environment: Final[dict[str, str]] = self._pip_environment()
+        if names := sorted({
+            name
+            for name in _PIP_ENV_VAR_PATTERN.findall(constraints_file.read_text(encoding="locale"))
+            if environment.get(name)
+        }):
+            references = ", ".join(f"${{{name}}}" for name in names)
+            msg = f"{constraints_file} contains {references}, which pip would expand from the environment"
+            raise Fail(msg)
+
+    def _pip_environment(self) -> dict[str, str]:
+        environment = self._env.environment_variables
+        if sys.platform == "win32":
+            # pip sees Windows environment variable names without case distinctions.
+            return {name.upper(): value for name, value in environment.items()}
+        return environment
 
     def build_install_cmd(self, args: Sequence[str]) -> list[str]:
         """Build the install command, placing the arguments where the ``{packages}`` placeholder is.
@@ -374,14 +402,11 @@ class Pip(PythonInstallerListDependencies):
 
     def _install_pylock(self, pylock: Pylock, section: str, of_type: str) -> None:
         new_reqs = sorted(pylock.install_lines())
-        environment = self._env.environment_variables
-        if sys.platform == "win32":
-            # pip sees Windows environment variable names without case distinctions.
-            environment = {name.upper(): value for name, value in environment.items()}
+        environment: Final[dict[str, str]] = self._pip_environment()
         referenced: Final[dict[str, str]] = {
             name: value
             for line in new_reqs
-            for name in _INSTALL_PYLOCK_PATTERN.findall(line)
+            for name in _PIP_ENV_VAR_PATTERN.findall(line)
             if (value := environment.get(name))
         }
         for name, value in referenced.items():

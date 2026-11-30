@@ -240,13 +240,22 @@ def test_depends_help(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": ""}).run("de", "-h").assert_success()
 
 
-def test_depends_circular(tox_project: ToxProjectCreator) -> None:
-    ini = "[tox]\nenv_list = a,b\n[testenv]\npackage = skip\n[testenv:a]\ndepends = b\n[testenv:b]\ndepends = a\n"
-
-    outcome = tox_project({"tox.ini": ini}).run("de")
+@pytest.mark.parametrize(
+    ("envs", "expected"),
+    [
+        pytest.param("[testenv:a]\ndepends = b\n[testenv:b]\ndepends = a\n", "a | b", id="two_way"),
+        pytest.param(
+            "[testenv:a]\ndepends = b\n[testenv:b]\ndepends = c\n[testenv:c]\ndepends = b\n",
+            "b | c",
+            id="reached_from_outside",
+        ),
+    ],
+)
+def test_depends_circular(tox_project: ToxProjectCreator, envs: str, expected: str) -> None:
+    outcome = tox_project({"tox.ini": f"[tox]\nenv_list = a,b,c\n[testenv]\npackage = skip\n{envs}"}).run("de")
 
     outcome.assert_failed(code=-2)
-    assert "circular dependency detected between environments: a | b" in outcome.out, outcome.out
+    assert f"circular dependency detected between environments: {expected}" in outcome.out, outcome.out
 
 
 def test_depends_circular_run(tox_project: ToxProjectCreator) -> None:
