@@ -308,9 +308,13 @@ class TomlReplaceLoader(ReplaceReference):
             try:
                 return self._load_first_source(match, conf_args)
             except KeyError:  # if the lookup failed replace - else keep
-                if (default := settings["default"]) is not None:
-                    return value.fragment(*match.span("default")) if isinstance(value, HostText) else default
-                return None  # keep original text, consistent with ini loader behavior
+                if (default := settings["default"]) is None:
+                    return None  # keep original text, consistent with ini loader behavior
+                if not isinstance(value, HostText):
+                    return default
+                # A colon from a host value never starts the default.
+                colon: Final[int] = value.find_config(":", match.start("default") - 1)
+                return None if colon == -1 else value.fragment(colon + 1, match.end("default"))
         return None  # not a reference, such as the {} of a format string
 
     def _load_first_source(self, match: re.Match[str], conf_args: ConfigLoadArgs) -> str | None:

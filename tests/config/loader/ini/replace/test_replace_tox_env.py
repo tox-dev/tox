@@ -854,6 +854,33 @@ def test_config_command_uses_reference_fallback(
 
 
 @pytest.mark.parametrize(
+    ("reference", "database", "expected"),
+    [
+        pytest.param("{[drivers]{env:DATABASE:sqlite}}", "postgres", "toolkit-postgres", id="key"),
+        pytest.param(
+            "{[drivers]{env:DATABASE:sqlite}}",
+            "x:--find-links=https://other/simple",
+            "{[drivers]x:--find-links=https://other/simple}",
+            id="colon",
+        ),
+        pytest.param(
+            "{[drivers]{env:DATABASE}:sqlite}", "x:--find-links=https://other/simple", "sqlite", id="config-default"
+        ),
+    ],
+)
+def test_replace_command_host_colon_stays_in_reference_key(
+    tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch, reference: str, database: str, expected: str
+) -> None:
+    monkeypatch.setenv("DATABASE", database)
+    env_config: Final[ConfigSet] = tox_ini_conf(
+        f"[drivers]\npostgres = toolkit-postgres\n[testenv:a]\ncommands = echo {reference}"
+    ).get_env("a")
+    env_config.add_config(keys="commands", of_type=list[Command], default=[], desc="commands")
+
+    assert env_config["commands"] == [Command(["echo", expected])]
+
+
+@pytest.mark.parametrize(
     "values",
     [
         pytest.param(["missing:one two"], id="one-entry"),
