@@ -495,6 +495,10 @@ the top level of ``tox.toml``. Placing these options in an environment section (
 
     A requirement containing a line break or ending in a backslash is refused before provisioning installs it.
 
+    While a plugin listed here is missing, tox does not know the command line options it adds. Put ``--no-provision``,
+    ``-x``, ``--workdir`` and ``--discover`` before such an option: after it, tox cannot tell whether they are the
+    option's value and stops with exit code 2.
+
     For a direct URL requirement, tox checks the installed distribution's :pep:`610` ``direct_url.json`` against the
     requested URL, subdirectory, and supported archive hash. `pip <https://pip.pypa.io/en/stable/>`_ discards fragment
     fields such as ``egg``; these do not affect origin matching. Missing or different origin metadata triggers
