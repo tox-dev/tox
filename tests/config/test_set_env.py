@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 
 import pytest
 
-from tox.config.loader.replacer import MatchExpression
+from tox.config.loader.replacer import MatchExpression, quote_args
 from tox.config.set_env import SetEnv
 
 if TYPE_CHECKING:
@@ -1565,7 +1565,7 @@ def test_set_env_toml_ref_env_included_as_written(
     set_env: Final[SetEnv] = result.env_conf("py").get("set_env", SetEnv)
     assert ("INJECTED" in set_env, {key: set_env.load(key) for key in ("MESSAGE", "ARGS", "NAME")}) == (
         False,
-        {"MESSAGE": "subject\nINJECTED=1", "ARGS": "'{env:SECRET}'", "NAME": "py"},
+        {"MESSAGE": "subject\nINJECTED=1", "ARGS": quote_args(["{env:SECRET}"]), "NAME": "py"},
     )
 
 
