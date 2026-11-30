@@ -1088,6 +1088,8 @@ class _CommandLinesReplacer(Replacer):
             text = "\n".join(quote_args([entry]) if entry else entry for entry in part.text.entries)
         elif not quote and isinstance(part.text, _GlobMatches):
             text = quote_args(part.text.matches)
+        elif not quote and isinstance(part.text, RequirementLines):
+            text = part.text.command_text
         if quote or self._shares_line(parts, at):
             text = " ".join(text.splitlines())
         return text
@@ -1178,6 +1180,22 @@ class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values d
             offset -= len(entries.pop(0)) + 1
         entries[0] = entries[0][offset:]
         return Arguments(entries)
+
+
+class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
+    """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
+
+    :var command_text: the lines as command text, where each requirement is one argument
+
+    """
+
+    __slots__ = ("command_text",)
+    command_text: str
+
+    def __new__(cls, value: str, *, command_text: str) -> Self:
+        result: Final[Self] = super().__new__(cls, value)
+        result.command_text = command_text
+        return result
 
 
 class _RequirementLinesReplacer(Replacer):
@@ -1402,6 +1420,7 @@ __all__ = [
     "RawText",
     "ReplaceReference",
     "RequirementLineCallbacks",
+    "RequirementLines",
     "find_replace_expr",
     "load_posargs",
     "quote_args",
