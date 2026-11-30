@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import sys
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tox.pytest import ToxProjectCreator
 
 
@@ -42,3 +45,21 @@ def test_devenv_fail_all_target(tox_project: ToxProjectCreator) -> None:
     outcome.assert_failed()
     msg = "ROOT: HandledError| exactly one target environment allowed in devenv mode but found ALL\n"
     outcome.assert_out_err(msg, "")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_devenv_recreate_replaces_link_without_touching_target(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage = wheel",
+        "pyproject.toml": '[build-system]\nrequires = []\nbuild-backend = "setuptools.build_meta"',
+    })
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    devenv_dir: Final[Path] = project.path / "venv"
+    devenv_dir.symlink_to(outside, target_is_directory=True)
+
+    project.run("d", "-r", "-e", "py", "venv").assert_success()
+
+    assert not devenv_dir.is_symlink()
+    assert (devenv_dir / "pyvenv.cfg").is_file()
+    assert list(outside.iterdir()) == []
