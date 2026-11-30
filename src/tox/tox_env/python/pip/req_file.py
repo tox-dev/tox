@@ -354,6 +354,16 @@ class PythonConstraints(_PythonRequirementsFile):
             raise ValueError(msg)
         return [f"-c {line}" if any(cls._ignore_comments(enumerate([line]))) else line for line in lines]
 
+    @classmethod
+    @override
+    def _requirement_tokens(cls, raw: str, *, preprocessed: bool) -> list[list[str]]:
+        if not preprocessed:
+            # pip reads each entry behind -c, where quotes and tabs split it too; skip _adjust_lines, as a substituted
+            # fragment may start with a dash
+            lines: Final[ReqFileLines] = cls._ignore_comments(cls._join_lines(enumerate(raw.splitlines(), start=1)))
+            raw = "\n".join(f"-c {line}" for _, line in lines)
+        return super()._requirement_tokens(raw, preprocessed=True)
+
     @override
     def lines(self, *, preserve_host_values: bool = False) -> list[str]:
         # _adjust_lines prefixes each entry with -c for the parser, while the setting holds the bare file or URL
