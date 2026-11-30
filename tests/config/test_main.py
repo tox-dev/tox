@@ -541,6 +541,9 @@ def test_args_are_paths_rewrites_program_path(tox_project: ToxProjectCreator, na
         pytest.param("tox.ini", "[testenv]\ncommands=- a {posargs}", "commands", "- a ", id="ini-ignore-exit-code"),
         pytest.param("tox.ini", "[testenv]\ncommands=a {[a]b}\n[a]\nb={posargs}", "commands", "a ", id="ini-reference"),
         pytest.param("tox.ini", "[testenv]\ndeps={posargs}", "deps", "", id="ini-deps"),
+        pytest.param(
+            "tox.ini", "[testenv]\ninstall_command=a\n  {posargs}", "install_command", "a ", id="ini-install-next-line"
+        ),
         pytest.param("tox.toml", f'env_run_base.commands = [["a", {_POSARGS_EXTEND}]]', "commands", "a ", id="toml"),
         pytest.param(
             "tox.toml",
