@@ -871,6 +871,32 @@ def test_override_propagates_through_section_ref(tox_ini_conf: ToxIniCreator, ov
 
 
 @pytest.mark.parametrize(
+    ("base", "override", "expected"),
+    [
+        pytest.param("a", "testenv.deps=b @ https://h/b.whl#sha256=00", "b @ https://h/b.whl#sha256=00", id="hash-pin"),
+        pytest.param(
+            "a",
+            "testenv.deps+=b @ git+https://h/r@v1#subdirectory=pkg",
+            "a\nb @ git+https://h/r@v1#subdirectory=pkg",
+            id="append-fragment",
+        ),
+        pytest.param("a", "testenv.deps=other: b", "other: b", id="factor-like"),
+        pytest.param("other: a", "testenv.deps+=b#c", "b#c", id="append-to-factor-emptied"),
+    ],
+)
+def test_override_through_section_ref_is_literal(
+    tox_ini_conf: ToxIniCreator, base: str, override: str, expected: str
+) -> None:
+    config = tox_ini_conf(
+        f"[testenv]\ndeps = {base}\n[testenv:integration]\ndeps = {{[testenv]deps}}", override=[Override(override)]
+    )
+
+    env_config = config.get_env("integration")
+    env_config.add_config(keys="deps", of_type=str, default="", desc="deps")
+    assert env_config["deps"] == expected
+
+
+@pytest.mark.parametrize(
     "value",
     [
         pytest.param("plain", id="plain"),
