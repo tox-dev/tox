@@ -2490,6 +2490,11 @@ Pip installer
     This option has no effect when :ref:`constraints` is set, as the constraints option already applies to package
     dependency installation.
 
+    pip `expands environment variables
+    <https://pip.pypa.io/en/stable/reference/requirements-file-format/#using-environment-variables>`_ in the file it
+    reads, while tox has already written final text into it. When that text still holds ``${NAME}`` and ``NAME`` is set
+    in the environment, tox fails the run instead of letting pip expand it a second time.
+
 .. conf::
     :keys: use_frozen_constraints
     :default: false
