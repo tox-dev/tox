@@ -796,7 +796,7 @@ Windows junction pointing outside it stops the bootstrap.
 
 On Windows, tox builds the bootstrap environment in a temporary directory under the work directory, then moves it into
 the cache after installation. A junction substituted for the cache entry during setup cannot redirect ``venv`` writes.
-The project work directory may itself be linked.
+The project work directory may itself be linked, within the limits :ref:`work_dir` describes.
 
 When ``virtualenv_spec`` resolves to empty, tox uses the imported virtualenv with zero overhead -- the subprocess path
 only activates for a non-empty spec. The spec is included in the environment cache key, so changing it (or a virtualenv
