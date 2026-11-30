@@ -136,7 +136,8 @@ def repair_staging_path(temp_path: Path, trust_root: Path, work_dir: Path) -> No
             return
         _close_exposed_directories(directories, exposed)
         _empty_exposed_directory(directories[exposed].path, owners, trust_root)
-        _lock_exposed_directories(directories, exposed, work_index)
+        # emptying removed every chain directory below the exposed one
+        _lock_exposed_directory(directories[exposed], work_dir=exposed == work_index)
 
 
 def _open_staging_chain(
@@ -261,14 +262,12 @@ def _mark_stale(environment: Path) -> None:
         handler.write(json.dumps({"Python": {}}))
 
 
-def _lock_exposed_directories(  # simplint: ignore[single-caller-helper]  # the staging steps are reviewed by name
-    directories: list[_StagingDirectory], exposed: int, work_index: int
+def _lock_exposed_directory(  # simplint: ignore[single-caller-helper]  # the staging steps are reviewed by name
+    entry: _StagingDirectory, *, work_dir: bool
 ) -> None:
-    for index, entry in enumerate(directories[exposed:], start=exposed):
-        mode: int = stat.S_IMODE(entry.metadata.st_mode)
-        # a fresh work dir is owner-only, which also hides group-writable environments left inside it
-        private_mode: int = mode & ~0o077 if index == work_index else mode & ~(stat.S_IWGRP | stat.S_IWOTH)
-        os.fchmod(entry.descriptor, private_mode)
+    mode: Final[int] = stat.S_IMODE(entry.metadata.st_mode)
+    # a fresh work dir is owner-only, which also hides group-writable environments left inside it
+    os.fchmod(entry.descriptor, mode & ~0o077 if work_dir else mode & ~(stat.S_IWGRP | stat.S_IWOTH))
 
 
 __all__ = [
