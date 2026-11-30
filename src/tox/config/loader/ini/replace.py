@@ -110,14 +110,16 @@ class ReplaceReferenceIni(ReplaceReference):
         keys = {"set_env", "setenv"} if key in {"set_env", "setenv"} else {key}
         overrides = [entry for entry in self.conf.overrides.get(src.name, []) if entry.key in keys]
         set_env_override = key in {"set_env", "setenv"} and bool(overrides)
-        raw = src[key] if set_env_override else apply_overrides_to_raw(overrides, key, src[key])
+        raw = src[key]
         try:
             processed = self.loader.process_raw(self.conf, args.env_name, raw)
         except KeyError:
             # Factor filtering can empty an existing section value.
             processed = ""
         if not set_env_override:
-            return processed
+            # Fold after processing: override text is literal, like on the direct path, so a #sha256= pin survives.
+            folded = apply_overrides_to_raw(overrides, key, processed)
+            return folded if processed else folded.removeprefix("\n")
         args = args.copy()
         args.chain.append(f"{src.name}.{key}")
         return self.loader.set_env_reference(processed, overrides, self.conf, args).config.lines()

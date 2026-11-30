@@ -42,7 +42,7 @@ from .config.loader.memory import MemoryLoader
 from .execute.api import StdinSource
 from .plugin import impl
 from .report import HandledError
-from .tox_env.api import ensure_tox_dir
+from .tox_env.api import ensure_tox_dir, work_dir_link_error
 from .tox_env.errors import Skip
 from .tox_env.python.pip.req_file import PythonDeps
 from .util.file_view import PACKAGE_STAGING_DIR, repair_staging_path
@@ -273,6 +273,8 @@ def _origin_fragment_matches(info: dict[str, JsonValue], fragment: str) -> bool:
 
 def run_provision(name: str, state: State) -> int:
     tox_env: PythonRun = cast("PythonRun", state.envs[name])
+    if link_msg := work_dir_link_error(tox_env.core, tox_env.options):
+        raise HandledError(link_msg)
     # virtualenv builds the provisioning environment inside it, and fails with a traceback when a file is in the way
     ensure_tox_dir(tox_env.core["work_dir"])
     env_python = tox_env.env_python()
