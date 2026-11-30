@@ -2059,10 +2059,11 @@ Python run
 
     A substitution inside a dependency or option entry cannot add a requirements-file line. tox refuses a line break in
     that value, or a backslash at the end of a substituted line, before starting pip. A partial substitution also cannot
-    add, remove, or split parsed pip option tokens. This includes ``${VAR}`` expansion. tox still accepts options
-    written on the same line in the configuration. A substitution alone in its entry, such as ``{[testenv]deps}``, can
-    still supply multiple requirements. tox also refuses a globbed requirement path containing a line break or ending
-    in a backslash.
+    add, remove, or split parsed pip option tokens. This includes ``${VAR}`` expansion, and a substitution nested in the
+    default of another, such as ``{env:PORT}`` in ``{env:OPTS:--trusted-host host:{env:PORT}}``. tox still accepts
+    options written on the same line in the configuration. A substitution alone in its entry, such as
+    ``{[testenv]deps}``, can still supply multiple requirements. tox also refuses a globbed requirement path containing
+    a line break or ending in a backslash.
 
     tox expands ``${NAME}`` written in dependency entries and referenced requirement or constraint files from the
     installer environment. Add a host variable to :ref:`pass_env` (unless :ref:`disallow_pass_env` excludes it), or

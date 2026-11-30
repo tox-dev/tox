@@ -4,10 +4,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tox.config.loader.replacer import MatchExpression, find_replace_expr
+from tox.config.loader.api import ConfigLoadArgs
+from tox.config.loader.replacer import MatchExpression, find_replace_expr, replace_factor
 from tox.report import HandledError
 
 if TYPE_CHECKING:
+    from tox.pytest import ToxProjectCreator
+
     from .conftest import ReplaceOne
 
 
@@ -165,6 +168,23 @@ def test_dont_replace_raises(replace_one: ReplaceOne, value: str, exp_exception:
 
 def test_replace_factor_ini_uses_fallback(replace_one: ReplaceOne) -> None:
     assert replace_one("{factor:label:fallback}") == "fallback"
+
+
+@pytest.mark.parametrize(
+    ("env_name", "expected"),
+    [
+        pytest.param("py-a", "a", id="matched"),
+        pytest.param("py", "fall:back", id="default"),
+    ],
+)
+def test_replace_factor_returns_text(tox_project: ToxProjectCreator, env_name: str, expected: str) -> None:
+    conf = (
+        tox_project({"tox.toml": '[env_base.py]\nfactors=[{group=["a","b"]}]\npackage="skip"'})
+        .run("c", "-e", env_name)
+        .state.conf
+    )
+
+    assert replace_factor(conf, ["group", "fall", "back"], ConfigLoadArgs([], "x", env_name)) == expected
 
 
 @pytest.mark.parametrize(

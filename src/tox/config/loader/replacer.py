@@ -5,6 +5,7 @@ from __future__ import annotations
 __lazy_modules__ = [
     "functools",
     "glob",
+    "itertools",
     "pathlib",
     "shlex",
     "tox.config.types",
@@ -20,6 +21,7 @@ import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import partial
+from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar, Union, get_args, get_origin
 
@@ -575,29 +577,28 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         return f"{{{_ARG_DELIMITER.join(args)}}}"
 
     def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
-        flattened_args: Final[list[str]] = [self._flatten_arg(arg) for arg in value.expr]
+        replaced: Final[list[Sequence[str]]] = [self(arg) for arg in value.expr]
+        flattened_args: Final[list[str]] = list(starmap(self._flatten_arg, zip(value.expr, replaced, strict=True)))
         replace_value: Final[str | ConfigDefault | None] = self._replace_args(flattened_args)
+        if isinstance(replace_value, ConfigDefault):
+            # A default holding the delimiter arrives as several arguments, yet it stands for one text.
+            self._flatten_arg(*self._default_span(replace_value, value.expr, replaced))
+            return replace_value.text, True
         if replace_value is not None:
-            return replace_value if isinstance(replace_value, str) else replace_value.text, True
+            return replace_value, True
         self.conf.reject_package_discovery()
         # Preserve unmatched braces for factor expressions such as {py39,py38}-{,dep}.
         literal: Final[str] = f"{_REPLACE_START}{_ARG_DELIMITER.join(flattened_args)}{_REPLACE_END}"
         return HostText(literal) if value.host else literal, False
 
-    def _flatten_arg(self, value: MatchArg) -> str:
-        return self.join(value)
+    def _flatten_arg(  # ruff:ignore[no-self-use]  # override keeps self
+        self,
+        value: MatchArg,  # ruff:ignore[unused-method-argument]  # override signature
+        replaced: Sequence[str],
+    ) -> str:
+        return HostText.from_parts(replaced)
 
-    def join(self, value: MatchArg) -> str:
-        """Join the parts of a replaced value into one value.
-
-        :param value: the parts to join
-
-        :returns: the joined value
-
-        """  # simplint: ignore[function-docstring] existing replacer docs
-        return HostText.from_parts(self(value))
-
-    def _replace_args(self, flattened_args: list[str]) -> str | None:
+    def _replace_args(self, flattened_args: list[str]) -> str | ConfigDefault | None:
         # Isolate chain updates from adjacent substitutions (#2869).
         conf_args: Final[ConfigLoadArgs] = self.conf_args.copy()
         replace_value: Final[str | ConfigDefault | None] = self._resolve_replace(
@@ -615,7 +616,7 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
                 return self._nested(conf_args).expand(replace_value)
             except MatchRecursionError as error:
                 _LOGGER.warning(str(error))
-        return replace_value.text if isinstance(replace_value, ConfigDefault) else replace_value
+        return replace_value
 
     def _resolve_replace(
         self, of_type: str, args: list[str], flattened_args: list[str], conf_args: ConfigLoadArgs
@@ -629,11 +630,7 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
             "tty": lambda: _replace_tty(args),
             "posargs": lambda: _replace_pos_args(self.conf, args, conf_args, program_first=self.program),
             "glob": lambda: _replace_glob(self.conf, args),
-            "factor": lambda: (
-                ConfigDefault(text=replace_factor(self.conf, args, conf_args), start=2)
-                if not self.conf.factor_labels(conf_args.env_name)
-                else replace_factor(self.conf, args, conf_args)
-            ),
+            "factor": lambda: _replace_factor(self.conf, args, conf_args),
         }
         if handler := dispatch.get(of_type):
             return handler()
@@ -644,6 +641,33 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         nested.program = self.program
         nested.root = self.root
         return nested
+
+    @staticmethod
+    def _default_span(
+        default: ConfigDefault, args: Sequence[MatchArg], replaced: Sequence[Sequence[str]]
+    ) -> tuple[list[str | MatchExpression], list[str]]:
+        start, offset = default.start, 0
+        if default.start_is_offset:
+            start, offset = 0, default.start
+            while offset > (length := sum(map(len, replaced[start]))):
+                offset -= length + len(_ARG_DELIMITER)
+                start += 1
+        parts: Final[list[str | MatchExpression]] = []
+        texts: Final[list[str]] = []
+        for at, (arg, arg_texts) in enumerate(
+            zip(args[start : default.stop], replaced[start : default.stop], strict=True)
+        ):
+            if at:
+                parts.append(_ARG_DELIMITER)
+                texts.append(_ARG_DELIMITER)
+            for part, text in zip(arg, arg_texts, strict=True):
+                if offset and offset >= len(text):
+                    offset -= len(text)
+                    continue
+                parts.append(part[offset:] if isinstance(part, str) else part)
+                texts.append(text[offset:])
+                offset = 0
+        return parts, texts
 
     def expand(self, value: str | MatchExpression) -> str:
         """Resolve the replacements of a value, up to the maximum depth.
@@ -667,6 +691,16 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
 
         """  # simplint: ignore[function-docstring] existing replacer docs
         return self.join(value)
+
+    def join(self, value: MatchArg) -> str:
+        """Join the parts of a replaced value into one value.
+
+        :param value: the parts to join
+
+        :returns: the joined value
+
+        """  # simplint: ignore[function-docstring] existing replacer docs
+        return HostText.from_parts(self(value))
 
 
 class MatchRecursionError(ValueError):
@@ -825,6 +859,27 @@ class _GlobMatches(str):  # ruff:ignore[subclass-builtin]  # retain match bounda
         return result
 
 
+def _replace_factor(conf: Config, args: list[str], conf_args: ConfigLoadArgs) -> str | ConfigDefault:
+    if not args or not args[0]:
+        msg = "No label was supplied in {factor} substitution"
+        raise MatchError(msg)
+    label = args[0]
+    default = HostText.from_parts(args[1:], separator=_ARG_DELIMITER) if len(args) > 1 else None
+    group = conf.factor_labels(conf_args.env_name).get(label)
+    if group is None or conf_args.env_name is None:
+        return ConfigDefault(text=default or "", start=2)
+    # Factor overrides can supply values absent from the configuration without renaming environments.
+    if (override := os.environ.get(f"TOX_FACTOR_{label}")) is not None:
+        return HostText(override, literal=True)
+    if (value := group.env_values.get(conf_args.env_name)) is not None:
+        return value
+    # a value may itself contain dashes, so match it as a run of name segments; the longest wins, so a-b beats a
+    padded = f"-{conf_args.env_name}-"
+    if matched := max((value for value in group.values if f"-{value}-" in padded), key=len, default=None):
+        return matched
+    return ConfigDefault(text=default, start=2) if default is not None else group.default or ""
+
+
 def replace_factor(conf: Config, args: list[str], conf_args: ConfigLoadArgs) -> str:
     """Replace a factor reference with the value of its factor label.
 
@@ -837,24 +892,8 @@ def replace_factor(conf: Config, args: list[str], conf_args: ConfigLoadArgs) -> 
     :raises MatchError: when no factor label was supplied
 
     """
-    if not args or not args[0]:
-        msg = "No label was supplied in {factor} substitution"
-        raise MatchError(msg)
-    label = args[0]
-    default = HostText.from_parts(args[1:], separator=_ARG_DELIMITER) if len(args) > 1 else None
-    group = conf.factor_labels(conf_args.env_name).get(label)
-    if group is None or conf_args.env_name is None:
-        return default or ""
-    # Factor overrides can supply values absent from the configuration without renaming environments.
-    if (override := os.environ.get(f"TOX_FACTOR_{label}")) is not None:
-        return HostText(override, literal=True)
-    if (value := group.env_values.get(conf_args.env_name)) is not None:
-        return value
-    # a value may itself contain dashes, so match it as a run of name segments; the longest wins, so a-b beats a
-    padded = f"-{conf_args.env_name}-"
-    if matched := max((value for value in group.values if f"-{value}-" in padded), key=len, default=None):
-        return matched
-    return default if default is not None else group.default or ""
+    value: Final[str | ConfigDefault] = _replace_factor(conf, args, conf_args)
+    return value.text if isinstance(value, ConfigDefault) else value
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -1103,12 +1142,11 @@ class _RequirementLinesReplacer(Replacer):
         return value.protect(self._callbacks.protect_host_value) if isinstance(value, HostText) else value
 
     @override
-    def _flatten_arg(self, value: MatchArg) -> str:
-        return self.join_value(value)
+    def join_value(self, value: MatchArg) -> str:
+        return self._flatten_arg(value, self(value))
 
     @override
-    def join_value(self, value: MatchArg) -> str:
-        replaced: Final[Sequence[str]] = self(value)
+    def _flatten_arg(self, value: MatchArg, replaced: Sequence[str]) -> str:
         baseline: Final[list[str]] = list(replaced)
         for at, part in enumerate(value):
             if not isinstance(part, MatchExpression):
