@@ -817,6 +817,10 @@ Base options
 
     Directory assigned to the tox environment. tox resolves a relative value against :ref:`tox_root`.
 
+    tox empties this directory, :ref:`env_tmp_dir` and :ref:`env_log_dir`, so it refuses a symlink or Windows junction at
+    any directory leading to one of them: below :ref:`work_dir` for a directory inside the work directory, below
+    :ref:`tox_root` for one elsewhere in the project. The work directory itself may be a link.
+
 .. conf::
     :keys: env_tmp_dir, envtmpdir
     :default: {work_dir}/{env_name}/tmp
@@ -2345,8 +2349,8 @@ Python virtual environment packaging
 
     Directory where to put the project metadata files.
 
-    tox refuses a symlink or Windows junction at this path because the build frontend empties the directory before
-    preparing metadata.
+    tox refuses a symlink or Windows junction at this path, or at a directory leading to it as for :ref:`env_dir`,
+    because the build frontend empties the directory before preparing metadata.
 
 .. conf::
     :keys: pkg_dir
