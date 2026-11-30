@@ -157,7 +157,7 @@ class IniLoader(StrConvert, Loader[str]):
                         ),
                     )
                 if of_type in {Command, list[Command]}:
-                    return replace_command_lines(conf, reference, raw_, args_)
+                    return replace_command_lines(conf, reference, raw_, args_, single_command=of_type == Command)
                 return replace_for(of_type)(conf, reference, raw_, args_)
             except Exception as exception:
                 if isinstance(exception, (HandledError, Skip)):
@@ -186,7 +186,7 @@ class IniLoader(StrConvert, Loader[str]):
                 ),
             )
         if of_type in {Command, list[Command]}:
-            return replace_command_lines(conf, reference, value, args)
+            return replace_command_lines(conf, reference, value, args, single_command=of_type == Command)
         return replace_for(of_type)(conf, reference, value, args)
 
     @override

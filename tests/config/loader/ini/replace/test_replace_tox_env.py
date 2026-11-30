@@ -242,6 +242,33 @@ def test_replace_within_quoted_argument_of_single_command(
     assert env_config["command"].args == ["tool", '--title=fix" --option "typo', "{packages}"]
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param('fix" --option "typo', id="double-quotes"),
+        pytest.param("fix' --option 'typo", id="single-quotes"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        pytest.param('tool "a\n  b={env:TITLE}" end', ["tool", "a\nb=TITLE", "end"], id="double"),
+        pytest.param("tool 'a\n  b={env:TITLE}' end", ["tool", "a\nb=TITLE", "end"], id="single"),
+        pytest.param("sh -c 'a\n  b' \"{env:TITLE}\" end", ["sh", "-c", "a\nb", "TITLE", "end"], id="after-quoted"),
+        pytest.param("{[testenv:x]wrapped} end", ["tool", "a b=TITLE", "end"], id="reference"),
+    ],
+)
+def test_replace_within_quoted_argument_of_single_command_across_lines(
+    tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch, command: str, expected: list[str], value: str
+) -> None:
+    monkeypatch.setenv("TITLE", value)
+    env_config: Final[ConfigSet] = tox_ini_conf(
+        f'[testenv:x]\nwrapped = tool "a\n  b={{env:TITLE}}"\n[testenv:a]\ncommand = {command}'
+    ).get_env("a")
+    env_config.add_config(keys="command", of_type=Command, default=Command(["tool"]), desc="command")
+    assert env_config["command"].args == [arg.replace("TITLE", value) for arg in expected]
+
+
 def test_override_quoted_command_lines_stay_intact(quoted_command_override: ConfigSet) -> None:
     quoted_command_override.add_config(keys="commands", of_type=list[Command], default=[], desc="commands")
     assert quoted_command_override["commands"] == [Command(args=["tool", '--title=fix" --option "typo'])]
@@ -262,6 +289,17 @@ def quoted_command_override(tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatc
 def test_override_quoted_single_command_stays_intact(quoted_command_override: ConfigSet) -> None:
     quoted_command_override.add_config(keys="command", of_type=Command, default=Command(args=["tool"]), desc="command")
     assert quoted_command_override["command"] == Command(args=["tool", '--title=fix" --option "typo'])
+
+
+def test_override_quoted_single_command_across_lines_stays_intact(
+    tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TITLE", 'fix" --option "typo')
+    env_config: Final[ConfigSet] = tox_ini_conf(
+        "[testenv:a]\ncommand = tool old", override=[Override('testenv:a.command=tool "a\nb={env:TITLE}"')]
+    ).get_env("a")
+    env_config.add_config(keys="command", of_type=Command, default=Command(args=["tool"]), desc="command")
+    assert env_config["command"] == Command(args=["tool", 'a\nb=fix" --option "typo'])
 
 
 @pytest.fixture
