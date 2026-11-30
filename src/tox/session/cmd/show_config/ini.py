@@ -5,6 +5,7 @@ __lazy_modules__ = [
     "pathlib",
     "textwrap",
     "tox.config.loader.stringify",
+    "tox.util.redact",
     f"{__spec__.parent}.common",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -17,8 +18,9 @@ from typing import TYPE_CHECKING
 from colorama import Fore
 
 from tox.config.loader.stringify import stringify
+from tox.util.redact import redact_exception
 
-from .common import format_config_error, write_output_file
+from .common import write_output_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -95,7 +97,7 @@ def _emit_conf(emit: Callable[[str], None], conf: ConfigSet, keys: Sequence[str]
         except Exception as exception:  # because e.g. the interpreter cannot be found
             if os.environ.get("_TOX_SHOW_CONFIG_RAISE"):  # pragma: no branch  # other outcome untested
                 raise  # pragma: no cover  # untested error path
-            as_str = _colored(f"# Exception: {format_config_error(exception)}", Fore.LIGHTRED_EX, enabled=is_colored)
+            as_str = _colored(f"# Exception: {redact_exception(exception)}", Fore.LIGHTRED_EX, enabled=is_colored)
             multi_line = False
             has_exception = True
         if multi_line and "\n" not in as_str:

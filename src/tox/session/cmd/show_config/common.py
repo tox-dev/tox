@@ -3,6 +3,7 @@ from __future__ import annotations  # simplint: ignore[catch-all-module]  # shar
 __lazy_modules__ = [
     "pathlib",
     "tox.config.loader.native",
+    "tox.util.redact",
 ]
 
 import os
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tox.config.loader.native import to_native
+from tox.util.redact import redact_exception
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -63,24 +65,11 @@ def _collect_conf(conf: ConfigSet, keys: list[str]) -> tuple[dict[str, JsonValue
         except Exception as exception:
             if os.environ.get("_TOX_SHOW_CONFIG_RAISE"):  # pragma: no branch  # other outcome untested
                 raise  # pragma: no cover  # untested error path
-            data[key] = {"error": format_config_error(exception)}
+            data[key] = {"error": redact_exception(exception)}
             has_exception = True
     if (unused := conf.unused()) and not keys:
         data["unused"] = sorted(unused)
     return data, has_exception
-
-
-def format_config_error(exception: Exception) -> str:
-    """Describe an error raised while loading a configuration value.
-
-    :param exception: the error
-
-    :returns: the description of the error
-
-    """
-    if isinstance(exception, UnicodeDecodeError):
-        return f"UnicodeDecodeError at byte {exception.start}"
-    return repr(exception)
 
 
 def write_output(
@@ -116,7 +105,6 @@ def write_output_file(output_file: Path, output: str) -> None:
 
 __all__ = [
     "build_structured_result",
-    "format_config_error",
     "write_output",
     "write_output_file",
 ]

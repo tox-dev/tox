@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+__lazy_modules__ = ["configparser"]
+
 import re
+from configparser import MissingSectionHeaderError, ParsingError
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
@@ -94,7 +97,29 @@ _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
 )
 
 
+def redact_exception(exception: Exception) -> str:
+    """Describe an exception without the input text it quotes, which may hold secrets.
+
+    :param exception: the exception to describe
+
+    :returns: the representation of the exception, keeping only the position of the failure for decoding, encoding and
+        INI parsing errors
+
+    """
+    match exception:
+        case UnicodeError():
+            detail = str(exception)
+        case MissingSectionHeaderError():
+            detail = f"no section header at line {exception.lineno}"
+        case ParsingError():
+            detail = f"cannot parse line {', '.join(str(line_number) for line_number, _ in exception.errors)}"
+        case _:
+            return repr(exception)
+    return f"{type(exception).__name__}({detail!r})"
+
+
 __all__ = [
     "redact_argv",
+    "redact_exception",
     "redact_value",
 ]

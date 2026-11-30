@@ -186,6 +186,38 @@ def test_cli_ini_with_utf8_bom(tmp_path: Path, monkeypatch: MonkeyPatch) -> None
 
 
 @pytest.mark.parametrize(
+    ("content", "error"),
+    [
+        pytest.param(
+            b"[tox]\n# J\xfcrgen\noverride = testenv.commands=publish --password=hunter2\n",
+            "UnicodeDecodeError(\"'utf-8' codec can't decode byte 0xfc in position 9: invalid start byte\")",
+            id="decode",
+        ),
+        pytest.param(
+            b"override = testenv.commands=publish --password=hunter2\n",
+            "MissingSectionHeaderError('no section header at line 1')",
+            id="no-section-header",
+        ),
+        pytest.param(
+            b"[tox]\npublish --password hunter2\npublish --token hunter2\n",
+            "ParsingError('cannot parse line 2, 3')",
+            id="parse",
+        ),
+    ],
+)
+def test_cli_ini_read_error_does_not_expose_content(
+    tmp_path: Path, monkeypatch: MonkeyPatch, caplog: LogCaptureFixture, content: bytes, error: str
+) -> None:
+    config_file = tmp_path / "config.ini"
+    config_file.write_bytes(content)
+    monkeypatch.setenv("TOX_USER_CONFIG_FILE", str(config_file))
+
+    IniConfig()
+
+    assert caplog.messages == [f"failed to read config file {config_file} because {error}"]
+
+
+@pytest.mark.parametrize(
     ("conf_arg", "filename", "content"),
     [
         pytest.param("", "tox.ini", "[tox]", id="ini-dir"),
