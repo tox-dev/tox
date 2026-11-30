@@ -210,6 +210,8 @@ def _get_all(args: Sequence[str]) -> tuple[Parsed, dict[str, Callable[[State], i
         "override": "-x/--override",
         "work_dir": "--workdir",
         "discover": "--discover",
+        "skip_env_install": "--skip-env-install",
+        "default_runner": "--runner",
     }
     # Only the plugin that tox has yet to provision knows whether its option takes what follows as a value.
     if (found := _set_after_unknown(tox_parser, parsed, args, unknown, provision_options)) is not None:

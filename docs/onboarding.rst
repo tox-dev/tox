@@ -271,8 +271,9 @@ After loading the selected inline plugin:
 
 - All plugins register their arguments via the ``tox_add_option`` hook.
 - tox performs a full ``argparse`` parse over all arguments. An option it does not know may belong to a plugin listed in
-  ``requires`` that tox has yet to provision. ``--no-provision``, ``-x``, ``--workdir`` or ``--discover`` after such an
-  option stops the run with exit code 2, because it could be a value of that unknown option.
+  ``requires`` that tox has yet to provision. ``--no-provision``, ``-x``, ``--workdir``, ``--discover``,
+  ``--skip-env-install`` or ``--runner`` after such an option stops the run with exit code 2, because it could be a value
+  of that unknown option.
 - tox stores subcommand handlers in ``Parsed.cmd_handlers``.
 
 Key classes

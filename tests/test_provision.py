@@ -799,6 +799,8 @@ def test_provision_unrecognized_args_mask_secret(tox_project: ToxProjectCreator)
         pytest.param(("-rxrequires=other",), "-x/--override", id="override-in-cluster"),
         pytest.param(("--workdir=out",), "--workdir", id="workdir"),
         pytest.param(("--discover", "out"), "--discover", id="discover"),
+        pytest.param(("--skip-env-install",), "--skip-env-install", id="skip-env-install"),
+        pytest.param(("--runner", "virtualenv-pep-723"), "--runner", id="runner"),
         pytest.param(("value", "--workdir", "out"), "--workdir", id="behind-value"),
     ],
 )
