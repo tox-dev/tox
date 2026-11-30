@@ -596,6 +596,15 @@ def unprotect_env_variables(text: str) -> str:
     return text.replace(f"${_ENV_LITERAL_MARK}{{", "${")
 
 
+def _mask_secret_parts(match: re.Match[str]) -> str:
+    # a short run inside a longer word, such as the "a" of "attrs", more likely belongs to a requirement name
+    start, end = match.span()
+    inside_word: Final[bool] = (start > 0 and match.string[start - 1].isalnum()) or (
+        end < len(match.string) and match.string[end].isalnum()
+    )
+    return match[0] if inside_word and end - start < _MIN_SECRET_RUN_IN_WORD else "*" * (end - start)
+
+
 class ParsedRequirement:
     """A requirement parsed from a requirements file.
 
@@ -772,15 +781,6 @@ def _binary_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
     for name in ("only_binary", "no_binary") if only_binary_first else ("no_binary", "only_binary"):
         if hasattr(opt, name):
             yield f"--{name.replace('_', '-')}", ",".join(sorted(getattr(opt, name)))
-
-
-def _mask_secret_parts(match: re.Match[str]) -> str:
-    # a short run inside a longer word, such as the "a" of "attrs", more likely belongs to a requirement name
-    start, end = match.span()
-    inside_word: Final[bool] = (start > 0 and match.string[start - 1].isalnum()) or (
-        end < len(match.string) and match.string[end].isalnum()
-    )
-    return match[0] if inside_word and end - start < _MIN_SECRET_RUN_IN_WORD else "*" * (end - start)
 
 
 class EnvironmentProvider(Protocol):
