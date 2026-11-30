@@ -122,6 +122,50 @@ def test_replace_section_within_command_line_joins_arguments(
     assert load_commands(command) == [expected]
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        pytest.param(
+            "python check.py {env:OPTIONS} {env:FILES}",
+            [["python", "check.py", "--strict", "a.txt", "python", "b.txt"]],
+            id="blank-after-substitution",
+        ),
+        pytest.param(
+            "python check.py {env:OPTIONS} {env:MISSING:} \t {env:FILES}",
+            [["python", "check.py", "--strict", "a.txt", "python", "b.txt"]],
+            id="blanks-after-substitutions",
+        ),
+        pytest.param(
+            "{env:PROGRAM} {env:FILES}",
+            [["python", "a.txt", "python", "b.txt"]],
+            id="substitution-starts-line",
+        ),
+        pytest.param(
+            "python check.py {env:OPTIONS}\n  {env:FILES}",
+            [["python", "check.py", "--strict"], ["a.txt"], ["python", "b.txt"]],
+            id="alone-on-next-line",
+        ),
+    ],
+)
+def test_replace_after_substitution_on_command_line_joins_lines(
+    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch, command: str, expected: list[list[str]]
+) -> None:
+    monkeypatch.setenv("PROGRAM", "python")
+    monkeypatch.setenv("OPTIONS", "--strict")
+    monkeypatch.setenv("FILES", "a.txt\npython b.txt")
+    assert load_commands(command) == expected
+
+
+def test_replace_section_alone_before_substitution_expands_to_commands(
+    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPTIONS", "--strict")
+    assert load_commands("{[testenv:x]commands} {env:OPTIONS}") == [
+        ["pip", "install", "requests", "pytest>=8"],
+        ["python", "-V", "--strict"],
+    ]
+
+
 @pytest.mark.parametrize("platform", [pytest.param("linux", id="linux"), pytest.param("win32", id="windows")])
 @pytest.mark.parametrize(
     "value",
