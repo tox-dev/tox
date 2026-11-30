@@ -87,7 +87,7 @@ def replace_command_lines(
     value: str | MatchExpression,
     args: ConfigLoadArgs,
     *,
-    single_command: bool,
+    single_command: bool = False,
 ) -> str:
     """Replace all active tokens within value, where each line of value is one command.
 

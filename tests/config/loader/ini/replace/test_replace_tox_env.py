@@ -243,13 +243,6 @@ def test_replace_within_quoted_argument_of_single_command(
 
 
 @pytest.mark.parametrize(
-    "value",
-    [
-        pytest.param('fix" --option "typo', id="double-quotes"),
-        pytest.param("fix' --option 'typo", id="single-quotes"),
-    ],
-)
-@pytest.mark.parametrize(
     ("command", "expected"),
     [
         pytest.param('tool "a\n  b={env:TITLE}" end', ["tool", "a\nb=TITLE", "end"], id="double"),
@@ -259,8 +252,9 @@ def test_replace_within_quoted_argument_of_single_command(
     ],
 )
 def test_replace_within_quoted_argument_of_single_command_across_lines(
-    tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch, command: str, expected: list[str], value: str
+    tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch, command: str, expected: list[str]
 ) -> None:
+    value: Final[str] = "fix\" --option 'typo"
     monkeypatch.setenv("TITLE", value)
     env_config: Final[ConfigSet] = tox_ini_conf(
         f'[testenv:x]\nwrapped = tool "a\n  b={{env:TITLE}}"\n[testenv:a]\ncommand = {command}'
