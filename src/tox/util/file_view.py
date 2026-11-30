@@ -26,6 +26,7 @@ from .path import ensure_empty_dir, ensure_private_dir
 
 PACKAGE_STAGING_DIR: Final[str] = "package"
 """Name of the directory that holds the staged copy of the package."""
+_UNREPAIRED_MARKER: Final[str] = ".tox-unrepaired"
 
 
 def create_session_view(package: Path, temp_path: Path, trust_root: Path) -> Path:
@@ -135,7 +136,14 @@ def repair_staging_path(temp_path: Path, trust_root: Path, work_dir: Path) -> No
         if exposed is None:
             return
         _lock_exposed_directories(directories, exposed, work_index)
-        _empty_exposed_directory(directories[exposed].path, owners, trust_root)
+        exposed_path: Final[Path] = directories[exposed].path
+        try:
+            _empty_exposed_directory(exposed_path, owners, trust_root)
+        except PermissionError:
+            # the directory is private now, so without the marker the next run would skip the unfinished repair
+            with suppress(FileExistsError):
+                (exposed_path / _UNREPAIRED_MARKER).touch(0o600, exist_ok=False)
+            raise
 
 
 def _open_staging_chain(
@@ -190,6 +198,7 @@ def _exposed_index(
             index
             for index in range(first, len(directories))
             if _exceeds_project_writers(directories[index].metadata, project, owners)
+            or os.path.lexists(directories[index].path / _UNREPAIRED_MARKER)
         ),
         None,
     )

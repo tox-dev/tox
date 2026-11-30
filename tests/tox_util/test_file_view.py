@@ -255,7 +255,7 @@ def test_repair_staging_path_rejects_entry_owned_by_other_account(tmp_path: Path
     with pytest.raises(PermissionError, match="is owned by uid"):
         repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
 
-    assert planted.read_bytes() == b"planted"
+    assert (planted.read_bytes(), (work_dir / ".tox-unrepaired").is_file()) == (b"planted", True)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
@@ -329,10 +329,29 @@ def test_repair_staging_path_rejects_entry_left_after_emptying(
     with pytest.raises(PermissionError) as error:
         repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
 
-    assert (str(error.value), "removed its contents" in caplog.text) == (
+    assert (str(error.value), "removed its contents" in caplog.text, (work_dir / ".tox-unrepaired").is_file()) == (
         f"tox could not remove {work_dir / 'lint'}; remove it and run tox again",
         False,
+        True,
     )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_repair_staging_path_repeats_unfinished_repair(tmp_path: Path, mocker: MockerFixture) -> None:
+    work_dir: Final[Path] = tmp_path / ".tox"
+    site_packages: Final[Path] = work_dir / "lint" / "lib" / "site-packages"
+    site_packages.mkdir(parents=True)
+    (site_packages / "listed.py").write_text("")
+    work_dir.chmod(0o777)
+    tmp_path.chmod(0o755)
+    _add_file_during_removal(site_packages, mocker)
+    with pytest.raises(PermissionError, match="tox could not remove"):
+        repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+    mocker.stopall()
+
+    repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+
+    assert (stat.S_IMODE(work_dir.stat().st_mode), list(work_dir.iterdir())) == (0o700, [])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
