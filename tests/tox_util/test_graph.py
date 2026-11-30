@@ -29,11 +29,15 @@ def test_topological_order() -> None:
     assert result == ["B", "C", "A"]
 
 
-def test_topological_order_cycle() -> None:
-    graph: dict[str, set[str]] = OrderedDict()
-    graph["A"] = {"B", "C"}
-    graph["B"] = {"A"}
-    with pytest.raises(ValueError, match=r"^A \| B$"):
+@pytest.mark.parametrize(
+    ("graph", "expected"),
+    [
+        pytest.param(OrderedDict([("A", {"B", "C"}), ("B", {"A"})]), r"^A \| B$", id="two_way"),
+        pytest.param(OrderedDict([("A", {"B"}), ("B", {"C"}), ("C", {"B"})]), r"^B \| C$", id="reached_from_outside"),
+    ],
+)
+def test_topological_order_cycle(graph: dict[str, set[str]], expected: str) -> None:
+    with pytest.raises(ValueError, match=expected):
         stable_topological_sort(graph)
 
 
