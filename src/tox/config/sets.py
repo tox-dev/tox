@@ -531,7 +531,6 @@ class EnvConfigSet(ConfigSet):
         )
 
     def set_env_lines(self, chain: list[str]) -> str:
-        # load first: a {env:...} in an environment file name reads this set_env, and the chain would reject that load
         """Get the ``set_env`` setting as lines, loading it first.
 
         :param chain: the chain of configuration keys the load belongs to
@@ -539,6 +538,17 @@ class EnvConfigSet(ConfigSet):
         :returns: the environment variables as ``KEY=VALUE`` lines
 
         """
+        return self.configured_set_env(chain).lines()
+
+    def configured_set_env(self, chain: list[str]) -> SetEnv:
+        """Build a new ``set_env`` setting from the configuration, loading it first.
+
+        :param chain: the chain of configuration keys the load belongs to
+
+        :returns: the environment variables as written, without the ones tox sets
+
+        """
+        # load first: a {env:...} in an environment file name reads this set_env, and the chain would reject that load
         self.load("set_env", chain)
         loaded: Final[ConfigDynamicDefinition[SetEnv]] = cast(
             "ConfigDynamicDefinition[SetEnv]", self._defined["set_env"]
@@ -550,7 +560,7 @@ class EnvConfigSet(ConfigSet):
             SetEnv("", self.name, self.env_name, self._conf.core["tox_root"]),
             factory=loaded.factory,
         )
-        return configured(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name)).lines()
+        return configured(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name))
 
 
 __all__ = [

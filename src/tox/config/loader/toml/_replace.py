@@ -232,10 +232,15 @@ class Unroll:
 
     def _replace_ref(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool = False) -> TomlTypes:
         if self.conf is not None and (env := value.get("env")) and (key := value.get("key")):
+            source = self.conf.get_env(cast("str", env))
+            if key in {"set_env", "setenv"}:
+                # the loaded set_env holds resolved values and tox's variables for its own environment, so sharing it
+                # would let an include re-parse a resolved value as new lines
+                return cast("TomlTypes", source.configured_set_env(self.args.chain))
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
-            referenced = self.conf.get_env(cast("str", env))[cast("str", key)]
+            referenced = source[cast("str", key)]
             if (
-                self.requirement_entries
+                self.requirement_type is not None
                 and isinstance(text := stringify_reference(referenced, constant=False), Arguments)
                 and text.entry_has_line_break
             ):
@@ -303,9 +308,13 @@ class TomlReplaceLoader(ReplaceReference):
             try:
                 return self._load_first_source(match, conf_args)
             except KeyError:  # if the lookup failed replace - else keep
-                if (default := settings["default"]) is not None:
-                    return value.fragment(*match.span("default")) if isinstance(value, HostText) else default
-                return None  # keep original text, consistent with ini loader behavior
+                if (default := settings["default"]) is None:
+                    return None  # keep original text, consistent with ini loader behavior
+                if not isinstance(value, HostText):
+                    return default
+                # A colon from a host value never starts the default.
+                colon: Final[int] = value.find_config(":", match.start("default") - 1)
+                return None if colon == -1 else value.fragment(colon + 1, match.end("default"))
         return None  # not a reference, such as the {} of a format string
 
     def _load_first_source(self, match: re.Match[str], conf_args: ConfigLoadArgs) -> str | None:
