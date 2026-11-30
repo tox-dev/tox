@@ -79,7 +79,7 @@ def parallel_flags(
 
     :param our: the parser to add the flags to
     :param default_parallel: the number of parallel processes when the flag is not given
-    :param no_args: whether the parallel flag can be given without a value
+    :param no_args: whether the parallel flag can be given without a value, which then means ``auto``
 
     """
     our.add_argument(
@@ -93,6 +93,7 @@ def parallel_flags(
         default=default_parallel,
         metavar="VAL",
         nargs="?" if no_args else None,
+        const="auto" if no_args else None,
     )
     our.add_argument(
         "-o",
