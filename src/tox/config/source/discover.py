@@ -107,7 +107,11 @@ def _load_exact_source(config_file: Path) -> Source:
     if not config_file.exists():
         msg = f"config file {config_file} does not exist"
         raise HandledError(msg)
-    for src_type in [s for s in _SOURCE_TYPES if config_file.name == s.FILENAME] or _SOURCE_TYPES:
+    candidates = [s for s in _SOURCE_TYPES if config_file.name == s.FILENAME]
+    if not candidates and config_file.suffix == ".toml":
+        # a renamed tox.toml; reading it as INI would fail with a confusing error about section headers
+        candidates = [TomlTox]
+    for src_type in candidates or _SOURCE_TYPES:
         try:
             return src_type(config_file)
         except MissingRequiredConfigKeyError:

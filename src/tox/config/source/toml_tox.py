@@ -17,6 +17,8 @@ class TomlTox(TomlPyProject):
     """
 
     FILENAME = "tox.toml"
+    # a ``tox.toml`` passed with ``-c`` under another name, such as ``tox-local.toml``, holds the same content
+    _NAME_REQUIRED = False
     _Section = _TomlToxSection
 
 

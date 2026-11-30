@@ -157,10 +157,12 @@ class TomlPyProject(Source):
     """
 
     FILENAME = "pyproject.toml"
+    #: whether the file must be named :attr:`FILENAME` to be loaded
+    _NAME_REQUIRED: bool = True
     _Section: type[TomlSection] = TomlPyProjectSection
 
     def __init__(self, path: Path) -> None:
-        if path.name != self.FILENAME or not path.exists():
+        if (self._NAME_REQUIRED and path.name != self.FILENAME) or not path.exists():
             raise ValueError
         self._content = tomllib.loads(path.read_text(encoding="utf-8-sig"))
         self._our_content = self._content
