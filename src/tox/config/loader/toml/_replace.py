@@ -235,7 +235,7 @@ class Unroll:
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
             referenced = self.conf.get_env(cast("str", env))[cast("str", key)]
             if (
-                self.requirement_entries
+                self.requirement_type is not None
                 and isinstance(text := stringify_reference(referenced, constant=False), Arguments)
                 and text.entry_has_line_break
             ):
