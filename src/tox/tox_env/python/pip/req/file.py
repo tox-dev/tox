@@ -556,18 +556,18 @@ class ParsedRequirement:
         req = req.encode("utf-8").decode("utf-8")
         try:
             self._requirement: Requirement | Path | str = Requirement(req)
-            named = self._requirement.url is None
+            versioned = bool(self._requirement.specifier)
         except InvalidRequirement:
-            named = False
+            versioned = False
             if is_url(req) or any(req.startswith(f"{v}+") and is_url(req[len(v) + 1 :]) for v in VCS):
                 self._requirement = req
             elif _VERSION_SPECIFIER.search(req):
-                named = True
+                versioned = True
                 self._requirement = req  # invalid requirement with version specifier — let pip report the error
             else:
                 self._requirement = _local_requirement(req, from_file)
-        # an editable is a path by design, a named requirement must stay one when pip reads it
-        if named and not options.get("is_editable") and reads_as_path(req):
+        # an editable is a path by design, and a bare archive name is the user's own choice of a local file
+        if versioned and not options.get("is_editable") and reads_as_path(req):
             msg = f"pip would install {req} from a local path instead of a release"
             raise ValueError(msg)
         self._options = options

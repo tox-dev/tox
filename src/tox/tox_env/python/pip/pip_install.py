@@ -474,7 +474,7 @@ class Pip(PythonInstallerListDependencies):
 
 def _requirement_arg(requirement: Requirement) -> str:
     arg: Final[str] = str(requirement)
-    if requirement.url is None and reads_as_path(arg):
+    if requirement.specifier and reads_as_path(arg):
         msg: Final[str] = f"pip would install {arg} from a local path instead of a release"
         raise Fail(msg)
     return arg

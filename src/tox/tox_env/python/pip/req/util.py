@@ -62,7 +62,9 @@ def reads_as_path(requirement: str) -> bool:
 
     """
     name: Final[str] = requirement.split(";", 1)[0].strip()
-    path: Final[str] = name.rpartition("[")[0] if name.endswith("]") else name
+    # os.path.abspath on Windows drops trailing dots and spaces before pip checks the suffix
+    trimmed: Final[str] = name.rstrip(". ")
+    path: Final[str] = trimmed.rpartition("[")[0] if trimmed.endswith("]") else trimmed
     # pip._internal.utils.filetypes.ARCHIVE_EXTENSIONS
     archive_suffixes: Final[tuple[str, ...]] = (
         ".zip",

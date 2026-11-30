@@ -1053,6 +1053,25 @@ def test_force_dep_version_cannot_name_path(tox_project: ToxProjectCreator, demo
     assert "install_package_deps" not in [i[0][3].run_id for i in execute_calls.call_args_list]
 
 
+def test_package_dep_local_archive_name_kept(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    proj = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=wheel",
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+            "build.py": build.replace(
+                "Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: dep-1.0-py3-none-any.whl\n"
+            ),
+        },
+    )
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    proj.run("le", "-e", "py").assert_success()
+
+    calls = [i[0][3].cmd[5:] for i in execute_calls.call_args_list if i[0][3].run_id == "install_package_deps"]
+    assert calls == [["dep-1.0-py3-none-any.whl"]]
+
+
 def test_pkg_env_dep_remove_recreate(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     toml = (demo_pkg_inline / "pyproject.toml").read_text()
     proj = tox_project(
