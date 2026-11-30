@@ -102,14 +102,19 @@ def _redact_url_userinfo(token: str) -> str:
 
 
 # Lenient clients, such as the urllib proxy handler, accept a raw / ? # or whitespace in userinfo that RFC 3986 asks to
-# percent-encode; a colon before the @ is what tells such credentials from an @ in a path or query.
+# percent-encode; a colon before the @ is what tells such credentials from an @ in a path or query. Whitespace on both
+# sides of the colon, or together with a /, more likely joins a URL to the next words of a script or message.
 _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
         (?P<scheme> [a-zA-Z] [a-zA-Z0-9+.-]* :// )  # the URL scheme
         (?P<userinfo>
             (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main
-            [^:]* : [^@]*                            # the user and password, either may hold / ? # or whitespace
-            (?: @ [^/]* )?                           # the rest of a password holding @, to the last @ before a /
+            (?:
+                [^:\s]* : [^@\s]*                    # the user and password, either may hold / ? #
+                | [^:/]* : [^@/\s]*                  # whitespace in the user, with no /
+                | [^:/\s]* : [^@/]*                  # whitespace in the password, with no /
+            )
+            (?: @ [^/\s]* )?                         # the rest of a password holding @, to the last @ before a /
             |
             [^/?#\s]+                                # a user without a password
         )

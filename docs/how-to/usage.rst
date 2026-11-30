@@ -45,10 +45,14 @@ warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays
 in missing ``requires`` messages. The space-separated ``--name value`` form is outside the flag masking rule.
 
 A ``:`` between ``://`` and an ``@`` marks a user name and password, so tox masks everything up to that ``@``, even when
-the user name or password holds an unencoded ``/``, ``?``, ``#`` or whitespace. A URL with a port and an ``@`` in its
-path, such as ``https://host:8443/path@v1``, gets masked up to that ``@`` as well. A user name without a password that
-holds one of those characters stays visible, as tox cannot tell it from an ``@`` in a path; percent-encode it, for
-example ``CORP%2Fjane`` for ``CORP/jane``.
+the user name or password holds an unencoded ``/``, ``?`` or ``#``. Whitespace counts as part of them when it sits on
+one side of the ``:`` only and no ``/`` comes before the ``@``; otherwise it ends the URL, so text after a URL stays
+readable. A URL with a port and an ``@`` in its path, such as ``https://host:8443/path@v1`` or
+``git+ssh://git@host:2222/org/repo@v1``, gets masked up to that ``@`` as well.
+
+A user name without a password that holds one of these characters stays visible, and so does a user name and password
+whose whitespace breaks the rule above; percent-encode them, for example ``CORP%2Fjane`` for ``CORP/jane`` and
+``Jane%20Doe`` for ``Jane Doe``.
 
 .. ------------------------------------------------------------------------------------------
 

@@ -89,6 +89,11 @@ def test_redact_argv_masks_short_flag() -> None:
             "https://*************************@version",
             id="port-and-at-in-path",
         ),
+        pytest.param(
+            "git+ssh://git@gitlab.invalid:2222/org/repo@v1",
+            "git+ssh://********************************@v1",
+            id="user-port-and-at-in-path",
+        ),
     ],
 )
 def test_redact_argv_masks_url_userinfo(token: str, expected: str) -> None:
@@ -144,6 +149,9 @@ def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -
         pytest.param("https://example.invalid/path@version", id="at-in-path"),
         pytest.param("https://example.invalid?email=user@example.org", id="at-in-query"),
         pytest.param("git+file:///C:/repo@main", id="drive-path"),
+        pytest.param("curl https://example.org/health && echo ok: done && git log --format=%an@%h", id="script-path"),
+        pytest.param("curl https://example.org && echo ok: done && git log --format=%an@%h", id="script-both-sides"),
+        pytest.param("a @ https://example.invalid/a.whl, b @ https://example.invalid/b@v1", id="joined-requirements"),
         pytest.param("--deselect=tests/test_a.py::test[--token=1]", id="flag-inside-word"),
     ],
 )
