@@ -62,3 +62,46 @@ def test_verbosity(arg: str) -> None:
 def test_multi_value_option_keeps_all_values(args: tuple[str, ...], command: str, factors: list[list[str]]) -> None:
     result: Final[Options] = get_options(*args)
     assert (result.parsed.command, result.parsed.factors) == (command, factors)
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        pytest.param(
+            ("--force-dep", "demo @ https://ci:hunter2@example.invalid/demo 1.whl"),
+            "invalid Requirement value: 'demo @ https://**********@example.invalid/demo 1.whl'",
+            id="invalid-value",
+        ),
+        pytest.param(
+            ("--colored", "https://ci:hunter2@example.invalid"),
+            "invalid choice: 'https://**********@example.invalid'",
+            id="invalid-choice",
+        ),
+        pytest.param(
+            ("--re=https://ci:hunter2@example.invalid",),
+            "ambiguous option: --re=https://**********@example.invalid could match",
+            id="ambiguous-option",
+        ),
+        pytest.param(
+            ("run", "-x", "testenv.deps+: demo @ https://ci:hunter2@example.invalid"),
+            "override testenv.deps+: demo @ https://**********@example.invalid has no = sign in it",
+            id="sub-command-override",
+        ),
+        pytest.param(
+            ("--colored", "a\n--token=hunter2"),
+            "invalid choice: 'a\\n--token=****",
+            id="line-feed-before-secret-flag",
+        ),
+        pytest.param(
+            ("run", "--hashseed", "a\t--api-key=hunter2"),
+            "invalid literal for int() with base 10: 'a\\t--api-key=****",
+            id="tab-before-secret-flag",
+        ),
+    ],
+)
+def test_parse_error_masks_secrets(args: tuple[str, ...], expected: str, capsys: CaptureFixture) -> None:
+    with pytest.raises(SystemExit):
+        get_options(*args)
+    err: Final[str] = capsys.readouterr().err
+    assert expected in err
+    assert "hunter2" not in err

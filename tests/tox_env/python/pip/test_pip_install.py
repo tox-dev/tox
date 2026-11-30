@@ -333,6 +333,80 @@ def test_pip_install_constraints_substitution_cannot_add_option(
 
 
 @pytest.mark.parametrize(
+    ("database", "expected"),
+    [
+        pytest.param("postgres", "toolkit-postgres", id="key"),
+        pytest.param(
+            "x:--find-links=https://other/simple", "{[drivers]x:--find-links=https://other/simple}", id="colon"
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
+            {
+                "tox.toml": '[drivers]\npostgres="toolkit-postgres"\n[env_run_base]\npackage="skip"\n'
+                'deps=["{[drivers]{env:DATABASE:sqlite}}"]'
+            },
+            id="toml",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[drivers]\npostgres=toolkit-postgres\n[testenv]\npackage=skip\n"
+                "deps={[drivers]{env:DATABASE:sqlite}}"
+            },
+            id="ini",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[drivers]\npostgres=toolkit-postgres\n[testenv]\npackage=skip\n"
+                "set_env=DRIVER={env:DATABASE}\ndeps={[drivers]{env:DRIVER:sqlite}}"
+            },
+            id="ini-set-env",
+        ),
+    ],
+)
+def test_pip_install_deps_host_colon_stays_in_reference_key(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], database: str, expected: str
+) -> None:
+    monkeypatch.setenv("DATABASE", database)
+    result: Final[ToxRunOutcome] = tox_project(files).run("c", "-e", "py", "-k", "deps")
+
+    result.assert_success()
+    assert result.out == f"[testenv:py]\ndeps = {expected}\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
+            {
+                "tox.toml": '[drivers]\npostgres="toolkit-postgres"\n[env_run_base]\npackage="skip"\n'
+                'deps=["{[drivers]{env:DATABASE}:sqlite}"]'
+            },
+            id="toml",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[drivers]\npostgres=toolkit-postgres\n[testenv]\npackage=skip\n"
+                "deps={[drivers]{env:DATABASE}:sqlite}"
+            },
+            id="ini",
+        ),
+    ],
+)
+def test_pip_install_deps_host_colon_keeps_config_default(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str]
+) -> None:
+    monkeypatch.setenv("DATABASE", "x:--find-links=https://other/simple")
+    result: Final[ToxRunOutcome] = tox_project(files).run("c", "-e", "py", "-k", "deps")
+
+    result.assert_success()
+    assert result.out == "[testenv:py]\ndeps = sqlite\n"
+
+
+@pytest.mark.parametrize(
     ("files", "override"),
     [
         pytest.param({"tox.toml": '[env_run_base]\npackage="skip"'}, "env_run_base.constraints", id="toml"),
@@ -1241,6 +1315,71 @@ def test_pip_install_legacy_secret_cache_migration(
     assert "recreate env because install cache format changed" in result.out
     assert "legacy-secret" not in result.out
     assert "legacy-secret" not in cache.read_text()
+
+
+def test_pip_install_secret_cache_of_earlier_redaction(secret_requirements_project: ToxProject) -> None:
+    # the first format kept a secret in clear when the requirements parser had stripped, split or unquoted it
+    secret_requirements_project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    secret_requirements_project.run("r").assert_success()
+    cache: Final[Path] = secret_requirements_project.path / ".tox" / "py" / ".tox-info.json"
+    old_cache: Final[dict[str, dict[str, dict[str, JsonValue]]]] = json.loads(cache.read_text())
+    old_cache["PythonRun"]["deps"]["redaction_format"] = 1
+    cache.write_text(json.dumps(old_cache).replace("*********", "magic-one"))
+
+    result: Final[ToxRunOutcome] = secret_requirements_project.run("r")
+
+    result.assert_success()
+    assert "recreate env because install cache format changed" in result.out
+    assert "magic-one" not in result.out
+    assert "magic-one" not in cache.read_text()
+
+
+def test_pip_install_cache_of_earlier_redaction_without_secret(secret_requirements_project: ToxProject) -> None:
+    execute_calls: Final[MockType] = secret_requirements_project.patch_execute(
+        lambda request: 0 if "install" in request.run_id else None
+    )
+    secret_requirements_project.run("r").assert_success()
+    cache: Final[Path] = secret_requirements_project.path / ".tox" / "py" / ".tox-info.json"
+    old_cache: Final[dict[str, dict[str, dict[str, JsonValue]]]] = json.loads(cache.read_text())
+    old_cache["PythonRun"]["deps"]["redaction_format"] = 1
+    cache.write_text(json.dumps(old_cache))
+    execute_calls.reset_mock()
+
+    result: Final[ToxRunOutcome] = secret_requirements_project.run("r")
+
+    result.assert_success()
+    assert "recreate env because" not in result.out
+    assert execute_calls.call_count == 0
+    assert json.loads(cache.read_text())["PythonRun"]["deps"]["redaction_format"] == 2
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        pytest.param("{}\n", id="trailing-line-break"),
+        pytest.param(" {}", id="leading-space"),
+        pytest.param('"{}"', id="quotes"),
+    ],
+)
+def test_pip_install_secret_the_parser_changes(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, stored: str
+) -> None:
+    monkeypatch.setenv("PRIVATE_INDEX_URL", stored.format("https://ci:magic-one@host/simple"))
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\ndeps=-r r.txt\nskip_install=true\npass_env=PRIVATE_INDEX_URL",
+        "r.txt": "-i ${PRIVATE_INDEX_URL}\na",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r").assert_success()
+    cache: Final[str] = (project.path / ".tox" / "py" / ".tox-info.json").read_text()
+    (project.path / "r.txt").write_text("-i ${PRIVATE_INDEX_URL}\n--extra-index-url https://host/extra\na")
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_success()
+    assert "recreate env because changed install flag(s)" in result.out
+    assert "magic-one" not in result.out
+    assert "magic-one" not in cache
 
 
 @pytest.mark.parametrize("name", [pytest.param("r.txt", id="requirements"), pytest.param("c.txt", id="constraints")])
