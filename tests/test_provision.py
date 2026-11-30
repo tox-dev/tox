@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
     from build import DistributionType
     from devpi_process import Index, IndexServer
-    from pytest_mock import MockerFixture
+    from pytest_mock import MockerFixture, MockType
 
     from tox.execute.request import ExecuteRequest
     from tox.pytest import MonkeyPatch, TempPathFactory, ToxProject, ToxProjectCreator, ToxRunOutcome
@@ -716,6 +716,24 @@ def test_provision_acquires_file_lock(tox_project: ToxProjectCreator) -> None:
     assert lock_held_during_provision.get("held") is True
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_provision_work_dir_link_to_foreign_dir(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("keep")
+    (project.path / ".tox").symlink_to(outside, target_is_directory=True)
+    execute_calls = project.patch_execute(lambda _request: 0)
+
+    result = project.run("r")
+
+    result.assert_failed()
+    assert f"{project.path / '.tox'} links the work directory to a directory tox did not create" in result.out
+    assert "Traceback" not in result.out + result.err
+    assert [entry.name for entry in outside.iterdir()] == ["keep"]
+    execute_calls.assert_not_called()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_provision_locks_legacy_work_dir_before_provisioned_tox(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
@@ -788,6 +806,73 @@ def test_provision_unrecognized_args_mask_secret(tox_project: ToxProjectCreator)
     result.assert_failed()
     assert "--api-token=*******" in result.out
     assert "hunter2" not in result.out
+
+
+@pytest.mark.parametrize(
+    ("args", "option"),
+    [
+        pytest.param(("--no-provision=out.json",), "--no-provision", id="no-provision"),
+        pytest.param(("--no-prov=out.json",), "--no-provision", id="no-provision-abbreviated"),
+        pytest.param(("-xrequires=other",), "-x/--override", id="override"),
+        pytest.param(("-rxrequires=other",), "-x/--override", id="override-in-cluster"),
+        pytest.param(("--workdir=out",), "--workdir", id="workdir"),
+        pytest.param(("--discover", "out"), "--discover", id="discover"),
+        pytest.param(("--skip-env-install",), "--skip-env-install", id="skip-env-install"),
+        pytest.param(("--runner", "virtualenv-pep-723"), "--runner", id="runner"),
+        pytest.param(("value", "--workdir", "out"), "--workdir", id="behind-value"),
+    ],
+)
+def test_provision_rejects_option_after_unknown_option(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, args: tuple[str, ...], option: str
+) -> None:
+    run_provision: Final[MockType] = mocker.patch("tox.provision.run_provision", autospec=True, return_value=0)
+    project: Final[ToxProject] = tox_project({"tox.toml": 'requires = ["p"]\n'})
+
+    result: Final[ToxRunOutcome] = project.run("r", "--plugin-option", *args)
+
+    result.assert_failed(2)
+    assert f"argument {option}: not allowed after the unrecognized argument --plugin-option," in result.err
+    run_provision.assert_not_called()
+    assert not (project.path / "out.json").exists()
+
+
+def test_provision_rejects_option_after_unknown_option_masks_secret(tox_project: ToxProjectCreator) -> None:
+    result: Final[ToxRunOutcome] = tox_project({"tox.toml": 'requires = ["p"]\n'}).run(
+        "r", "--api-token=hunter2", "--workdir", "out"
+    )
+
+    result.assert_failed(2)
+    assert "unrecognized argument --api-token=*******" in result.err
+    assert "hunter2" not in result.err
+
+
+def test_provision_rejects_option_after_unknown_flag_in_cluster(
+    tox_project: ToxProjectCreator, mocker: MockerFixture
+) -> None:
+    run_provision: Final[MockType] = mocker.patch("tox.provision.run_provision", autospec=True, return_value=0)
+
+    # argparse rejects the whole cluster before Python 3.12, and reports only its unknown tail since
+    tox_project({"tox.toml": 'requires = ["p"]\n'}).run("r", "-rz", "--workdir=out").assert_failed(2)
+
+    run_provision.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(("--workdir", "out", "-x", "env_list=a", "--plugin-option", "value", "l"), id="command-last"),
+        pytest.param(("-epy", "--workdir", "out", "-y", "value"), id="value-ends-like-unknown-flag"),
+    ],
+)
+def test_provision_keeps_option_before_unknown_option(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, monkeypatch: MonkeyPatch, args: tuple[str, ...]
+) -> None:
+    monkeypatch.setenv("TOX_DISCOVER", "python")
+    run_provision: Final[MockType] = mocker.patch("tox.provision.run_provision", autospec=True, return_value=0)
+
+    tox_project({"tox.toml": 'requires = ["p"]\n'}).run(*args).assert_success()
+
+    run_provision.assert_called_once()
 
 
 @pytest.mark.integration

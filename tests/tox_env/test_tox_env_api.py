@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
+import sys
 from shutil import rmtree
 from textwrap import dedent
 from typing import TYPE_CHECKING, Final
@@ -16,6 +18,13 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
+
+_RECREATE_COMMANDS_TOML: Final[str] = f"""
+[env_run_base]
+package = "skip"
+allowlist_externals = [{json.dumps(sys.executable)}]
+recreate_commands = [[{json.dumps(sys.executable)}, "-c", "print(1)"]]
+"""
 
 
 def test_recreate(tox_project: ToxProjectCreator) -> None:
@@ -142,6 +151,42 @@ def test_env_link_recreated_without_touching_target(
     ]
 
 
+@pytest.mark.parametrize("link_at", [pytest.param(("py",), id="env-dir"), pytest.param(("py", "log"), id="log-dir")])
+def test_recreate_commands_leave_link_target_untouched(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    link_at: tuple[str, ...],
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.toml": _RECREATE_COMMANDS_TOML})
+    project.run("r").assert_success()
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep").write_text("keep")
+    link: Final[Path] = project.path.joinpath(".tox", *link_at)
+    rmtree(link)
+    make_link(link, outside)
+
+    project.run("r", "-r").assert_success()
+
+    assert [(entry.name, entry.read_text()) for entry in outside.iterdir()] == [("keep", "keep")]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows")
+def test_recreate_commands_log_file_link_leaves_target_untouched(
+    tox_project: ToxProjectCreator, tmp_path: Path
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.toml": _RECREATE_COMMANDS_TOML})
+    project.run("r").assert_success()
+    victim: Final[Path] = tmp_path / "victim"
+    victim.write_text("keep")
+    (project.path / ".tox" / "py" / "log" / "1-recreate_commands[0].log").symlink_to(victim)
+
+    project.run("r", "-r").assert_success()
+
+    assert victim.read_text() == "keep"
+
+
 @pytest.mark.parametrize("name", [pytest.param("log", id="log"), pytest.param("tmp", id="tmp")])
 @pytest.mark.parametrize("target_files", [pytest.param(("keep",), id="existing"), pytest.param((), id="dangling")])
 def test_env_child_link_replaced_without_touching_target(
@@ -169,6 +214,72 @@ def test_env_child_link_replaced_without_touching_target(
     assert [(entry.name, entry.read_text()) for entry in outside.glob("*")] == [
         (filename, "keep") for filename in target_files
     ]
+
+
+@pytest.mark.parametrize(
+    ("args", "expected_success"),
+    [
+        pytest.param(("r",), False, id="run"),
+        pytest.param(("r", "-r"), False, id="recreate"),
+        pytest.param(("c",), True, id="config"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("ini", "options", "link", "work_dir_in_target"),
+    [
+        pytest.param("[testenv]\npackage=skip", (), ".tox", ".", id="work-dir"),
+        pytest.param("[testenv]\npackage=skip", ("--workdir", ".tox"), ".tox", ".", id="cli-work-dir"),
+        pytest.param("[tox]\nwork_dir=build/tox\n[testenv]\npackage=skip", (), "build", "tox", id="parent"),
+        pytest.param("[testenv]\npackage=wheel", (), ".tox", ".", id="package"),
+    ],
+)
+def test_work_dir_link_to_foreign_dir_leaves_target_untouched(
+    tox_project: ToxProjectCreator,
+    demo_pkg_inline: Path,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    args: tuple[str, ...],
+    expected_success: bool,
+    ini: str,
+    options: tuple[str, ...],
+    link: str,
+    work_dir_in_target: str,
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": ini}, base=demo_pkg_inline)
+    outside: Final[Path] = tmp_path / "outside"
+    keep: Final[Path] = outside / work_dir_in_target / "py" / "keep"
+    keep.parent.mkdir(parents=True)
+    keep.write_text("keep")
+    make_link(project.path / link, outside)
+
+    result: Final[ToxRunOutcome] = project.run(*options, *args, "-e", "py")
+
+    assert result.success is expected_success, result
+    message: Final[str] = f"{project.path / link} links the work directory to a directory tox did not create"
+    assert (message in result.out) is not expected_success
+    assert [(path, path.read_text()) for path in outside.rglob("*") if path.is_file()] == [(keep, "keep")]
+
+
+@pytest.mark.parametrize(
+    "ini", [pytest.param("[testenv]\npackage=skip", id="skip"), pytest.param("[testenv]\npackage=wheel", id="package")]
+)
+def test_work_dir_link_to_empty_dir_is_used(
+    tox_project: ToxProjectCreator,
+    demo_pkg_inline: Path,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    ini: str,
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": ini}, base=demo_pkg_inline)
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    make_link(project.path / ".tox", outside)
+
+    project.run("r", "-e", "py", "--notest").assert_success()
+    project.run("r", "-r", "-e", "py", "--notest").assert_success()
+
+    assert (outside / "CACHEDIR.TAG").is_file()
+    assert (outside / "py" / ".tox-info.json").is_file()
 
 
 def test_allow_list_external_fail(tox_project: ToxProjectCreator, fake_exe_on_path: Path) -> None:
