@@ -1156,6 +1156,52 @@ def test_pip_install_legacy_secret_cache_migration(
     assert "legacy-secret" not in cache.read_text()
 
 
+def test_pip_install_secret_cache_of_earlier_redaction(secret_requirements_project: ToxProject) -> None:
+    # the first format kept a secret in clear when the requirements parser had stripped, split or unquoted it
+    secret_requirements_project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    secret_requirements_project.run("r").assert_success()
+    cache: Final[Path] = secret_requirements_project.path / ".tox" / "py" / ".tox-info.json"
+    old_cache: Final[dict[str, dict[str, dict[str, JsonValue]]]] = json.loads(cache.read_text())
+    old_cache["PythonRun"]["deps"]["redaction_format"] = 1
+    cache.write_text(json.dumps(old_cache).replace("*********", "magic-one"))
+
+    result: Final[ToxRunOutcome] = secret_requirements_project.run("r")
+
+    result.assert_success()
+    assert "recreate env because install cache format changed" in result.out
+    assert "magic-one" not in result.out
+    assert "magic-one" not in cache.read_text()
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        pytest.param("{}\n", id="trailing-line-break"),
+        pytest.param(" {}", id="leading-space"),
+        pytest.param('"{}"', id="quotes"),
+    ],
+)
+def test_pip_install_secret_the_parser_changes(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, stored: str
+) -> None:
+    monkeypatch.setenv("PRIVATE_INDEX_URL", stored.format("https://ci:magic-one@host/simple"))
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\ndeps=-r r.txt\nskip_install=true\npass_env=PRIVATE_INDEX_URL",
+        "r.txt": "-i ${PRIVATE_INDEX_URL}\na",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r").assert_success()
+    cache: Final[str] = (project.path / ".tox" / "py" / ".tox-info.json").read_text()
+    (project.path / "r.txt").write_text("-i ${PRIVATE_INDEX_URL}\n--extra-index-url https://host/extra\na")
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_success()
+    assert "recreate env because changed install flag(s)" in result.out
+    assert "magic-one" not in result.out
+    assert "magic-one" not in cache
+
+
 @pytest.mark.parametrize("name", [pytest.param("r.txt", id="requirements"), pytest.param("c.txt", id="constraints")])
 def test_pip_install_secret_recreate_warning(secret_requirements_project: ToxProject, name: str) -> None:
     secret_requirements_project.patch_execute(lambda request: 0 if "install" in request.run_id else None)

@@ -265,9 +265,17 @@ class RequirementsFile:
                 if not value:
                     continue
                 expanded_line = expanded_line.replace(env_var, value)
-                if (redacted := redact_value(var_name, value)) != value:
-                    self._secrets[value] = redacted
+                if redact_value(var_name, value) != value:
+                    self._secrets.update({part: redact_value(var_name, part) for part in self._parsed_spellings(value)})
             yield line_number, unprotect_env_variables(expanded_line)
+
+    @staticmethod
+    def _parsed_spellings(value: str) -> set[str]:
+        # redact() searches the parsed text, not the line: requirements are stripped, options go through shlex (which
+        # drops white space, quotes and backslashes) and render through repr (which escapes those and non-printable
+        # characters); the runs of the value between such characters survive all of it
+        kept: Final[str] = "".join(char if char.isprintable() and char not in "'\"\\" else " " for char in value)
+        return {value, *kept.split()}
 
     def _get_file_content(self, url: str) -> str:
         # Get the content of a file; it may be a filename, file: URL, or http: URL.

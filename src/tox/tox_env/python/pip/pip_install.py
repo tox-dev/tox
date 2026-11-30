@@ -223,7 +223,7 @@ class Pip(PythonInstallerListDependencies):
             "constrain_package_deps": self.constrain_package_deps,
             "use_frozen_constraints": self.use_frozen_constraints,
         }
-        redaction_format: int = 1
+        redaction_format: int = 2
         new: Final[dict[str, JsonValue]] = {
             "redaction_format": redaction_format,
             "options": new_options,
