@@ -855,11 +855,17 @@ class _WrapCommand(Protocol):
         pytest.param([], "{p}", [], id="list-empty"),
         pytest.param("", "{p}", [], id="str-empty"),
         pytest.param([Command(["a b", "c"])], "{p}", ["a b", "c"], id="commands"),
+        pytest.param(
+            [Requirement('a; os_name != "b c"'), Requirement("d>=1")],
+            "{p}",
+            ['a; os_name != "b c"', "d>=1"],
+            id="requirements",
+        ),
     ],
 )
 def test_replace_reference_arguments_of_command(
     example: EnvConfigCreator,
-    value: str | Path | list[str | Path | Command] | set[str],
+    value: str | Path | list[str | Path | Command | Requirement] | set[str],
     config: str,
     expected: list[str],
 ) -> None:
@@ -867,6 +873,21 @@ def test_replace_reference_arguments_of_command(
     env_config.add_constant(keys="p", desc="p", value=value)
     env_config.add_config(keys="c", of_type=list[Command], default=[], desc="c")
     assert env_config["c"] == [Command(args=["python", *expected, "-x"])]
+
+
+@pytest.mark.parametrize(
+    "reference", [pytest.param("{requires}", id="local"), pytest.param("{[tox]requires}", id="core")]
+)
+def test_replace_requires_reference_keeps_substituted_requirement(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, reference: str
+) -> None:
+    monkeypatch.setenv("MIN_TOX", '4; os_name in "--pre"')
+    config: Final[str] = f"[tox]\nrequires = tox>={{env:MIN_TOX}}\n[testenv:a]\ncommands = pip download {reference}"
+    outcome: Final[ToxRunOutcome] = tox_project({"tox.ini": config}).run("c", "-e", "a", "-k", "commands")
+    outcome.assert_success()
+    assert [command.args for command in outcome.env_conf("a")["commands"]] == [
+        ["pip", "download", 'tox>=4; os_name in "--pre"', "tox"]
+    ]
 
 
 @pytest.mark.parametrize(

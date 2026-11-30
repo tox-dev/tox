@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "collections.abc",
+    "packaging.requirements",
     "pathlib",
     "tox.config.set_env",
     "tox.config.types",
@@ -13,11 +14,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from packaging.requirements import Requirement
+
 from tox.config.set_env import SetEnv
 from tox.config.types import Command, EnvList
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
-from .replacer import Arguments, quote_args
+from .replacer import Arguments, RequirementLines, quote_args
 
 if TYPE_CHECKING:
     from typing_extensions import TypeIs
@@ -37,6 +40,8 @@ def stringify_reference(
 
     """
     as_str: Final[str] = stringify(value)[0]
+    if isinstance(value, (PythonDeps, PythonConstraints)):
+        return RequirementLines(as_str, command_text="\n".join(value.lines(for_command=True)))
     if _is_command_argument_value(value) and (not isinstance(value, str) or constant):
         return Arguments(as_str)
     return as_str
@@ -71,9 +76,11 @@ def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return
     return str(value), False
 
 
-def _is_command_argument_value(value: object) -> TypeIs[str | Path | Sequence[str | Path] | set[str | Path]]:
+def _is_command_argument_value(
+    value: object,
+) -> TypeIs[str | Path | Sequence[str | Path | Requirement] | set[str | Path | Requirement]]:
     return isinstance(value, (str, Path)) or (
-        isinstance(value, (Sequence, set)) and all(isinstance(entry, (str, Path)) for entry in value)
+        isinstance(value, (Sequence, set)) and all(isinstance(entry, (str, Path, Requirement)) for entry in value)
     )
 
 
