@@ -208,11 +208,12 @@ class _PythonRequirementsFile(RequirementsFile):
             return source == expanded
         return re.fullmatch(".*?".join(re.escape(part) for part in parts), expanded, flags=re.DOTALL) is not None
 
-    def lines(self, *, preserve_host_values: bool = False) -> list[str]:
+    def lines(self, *, preserve_host_values: bool = False, for_command: bool = False) -> list[str]:
         # as_root_args raises what tox run would raise, and when pip gets no arguments there is nothing to show
         """Get the requirement lines of the file.
 
         :param preserve_host_values: whether the values taken from the host are kept as they are
+        :param for_command: whether the lines become command text, where each requirement has to stay one argument
 
         :returns: the lines
 
@@ -225,7 +226,7 @@ class _PythonRequirementsFile(RequirementsFile):
         merged, at = Namespace(), None
         for line in (self._raw if preserve_host_values else unprotect_env_variables(self._raw)).splitlines():
             if (opts := self._global_options(line)) is None:
-                lines.append(line)
+                lines.extend(self._command_line(line) if for_command else [line])
             else:
                 at = len(lines) if at is None else at
                 self._merge_option_line(merged, opts, str(self._path))
@@ -239,6 +240,13 @@ class _PythonRequirementsFile(RequirementsFile):
             if not (args or opts.editables or opts.requirements or opts.constraints):
                 return opts
         return None
+
+    def _command_line(self, line: str) -> Iterator[str]:
+        # pip splits only the options of a line and drops its comment, while a command splits all of its text and
+        # knows no comment, so the requirement is escaped there to stay the one argument it is for pip
+        for _, content in self._ignore_comments(enumerate([line])):
+            requirement, options = self._break_args_options(content)
+            yield " ".join(part for part in (requirement and self._escape(requirement), options) if part)
 
     @staticmethod
     def _escape(arg: str) -> str:
@@ -363,9 +371,10 @@ class PythonConstraints(_PythonRequirementsFile):
         return super()._requirement_tokens(raw, preprocessed=True)
 
     @override
-    def lines(self, *, preserve_host_values: bool = False) -> list[str]:
+    def lines(self, *, preserve_host_values: bool = False, for_command: bool = False) -> list[str]:
         # _adjust_lines prefixes each entry with -c for the parser, while the setting holds the bare file or URL
-        return [line.removeprefix("-c ") for line in super().lines(preserve_host_values=preserve_host_values)]
+        lines: Final[list[str]] = super().lines(preserve_host_values=preserve_host_values, for_command=for_command)
+        return [line.removeprefix("-c ") for line in lines]
 
     @override
     def _validate_requirement(self, req: ParsedRequirement) -> None:

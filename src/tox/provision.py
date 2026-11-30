@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "contextlib",
     "filelock",
     "importlib.metadata",
     "json",
@@ -28,6 +29,7 @@ import json
 import locale
 import logging
 import sys
+from contextlib import nullcontext
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
@@ -46,7 +48,7 @@ from .tox_env.api import ensure_tox_dir, work_dir_link_error
 from .tox_env.errors import Skip
 from .tox_env.python.pip.req_file import PythonDeps
 from .util.file_view import PACKAGE_STAGING_DIR, repair_staging_path
-from .util.path import ensure_private_dir
+from .util.path import ensure_private_dir, is_junction
 from .util.redact import redact_argv
 
 if TYPE_CHECKING:
@@ -277,13 +279,15 @@ def run_provision(name: str, state: State) -> int:
         raise HandledError(link_msg)
     # virtualenv builds the provisioning environment inside it, and fails with a traceback when a file is in the way
     ensure_tox_dir(tox_env.core["work_dir"])
-    env_python = tox_env.env_python()
-    logging.info("will run in a automatically provisioned python environment under %s", env_python)
-    lock_path = tox_env.env_dir / "file.lock"
-    ensure_private_dir(lock_path.parent)
-    with FileLock(lock_path):
+    env_dir: Final[Path] = tox_env.env_dir
+    logging.info("will run in a automatically provisioned python environment under %s", env_dir)
+    # setup replaces or refuses a link at the environment directory; locking first would create the lock in its target
+    linked: Final[bool] = env_dir.is_symlink() or is_junction(env_dir)
+    if not linked:
+        ensure_private_dir(env_dir)
+    with nullcontext() if linked else FileLock(env_dir / "file.lock"):
         try:
-            return _setup_and_execute(tox_env, env_python, state)
+            return _setup_and_execute(tox_env, state)
         except Skip as exception:
             msg = f"cannot provision tox environment {tox_env.conf['env_name']} because {exception}"
             raise HandledError(msg) from exception
@@ -291,8 +295,10 @@ def run_provision(name: str, state: State) -> int:
             tox_env.teardown()
 
 
-def _setup_and_execute(tox_env: PythonRun, env_python: Path, state: State) -> int:
+def _setup_and_execute(tox_env: PythonRun, state: State) -> int:
     tox_env.setup()
+    # only after setup, which may have replaced a link at the environment directory
+    env_python = tox_env.env_python()
     # -m adds the start directory to sys.path, where another user may have planted a module.
     args: list[str] = [str(env_python), "-P" if tox_env.base_python.version_info >= (3, 11) else "-I", "-m", "tox"]
     if state.conf.options.is_colored and "--colored" not in state.args:

@@ -110,6 +110,7 @@ ReqFileLines = Iterator[tuple[int, str]]
 
 _DEFAULT_INDEX_URL: Final[str] = "https://pypi.org/simple"
 _HTTP_BODY_TIMEOUT: Final[int] = 120
+_MIN_SECRET_RUN_IN_WORD: Final[int] = 4
 
 
 class RequirementsFile:
@@ -135,6 +136,7 @@ class RequirementsFile:
         self._as_root_args: list[str] | None = None
         self._parser_private: ArgumentParser | None = None
         self._secrets: Final[dict[str, str]] = {}
+        self._secret_parts: Final[set[str]] = set()
 
     @override
     def __str__(self) -> str:
@@ -271,11 +273,19 @@ class RequirementsFile:
                 return match["var"]
             if (redacted := redact_value(var_name, value)) != value:
                 self._secrets[value] = redacted
+                self._secret_parts.update(self._parsed_parts(value))
             return value
 
         for line_number, line in lines_enum:
             # a single pass keeps a ``${NAME}`` inside a substituted value literal instead of expanding it again
             yield line_number, unprotect_env_variables(_ENV_VAR_RE.sub(expand, line))
+
+    @staticmethod
+    def _parsed_parts(value: str) -> list[str]:
+        # redact() searches the parsed text, not the line: requirements are stripped, options go through shlex (which
+        # drops white space, quotes and backslashes) and render through repr (which escapes those and non-printable
+        # characters); the runs of the value between such characters survive all of it
+        return "".join(char if char.isprintable() and char not in "'\"\\" else " " for char in value).split()
 
     def _get_file_content(self, url: str) -> str:
         # Get the content of a file; it may be a filename, file: URL, or http: URL.
@@ -521,6 +531,12 @@ class RequirementsFile:
         secrets: Final[dict[str, str]] = self._secrets | self._req_parser._secrets  # ruff:ignore[private-member-access]  # nested files
         for value in sorted(secrets, key=len, reverse=True):  # longest first, as a value may contain another one
             text = text.replace(value, secrets[value])
+        if parts := self._secret_parts | self._req_parser._secret_parts:  # ruff:ignore[private-member-access]  # nested files
+            part: Final[str] = "|".join(map(re.escape, sorted(parts, key=len, reverse=True)))
+            # the parsed text joins the parts of a secret, or keeps white space, quotes and repr escapes between them
+            escape: Final[str] = r"\\(?:[nrt]|x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8})"
+            run: Final[str] = rf"(?:{escape})*(?:{part})(?:(?:{escape}|[\s'\"\\\x00-\x1f\x7f-\x9f])*(?:{part}))*"
+            text = re.sub(run, _mask_secret_parts, text)
         return text
 
 
@@ -737,6 +753,15 @@ def _binary_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
     for name in ("only_binary", "no_binary") if only_binary_first else ("no_binary", "only_binary"):
         if hasattr(opt, name):
             yield f"--{name.replace('_', '-')}", ",".join(sorted(getattr(opt, name)))
+
+
+def _mask_secret_parts(match: re.Match[str]) -> str:
+    # a short run inside a longer word, such as the "a" of "attrs", more likely belongs to a requirement name
+    start, end = match.span()
+    inside_word: Final[bool] = (start > 0 and match.string[start - 1].isalnum()) or (
+        end < len(match.string) and match.string[end].isalnum()
+    )
+    return match[0] if inside_word and end - start < _MIN_SECRET_RUN_IN_WORD else "*" * (end - start)
 
 
 def spans_lines(text: str) -> bool:
