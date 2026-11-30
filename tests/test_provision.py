@@ -717,6 +717,38 @@ def test_provision_acquires_file_lock(tox_project: ToxProjectCreator) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+@pytest.mark.parametrize("target_files", [pytest.param(("keep",), id="existing"), pytest.param((), id="dangling")])
+def test_provision_recreate_replaces_env_link_without_touching_target(
+    tox_project: ToxProjectCreator, tmp_path: Path, target_files: tuple[str, ...]
+) -> None:
+    project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
+    outside: Final[Path] = tmp_path / "outside"
+    for filename in target_files:
+        outside.mkdir()
+        (outside / filename).write_text("keep")
+    env_dir: Final[Path] = project.path / ".tox" / ".tox"
+    env_dir.parent.mkdir()
+    env_dir.symlink_to(outside, target_is_directory=True)
+    provisioned_with: list[str] = []
+
+    def _record(request: ExecuteRequest) -> int | None:
+        if request.run_id == "provision":
+            provisioned_with.append(request.cmd[0])
+        return 0
+
+    project.patch_execute(_record)
+
+    project.run("r", "-r").assert_success()
+
+    assert not env_dir.is_symlink()
+    assert [Path(python).parent.parent for python in provisioned_with] == [env_dir]
+    assert (env_dir / "pyvenv.cfg").is_file()
+    assert [(entry.name, entry.read_text()) for entry in outside.glob("*")] == [
+        (filename, "keep") for filename in target_files
+    ]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
 def test_provision_work_dir_link_to_foreign_dir(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
     outside: Final[Path] = tmp_path / "outside"
@@ -771,7 +803,8 @@ def test_provision_reports_entry_owned_by_other_account(tox_project: ToxProjectC
 
     mocker.patch("tox.util.file_view.os.lstat", autospec=True, side_effect=lstat_as_other_account)
 
-    result = project.run("r")
+    project.run("r").assert_failed()
+    result = project.run("r")  # the same command run again must not use the work dir tox refused to empty
 
     output: Final[str] = result.out + result.err
     result.assert_failed()
