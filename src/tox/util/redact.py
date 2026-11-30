@@ -33,10 +33,10 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
     """.format(keywords="|".join(_SECRET_KEYWORDS)),
     re.VERBOSE | re.IGNORECASE | re.DOTALL,  # a newline before a keyword must not expose its value
 )
-# Compile once for command logging; broken quotes, semicolons, and line breaks can fuse flags into one token.
+# Compile once for command logging; broken quotes, list separators, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
-    (?<! [^\s'"=;] )          # not after a word character, quote, equals sign, or semicolon
+    (?<! [\w\-\[/] )          # not inside a word, after a dash, in a bracketed test id, or in a URL path segment
     -                         # the dash that starts the flag
     (?: [^\s'"=] | [\r\n] )*  # the flag name, which may span line breaks in a fused token
     =                         # the equals sign that ends the flag
