@@ -455,15 +455,19 @@ class HostText(RawText):
         """
         return bool(self.literal_spans) and self.literal_spans[0][0] == 0 and self.literal_spans[0][1] >= end
 
-    def from_host(self, index: int) -> bool:
-        """Check whether a host value supplied the character at an index.
+    def find_config(self, char: str, start: int) -> int:
+        """Find the first occurrence of a character that the configuration wrote rather than a host value.
 
-        :param index: the index of the character
+        :param char: the character to find
+        :param start: the index to search from
 
-        :returns: whether a host value supplied that character
+        :returns: the index of that occurrence, ``-1`` when there is none
 
         """
-        return any(start <= index < end for start, end in self.spans)
+        at = self.find(char, start)
+        while at != -1 and any(span_start <= at < span_end for span_start, span_end in self.spans):
+            at = self.find(char, at + 1)
+        return at
 
     def protect(self, protector: _HostValueProtector) -> str:
         """Protect the spans of the text that came from the configuration, so they are not replaced again.

@@ -57,16 +57,16 @@ class ReplaceReferenceIni(ReplaceReference):
                 return self._load_from_sources(settings, key, conf_args)
             except KeyError:  # if the lookup failed replace - else keep
                 # Missing references may be factor expressions such as {py39,py38}-{,b}.
-                # A colon from a host value belongs to the key, so it cannot start a default.
-                if (default := settings["default"]) is None or (
-                    isinstance(value, HostText) and value.from_host(match.start("default") - 1)
-                ):
+                if (default := settings["default"]) is None:
                     return None
-                return ConfigDefault(
-                    text=value.fragment(*match.span("default")) if isinstance(value, HostText) else default,
-                    start=match.start("default"),
-                    start_is_offset=True,
-                )
+                start = match.start("default")
+                if isinstance(value, HostText):
+                    # A colon from a host value never starts the default.
+                    if (colon := value.find_config(":", start - 1)) == -1:
+                        return None
+                    start = colon + 1
+                    default = value.fragment(start, match.end("default"))
+                return ConfigDefault(text=default, start=start, start_is_offset=True)
         return None
 
     def _load_from_sources(self, settings: dict[str, str | None], key: str, conf_args: ConfigLoadArgs) -> str:

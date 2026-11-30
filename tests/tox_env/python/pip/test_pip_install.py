@@ -322,6 +322,35 @@ def test_pip_install_deps_host_colon_stays_in_reference_key(
     assert result.out == f"[testenv:py]\ndeps = {expected}\n"
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
+            {
+                "tox.toml": '[drivers]\npostgres="toolkit-postgres"\n[env_run_base]\npackage="skip"\n'
+                'deps=["{[drivers]{env:DATABASE}:sqlite}"]'
+            },
+            id="toml",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[drivers]\npostgres=toolkit-postgres\n[testenv]\npackage=skip\n"
+                "deps={[drivers]{env:DATABASE}:sqlite}"
+            },
+            id="ini",
+        ),
+    ],
+)
+def test_pip_install_deps_host_colon_keeps_config_default(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str]
+) -> None:
+    monkeypatch.setenv("DATABASE", "x:--find-links=https://other/simple")
+    result: Final[ToxRunOutcome] = tox_project(files).run("c", "-e", "py", "-k", "deps")
+
+    result.assert_success()
+    assert result.out == "[testenv:py]\ndeps = sqlite\n"
+
+
 def test_pip_install_deps_substitution_keeps_static_options(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
