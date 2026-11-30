@@ -1189,6 +1189,74 @@ def test_constrain_package_deps_keeps_secret_env_var(
 
 
 @pytest.mark.parametrize(
+    "channel",
+    [
+        pytest.param("x\n--index-url=https://other/", id="line-feed"),
+        pytest.param("x\r--index-url=https://other/", id="carriage-return"),
+        pytest.param("x\u2028--index-url=https://other/", id="line-separator"),
+        pytest.param("x\f--index-url=https://other/", id="form-feed"),
+        pytest.param("x\\", id="trailing-backslash"),
+    ],
+)
+def test_constrain_package_deps_rejects_multiline_constraint(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, channel: str
+) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\ndeps=-r r.txt\nskip_install=true\nconstrain_package_deps=true\npass_env=CHANNEL",
+        "r.txt": "https://host/a.whl?channel=${CHANNEL}",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CHANNEL", channel)
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    assert "a constraint cannot contain a line break or end in a backslash" in result.out
+    assert not (project.path / ".tox" / "py" / "constraints.txt").exists()
+
+
+@pytest.mark.parametrize(
+    "freeze_output",
+    [
+        pytest.param(
+            "a @ https://host/a.whl?channel=x\u2028--index-url=https://other/\n".encode(), id="line-separator"
+        ),
+        pytest.param(b"a @ https://host/a.whl?channel=x\f--index-url=https://other/\n", id="form-feed"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\r--index-url=https://other/\n", id="carriage-return"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\\\n", id="trailing-backslash"),
+    ],
+)
+def test_frozen_constraints_reject_multiline_constraint(tox_project: ToxProjectCreator, freeze_output: bytes) -> None:
+    project: Final[ToxProject] = tox_project({"tox.toml": _frozen_constraints_toml(freeze_output)})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    assert "a constraint cannot contain a line break or end in a backslash" in result.out
+    assert not (project.path / ".tox" / "py" / "constraints.txt").exists()
+
+
+def _frozen_constraints_toml(freeze_output: bytes) -> str:
+    freeze_cmd: Final[str] = f"import sys; sys.stdout.buffer.write({freeze_output!r})"
+    return (
+        '[env_run_base]\ndeps = ["a"]\nskip_install = true\nconstrain_package_deps = true\n'
+        f'use_frozen_constraints = true\nlist_dependencies_command = ["python", "-c", {json.dumps(freeze_cmd)}]\n'
+    )
+
+
+def test_frozen_constraints_written_as_utf8_lines(tox_project: ToxProjectCreator) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": _frozen_constraints_toml("na\u00efve==1\r\nb==2\r\n".encode())
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r").assert_success()
+
+    assert (project.path / ".tox" / "py" / "constraints.txt").read_text(encoding="utf-8") == "na\u00efve==1\nb==2"
+
+
+@pytest.mark.parametrize(
     ("field", "value", "nested", "expected"),
     [
         pytest.param("deps", "-r requirements.txt", "-r missing-${PYPI_TOKEN}.txt", "missing-*****.txt", id="deps"),

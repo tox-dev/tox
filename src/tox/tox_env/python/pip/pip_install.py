@@ -95,7 +95,8 @@ class PythonInstallerListDependencies(Installer[Python], ABC):
         cmd = self._env.conf.get("list_dependencies_command", Command)
         result = self._env.execute(cmd=cmd.args, stdin=StdinSource.OFF, run_id="freeze", show=False, capture=True)
         result.assert_success()
-        return result.out.splitlines()
+        # str.splitlines() also breaks at characters such as U+2028 that pip freeze keeps inside a line
+        return [line for line in result.out.replace("\r\n", "\n").split("\n") if line]
 
 
 _AS_CONSTRAINT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\[[^\]]*\]$")
@@ -309,7 +310,7 @@ class Pip(PythonInstallerListDependencies):
             and self.use_frozen_constraints
             and not self._has_constraints
         ):
-            self.constraints_file().write_text("\n".join(self.installed()))
+            self._write_constraints(self.installed())
 
     @property
     def _has_constraints(self) -> bool:
@@ -338,6 +339,15 @@ class Pip(PythonInstallerListDependencies):
             opts_at = len(install_command)
         return install_command[:opts_at] + list(args) + install_command[opts_at + 1 :]
 
+    def _write_constraints(self, constraints: Sequence[str]) -> None:
+        # pip splits a constraints file with str.splitlines() and joins a line ending in a backslash with the next one,
+        # so either would turn the rest of a value into a pip option of its own
+        if any(line != "".join(line.splitlines()) or line.endswith("\\") for line in constraints):
+            msg = "a constraint cannot contain a line break or end in a backslash"
+            raise Fail(msg)
+        # pip decodes the file as UTF-8, where text written in a locale encoding such as cp1252 can decode to U+2028
+        self.constraints_file().write_text("\n".join(constraints), encoding="utf-8")
+
     def _write_combined_constraints(self, arguments: PythonDeps) -> None:
         if self.constrain_package_deps and not self.use_frozen_constraints and not self._has_constraints:
             combined_constraints: Final[list[str]] = [
@@ -347,7 +357,7 @@ class Pip(PythonInstallerListDependencies):
                 str(req).removeprefix("-c ") for req in arguments.requirements if req.options.get("is_constraint")
             )
             combined_constraints.extend(str(req).removeprefix("-c ") for req in self.constraints.requirements)
-            self.constraints_file().write_text("\n".join(combined_constraints))
+            self._write_constraints(combined_constraints)
 
     @staticmethod
     def _as_constraint(req: ParsedRequirement) -> str | None:
