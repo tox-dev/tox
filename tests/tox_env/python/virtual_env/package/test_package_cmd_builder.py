@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import shutil
+import sys
 import tarfile
+from stat import S_IMODE
 from typing import TYPE_CHECKING, Final
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -44,9 +46,8 @@ def pkg_with_sdist(
     pkg_with_extras_project: Path,
     pkg_builder: Callable[[Path, Path, list[str], bool], Path],
 ) -> Path:
-    dist = pkg_with_extras_project / "dist"
-    pkg_builder(dist, pkg_with_extras_project, ["sdist"], False)
-    return next(dist.iterdir())
+    dist = pkg_with_extras_project / "targz"
+    return pkg_builder(dist, pkg_with_extras_project, ["sdist"], False)
 
 
 @pytest.fixture
@@ -359,6 +360,36 @@ def test_run_installpkg_targz(tox_project: ToxProjectCreator, pkg_with_sdist: Pa
         for i in execute_calls.call_args_list
         if i[0][3].run_id == "install_package"
     ] == [("base", str(pkg_with_sdist)), ("flake8", str(pkg_with_sdist))]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes and ownership")
+@pytest.mark.usefixtures("extract_mode")
+def test_installpkg_sdist_metadata(tox_project: ToxProjectCreator, pkg_with_sdist: Path, tmp_path: Path) -> None:
+    project = tox_project({"tox.ini": "[testenv]\n[testenv:.pkg_external]\nenv_tmp_dir = {tox_root}/pkg-tmp"})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    archive = tmp_path / pkg_with_sdist.name
+    expected_dir = tmp_path / "default-dir"
+    expected_dir.mkdir()
+    owner = expected_dir.stat()
+    with tarfile.open(pkg_with_sdist) as source, tarfile.open(archive, "w:gz") as dest:
+        root = source.getmembers()[0].name
+        for member in source.getmembers():
+            dest.addfile(member, source.extractfile(member) if member.isfile() else None)
+        for name, mode in [("writable.txt", 0o1666), ("executable", 0o755), ("data-dir", 0o777)]:
+            member = tarfile.TarInfo(f"{root}/{name}")
+            member.mode = mode
+            member.uid, member.gid = owner.st_uid + 1, owner.st_gid + 1
+            if name == "data-dir":
+                member.type = tarfile.DIRTYPE
+            dest.addfile(member)
+
+    project.run("--installpkg", str(archive)).assert_success()
+
+    extracted = project.path / "pkg-tmp" / "sdist-extract" / root
+    for name, mode in [("writable.txt", 0o644), ("executable", 0o755), ("data-dir", S_IMODE(owner.st_mode))]:
+        file_stat = (extracted / name).stat()
+        assert oct(S_IMODE(file_stat.st_mode)) == oct(mode), name
+        assert (file_stat.st_uid, file_stat.st_gid) == (owner.st_uid, owner.st_gid), name
 
 
 def test_build_wheel_external_creates_change_dir(tox_project: ToxProjectCreator) -> None:

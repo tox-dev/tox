@@ -5,6 +5,7 @@ import re
 import sys
 import tarfile
 from itertools import zip_longest
+from stat import S_IMODE
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -16,6 +17,8 @@ from tox.tox_env.python.virtual_env.package.util import dependencies_with_extras
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
 from importlib.metadata import Distribution, PathDistribution
 
@@ -242,6 +245,31 @@ def test_safe_extractall_regular(tmp_path: Path) -> None:
     assert (dest / "pkg-1.0" / "a.txt").read_text() == "hi"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes")
+@pytest.mark.parametrize("extract_mode", [pytest.param("fallback", id="fallback")], indirect=True)
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_legacy_link_copy(tmp_path: Path, mocker: MockerFixture) -> None:
+    archive = tmp_path / "link.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        link = tarfile.TarInfo("link")
+        link.type, link.linkname = tarfile.SYMTYPE, "target"
+        tar.addfile(link)
+        target = tarfile.TarInfo("target")
+        target.mode = 0o677  # Execute bits for group and other are ignored if owner cannot execute.
+        target.size = 2
+        tar.addfile(target, io.BytesIO(b"hi"))
+    mocker.patch("tarfile.os.symlink", side_effect=OSError)
+    with tarfile.open(archive) as tar:
+        members = tar.getmembers()
+        for name in ("first", "second"):
+            dest = tmp_path / name
+            safe_extractall(tar, dest)
+            assert (dest / "link").read_bytes() == b"hi"
+            assert S_IMODE((dest / "link").stat().st_mode) == S_IMODE((dest / "target").stat().st_mode) == 0o644
+            assert tar.getmembers() is members
+            assert members[1].mode == 0o677
+
+
 def _make_tar(path: Path, members: list[tuple[str, str, str]]) -> Path:
     with tarfile.open(path, "w:gz") as tar:
         for kind, name, value in members:
@@ -260,24 +288,6 @@ def _make_tar(path: Path, members: list[tuple[str, str, str]]) -> Path:
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
     return path
-
-
-@pytest.fixture(
-    params=[
-        pytest.param(
-            "data_filter",
-            id="data-filter",
-            marks=pytest.mark.skipif(not hasattr(tarfile, "data_filter"), reason="tarfile data filter unavailable"),
-        ),
-        pytest.param("fallback", id="fallback"),
-    ],
-)
-def extract_mode(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    if request.param == "fallback":
-        # Exercise the fallback even when tarfile provides its own filter.
-        if hasattr(tarfile.TarFile, "extraction_filter"):
-            monkeypatch.setattr(tarfile.TarFile, "extraction_filter", staticmethod(tarfile.fully_trusted_filter))
-        monkeypatch.delattr(tarfile, "data_filter", raising=False)
 
 
 @pytest.mark.parametrize(

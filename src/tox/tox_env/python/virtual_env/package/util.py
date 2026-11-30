@@ -10,7 +10,7 @@ __lazy_modules__ = [
 ]
 
 import tarfile
-from copy import deepcopy
+from copy import copy, deepcopy
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Final, Literal, cast
 
@@ -188,20 +188,49 @@ def safe_extractall(tar: tarfile.TarFile, path: Path) -> None:
             msg = f"cannot extract tar member {exc.tarinfo.name!r} into {path}: {exc}"
             raise Fail(msg) from exc
     else:
-        # extract one member at a time so each check resolves links created by earlier members
-        dest: Final[Path] = path.resolve()
+        _safe_extractall_legacy(tar, path)
 
-        for member in tar.getmembers():
-            target: Path = dest / member.name
-            inside_dest: bool = target.resolve().is_relative_to(dest)
+
+def _safe_extractall_legacy(tar: tarfile.TarFile, path: Path) -> None:
+    dest = path.resolve()
+    members = tar.getmembers()
+    original_members = members.copy()
+    # TarFile uses this list to look up the target if a link must be extracted as a copy.
+    members[:] = [_safe_tar_metadata(member) for member in original_members]
+    try:
+        # Extract one member at a time so each check resolves links created by earlier members.
+        for member in members:
+            target = dest / member.name
+            inside_dest = target.resolve().is_relative_to(dest)
             if inside_dest and (member.issym() or member.islnk()):
-                link: PurePath = PurePath(member.linkname)
-                base: Path = target.parent if member.issym() else dest
+                link = PurePath(member.linkname)
+                base = target.parent if member.issym() else dest
                 inside_dest = not link.anchor and (base / link).resolve().is_relative_to(dest)
             if not inside_dest:
                 msg = f"cannot extract tar member {member.name!r} into {path}: path escapes destination"
                 raise Fail(msg)
-            tar.extract(member, path=str(dest))
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                tar.extract(member, path=str(dest))
+    finally:
+        members[:] = original_members
+
+
+def _safe_tar_metadata(member: tarfile.TarInfo) -> tarfile.TarInfo:
+    member = copy(member)
+    # The old tarfile API cannot accept None; chown(-1, -1) leaves ownership alone.
+    member.uid = member.gid = -1
+    member.uname = member.gname = ""
+    mode = member.mode & 0o755
+    if member.isfile() or member.islnk():
+        if not mode & 0o100:
+            mode &= ~0o111
+        mode |= 0o600
+    elif member.isdir():
+        mode = 0o700  # Used only if tarfile copies a directory to materialize a link.
+    member.mode = mode
+    return member
 
 
 __all__ = [
