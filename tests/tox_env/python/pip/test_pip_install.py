@@ -311,14 +311,57 @@ def test_pip_install_deps_substitution_cannot_add_option(
         ),
     ],
 )
+@pytest.mark.parametrize(
+    "part",
+    [
+        pytest.param("stable.txt --index-url=https://other/simple #", id="blank"),
+        pytest.param("stable.txt\t--index-url=https://other/simple", id="tab"),
+        pytest.param('stable.txt "--index-url=https://other/simple"', id="double-quoted"),
+        pytest.param("stable.txt '-rhttps://other/requirements'", id="single-quoted"),
+        pytest.param("stable.txt \\--index-url=https://other/simple", id="backslash"),
+        pytest.param("stable.txt ''--index-url=https://other/simple", id="empty-quotes"),
+    ],
+)
 def test_pip_install_constraints_substitution_cannot_add_option(
-    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str]
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], part: str
 ) -> None:
-    monkeypatch.setenv("PART", "stable.txt --index-url=https://other/simple #")
+    monkeypatch.setenv("PART", part)
     result: Final[ToxRunOutcome] = tox_project(files).run("c", "-e", "py", "-k", "constraints")
 
     result.assert_failed()
     assert "a requirement substitution cannot change pip options" in result.out
+
+
+@pytest.mark.parametrize(
+    ("files", "override"),
+    [
+        pytest.param({"tox.toml": '[env_run_base]\npackage="skip"'}, "env_run_base.constraints", id="toml"),
+        pytest.param({"tox.ini": "[testenv]\npackage=skip"}, "testenv.constraints", id="ini"),
+    ],
+)
+def test_pip_install_constraints_override_substitution_cannot_add_option(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str], override: str
+) -> None:
+    monkeypatch.setenv("PART", 'stable.txt "--index-url=https://other/simple"')
+    result: Final[ToxRunOutcome] = tox_project(files).run(
+        "c", "-e", "py", "-k", "constraints", "-x", f"{override}=constraints/{{env:PART}}.txt"
+    )
+
+    result.assert_failed()
+    assert "a requirement substitution cannot change pip options" in result.out
+
+
+def test_pip_install_constraints_substitution_keeps_dash_default(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("TRACK", raising=False)
+    monkeypatch.setenv("PART", "stable")
+    result: Final[ToxRunOutcome] = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nconstraints=constraints{env:TRACK:-{env:PART}}.txt # pinned",
+    }).run("c", "-e", "py", "-k", "constraints")
+
+    result.assert_success()
+    assert "constraints = constraints-stable.txt\n" in result.out
 
 
 def test_pip_install_deps_substitution_keeps_static_options(
