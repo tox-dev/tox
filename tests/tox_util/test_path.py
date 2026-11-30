@@ -11,7 +11,13 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from tox.util.path import ensure_cachedir_tag, ensure_empty_dir, ensure_gitignore, ensure_private_dir
+from tox.util.path import (
+    ForeignLinkError,
+    ensure_cachedir_tag,
+    ensure_empty_dir,
+    ensure_gitignore,
+    ensure_private_dir,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -290,6 +296,46 @@ def test_ensure_empty_dir_unlinks_file_symlink(tmp_path: Path) -> None:
     (dest / "link").symlink_to(target)
     ensure_empty_dir(dest)
     assert (list(dest.iterdir()), target.read_text()) == ([], "keep")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX link ownership")
+def test_ensure_empty_dir_refuses_foreign_link_above(tmp_path: Path, mocker: MockerFixture) -> None:
+    (shared := tmp_path / "shared").mkdir()
+    shared.chmod(0o1777)
+    (thesis := tmp_path / "home" / "docs" / "thesis.txt").parent.mkdir(parents=True)
+    thesis.write_text("keep")
+    (shared / "logs").symlink_to(tmp_path / "home", target_is_directory=True)
+    mocker.patch("os.geteuid", autospec=True, return_value=thesis.stat().st_uid + 1)
+
+    with pytest.raises(
+        ForeignLinkError, match=f"^{shared / 'logs'} is a link owned by uid {thesis.stat().st_uid} in a "
+    ):
+        ensure_empty_dir(shared / "logs" / "docs")
+
+    assert thesis.read_text() == "keep"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX link ownership")
+@pytest.mark.parametrize(
+    ("mode", "other_account"),
+    [
+        pytest.param(0o1777, False, id="own-link"),
+        pytest.param(0o755, True, id="private-parent"),
+    ],
+)
+def test_ensure_empty_dir_follows_trusted_link_above(
+    tmp_path: Path, mocker: MockerFixture, mode: int, other_account: bool
+) -> None:
+    (shared := tmp_path / "shared").mkdir()
+    (dest := tmp_path / "home" / "docs").mkdir(parents=True)
+    (dest / "old.log").write_text("remove")
+    (shared / "logs").symlink_to(tmp_path / "home", target_is_directory=True)
+    shared.chmod(mode)
+    mocker.patch("os.geteuid", autospec=True, return_value=dest.stat().st_uid + other_account)
+
+    ensure_empty_dir(shared / "logs" / "docs")
+
+    assert list(dest.iterdir()) == []
 
 
 def test_ensure_gitignore_creates_file(tmp_path: Path) -> None:

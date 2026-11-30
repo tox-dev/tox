@@ -22,7 +22,7 @@ from os.path import commonpath
 from pathlib import Path
 from typing import Final
 
-from .path import ensure_empty_dir, ensure_private_dir
+from .path import ensure_empty_dir, ensure_private_dir, is_foreign_link
 
 PACKAGE_STAGING_DIR: Final[str] = "package"
 """Name of the directory that holds the staged copy of the package."""
@@ -69,12 +69,7 @@ def _ensure_private_staging_path(temp_path: Path, trust_root: Path, user_id: int
             if parent in trusted_roots:
                 break
             metadata: os.stat_result = parent.stat()
-            mutable_link: bool = (
-                parent.is_symlink()
-                and bool(parent.parent.stat().st_mode & (stat.S_IWGRP | stat.S_IWOTH))
-                and parent.lstat().st_uid not in owners
-            )
-            if mutable_link or _exceeds_project_writers(metadata, project, owners):
+            if is_foreign_link(parent, owners) or _exceeds_project_writers(metadata, project, owners):
                 mode: int = stat.S_IMODE(metadata.st_mode)
                 msg: str = (
                     f"package staging path {parent} (owner uid {metadata.st_uid}, mode {mode:04o}) "

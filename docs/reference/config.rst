@@ -624,7 +624,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
 
     tox resolves a relative configured value against :ref:`tox_root`. The ``--workdir`` CLI flag and the user-level
     configuration file take the value as a literal path, without substitution. See :ref:`howto_out_of_tree_envs` for a
-    walk-through and :ref:`work-dir-placement` for the trade-offs.
+    walk-through and :ref:`work-dir-placement` for the trade-offs. On POSIX, tox refuses a ``--workdir`` path that
+    passes through a symlink another account owns in a directory others can write, as :ref:`env_dir` describes.
 
     On POSIX, a work directory that tox creates is accessible only by its owner (mode ``0700``). Under a permissive
     umask such as ``002`` the environments inside it are writable by a group, and the private work directory keeps
@@ -816,6 +817,10 @@ Base options
     :version_added: 1.5
 
     Directory assigned to the tox environment. tox resolves a relative value against :ref:`tox_root`.
+
+    On POSIX, tox fails the environment before emptying this directory, :ref:`env_tmp_dir` or :ref:`env_log_dir` when
+    the path passes through a symlink that another account owns in a directory others can write, such as a link under
+    ``/tmp``. That account could point the link at any of your directories. Links you or ``root`` own are followed.
 
 .. conf::
     :keys: env_tmp_dir, envtmpdir

@@ -55,7 +55,11 @@ def ensure_empty_dir(path: Path, except_filename: str | None = None) -> None:
     :param path: the directory to make empty
     :param except_filename: the name of a file to keep in the directory, ``None`` to keep none
 
+    :raises ForeignLinkError: when *path* passes through a link another account can retarget
+
     """
+    # O_NOFOLLOW guards only the last component, so a parent link would redirect the emptying anywhere
+    ensure_no_foreign_link(path)
     if path.is_symlink():
         path.unlink()
     elif is_junction(path):  # pragma: win32 cover
@@ -73,6 +77,46 @@ def ensure_empty_dir(path: Path, except_filename: str | None = None) -> None:
             path.mkdir()
     else:
         path.mkdir(parents=True)
+
+
+def ensure_no_foreign_link(path: Path) -> None:
+    """Refuse a path that passes through a link another account can retarget.
+
+    :param path: the path to check, together with each of its parents
+
+    :raises ForeignLinkError: when the path or one of its parents is a link that :func:`is_foreign_link` reports
+
+    """
+    if sys.platform == "win32":  # pragma: win32 cover
+        return
+    owners: Final[frozenset[int]] = frozenset({0, os.geteuid()})
+    absolute: Final[Path] = path.absolute()
+    for candidate in (absolute, *absolute.parents):
+        if is_foreign_link(candidate, owners):
+            msg = (
+                f"{candidate} is a link owned by uid {candidate.lstat().st_uid} in a directory other accounts can write"
+            )
+            raise ForeignLinkError(msg)
+
+
+def is_foreign_link(path: Path, owners: frozenset[int]) -> bool:
+    """Check whether a path is a link that an account outside *owners* created in a directory others can write.
+
+    :param path: the path to check
+    :param owners: the user ids trusted to create links
+
+    :returns: ``True`` when such an account can point the link anywhere
+
+    """
+    return (
+        path.is_symlink()
+        and bool(path.parent.stat().st_mode & (stat.S_IWGRP | stat.S_IWOTH))
+        and path.lstat().st_uid not in owners
+    )
+
+
+class ForeignLinkError(PermissionError):
+    """A directory tox would empty sits below a link that another account can retarget."""
 
 
 def is_junction(path: Path) -> bool:
@@ -158,9 +202,12 @@ def ensure_gitignore(path: Path) -> None:
 
 
 __all__ = [
+    "ForeignLinkError",
     "ensure_cachedir_tag",
     "ensure_empty_dir",
     "ensure_gitignore",
+    "ensure_no_foreign_link",
     "ensure_private_dir",
+    "is_foreign_link",
     "is_junction",
 ]
