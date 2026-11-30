@@ -46,8 +46,7 @@ def pkg_with_sdist(
     pkg_with_extras_project: Path,
     pkg_builder: Callable[[Path, Path, list[str], bool], Path],
 ) -> Path:
-    dist = pkg_with_extras_project / "targz"
-    return pkg_builder(dist, pkg_with_extras_project, ["sdist"], False)
+    return pkg_builder(pkg_with_extras_project / "targz", pkg_with_extras_project, ["sdist"], False)
 
 
 @pytest.fixture
