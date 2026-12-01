@@ -148,7 +148,8 @@ def _selection_args(args: Sequence[str], completion_current: str | None, last_op
     bare_option: Final[bool] = "=" not in last_option and (
         last_option.startswith("--") or len(last_option.removeprefix("-")) == 1
     )
-    trailing_option: Final[bool] = bool(last_option) and (bool(completion_current) or bare_option)
+    # The cursor word, if appended, has no attached value. Keep completed options that do.
+    trailing_option: Final[bool] = bare_option or last_option == completion_current == "-"
     return args[:-1] if trailing_option else args
 
 
