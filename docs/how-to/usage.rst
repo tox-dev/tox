@@ -404,7 +404,7 @@ For example, given:
 
 Running ``tox -e unt`` or ``tox -e unti`` would succeed without running any tests. An exception is made for environments
 named after an interpreter -- ``tox -e 3.13``, ``tox -e py313`` or ``tox -e graalpy311`` would still work as intended. A
-name tox cannot read a Python version from, such as ``py3.12.1`` or ``3``, is refused. See :ref:`python-env-names` for
+name tox cannot read a Python version from, such as ``py3121`` or ``3``, is refused. See :ref:`python-env-names` for
 every recognized name.
 
 Note that Python versions can be written with or without dots (``py3.10`` vs ``py310``). If you define ``py310-lint`` in

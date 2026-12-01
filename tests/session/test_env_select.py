@@ -507,6 +507,9 @@ def lint_only_project(tox_project: ToxProjectCreator) -> ToxProject:
         pytest.param("cpython313", "cpython313", id="cpython"),
         pytest.param("cpython-3.13", "3.13", id="cpython-dash-version"),
         pytest.param("py3.12", "py3.12", id="dotted-minor-version"),
+        pytest.param("py3.12.1", "py3.12.1", id="dotted-patch-version"),
+        pytest.param("3.12.0t", "3.12.0t", id="bare-patch-version-free-threaded"),
+        pytest.param("py3.11.4-lint", "py3.11.4", id="patch-version-with-declared-factor"),
         pytest.param("graalpy311", "graalpy311", id="graalpy"),
         pytest.param("jython2.7", "jython2.7", id="jython"),
         pytest.param("rustpython3", "rustpython3", id="rustpython"),
@@ -534,11 +537,8 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
 @pytest.mark.parametrize(
     "env_name",
     [
-        "py3.12.1",
-        "3.12.1",
-        "3.12.0t",
-        "py3.11.4-lint",
         "py3121",
+        "py312.1",
         "py31234",
         "py3.123",
         "312",
@@ -548,7 +548,7 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
         "3-lint",
     ],
 )
-def test_undeclared_patch_version_env_rejected(lint_only_project: ToxProject, env_name: str) -> None:
+def test_undeclared_unreadable_version_env_rejected(lint_only_project: ToxProject, env_name: str) -> None:
     outcome = lint_only_project.run("c", "-e", env_name)
 
     outcome.assert_failed(code=-2)
