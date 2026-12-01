@@ -19,10 +19,11 @@ import logging
 import os
 import random
 import sys
+import threading
 from argparse import SUPPRESS, Action, ArgumentDefaultsHelpFormatter, ArgumentError, ArgumentParser, Namespace
 from pathlib import Path
 from types import GenericAlias, UnionType
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, Self, TypeVar, cast, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn, Self, TypeVar, cast, overload
 from weakref import WeakKeyDictionary
 
 from colorama import Fore
@@ -577,6 +578,7 @@ def _add_core_arguments(parser: ArgumentParser) -> None:
         metavar="seconds",
         default=0,
         type=int,
+        action=_DumpAfterAction,
         help="dump tox threads after n seconds and exit the app - useful to debug when tox hangs, 0 means disabled",
     )
     parser.add_argument(
@@ -654,6 +656,33 @@ def _add_verbosity_flags(parser: ArgumentParser) -> None:
         default=DEFAULT_VERBOSITY,
     )
     verbosity.add_argument("-q", "--quiet", action="count", dest="quiet", help="decrease verbosity", default=0)
+
+
+class _DumpAfterAction(Action):
+    # faulthandler raises OverflowError past the thread timeout limit, about 49 days on Windows
+    _MAXIMUM: Final[int] = int(threading.TIMEOUT_MAX)
+    _warned: ClassVar[set[int]] = set()  # every sub-command parser holds a copy of this action
+
+    @override
+    def __call__(
+        self,
+        parser: ArgumentParser,
+        namespace: Namespace,
+        values: str | Sequence[Any] | None,
+        option_string: str | None = None,
+    ) -> None:
+        if not 0 <= cast("int", values) <= self._MAXIMUM:
+            raise ArgumentError(self, f"must be between 0 and {self._MAXIMUM}")
+        setattr(namespace, self.dest, values)
+
+    def normalize_default(self, value: int) -> int:
+        if 0 <= value <= self._MAXIMUM:
+            return value
+        # an unusable environment variable or config file value is ignored, as one that fails conversion
+        if value not in self._warned:
+            self._warned.add(value)
+            logging.warning("%s %d is outside [0, %d], ignoring it", self.dest, value, self._MAXIMUM)
+        return 0
 
 
 class HelpFormatter(ArgumentDefaultsHelpFormatter):
