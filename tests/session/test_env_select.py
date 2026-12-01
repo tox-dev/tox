@@ -565,7 +565,7 @@ def lint_only_project(tox_project: ToxProjectCreator) -> ToxProject:
         pytest.param("cpython-3.13", "3.13", id="cpython-dash-version"),
         pytest.param("py3.12", "py3.12", id="dotted-minor-version"),
         pytest.param("py3.12.1", "py3.12.1", id="dotted-patch-version"),
-        pytest.param("3.12.0t", "3.12.0t", id="bare-patch-version-free-threaded"),
+        pytest.param("cpython-3.12.1t", "3.12.1t", id="prefixed-patch-version-free-threaded"),
         pytest.param("py3.11.4-lint", "py3.11.4", id="patch-version-with-declared-factor"),
         pytest.param("graalpy311", "graalpy311", id="graalpy"),
         pytest.param("jython2.7", "jython2.7", id="jython"),
@@ -594,6 +594,10 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
 @pytest.mark.parametrize(
     "env_name",
     [
+        "3.12.1",
+        "3.12.0t",
+        "lint-3.12.1",
+        "py312-3.12.1",
         "py3121",
         "py312.1",
         "py31234",

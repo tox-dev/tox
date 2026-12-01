@@ -173,8 +173,9 @@ tox recognizes certain naming patterns and automatically sets the Python interpr
 
 Add ``t`` after the version for a free-threaded build (``py313t``) or ``d`` for a debug build (``py313d``).
 
-A dotted version can name a patch release, such as ``3.12.1`` or ``py3.12.1``. The undotted ``py3121`` is ambiguous
-(3.12.1 or 3.1.21), so tox refuses it.
+After an interpreter name, a dotted version can name a patch release, such as ``py3.12.1`` or ``cpython-3.12.1``. A bare
+``3.12.1`` names no Python, so a dependency version in an environment name such as ``django-3.2.25`` does not pick the
+interpreter. tox refuses the undotted ``py3121``: it could mean 3.12.1 or 3.1.21.
 
 Prefer the ``N.M`` form (e.g. ``3.14``) over ``pyNMM`` (e.g. ``py314``). The dotted form is unambiguous, reads more
 naturally in environment lists and CI output, and avoids confusion for Python versions >= 3.10 where the concatenated

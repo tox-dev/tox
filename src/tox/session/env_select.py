@@ -40,7 +40,7 @@ from tox.report import HandledError
 from tox.tox_env.api import ToxEnvCreateArgs
 from tox.tox_env.errors import RunnerUnavailable, Skip
 from tox.tox_env.package import PackageToxEnv
-from tox.tox_env.python.api import Python
+from tox.tox_env.python.api import PY_FACTORS_RE_EXPLICIT_VERSION, Python
 from tox.tox_env.register import REGISTER
 from tox.tox_env.runner import RunToxEnv
 from tox.util.typing_compat import override
@@ -432,7 +432,12 @@ class EnvSelector:
         self, env: str, normalized_env: str, factors: _CombinableFactors
     ) -> tuple[bool, str | None]:
         names = env.split("-")
-        invalid = {factor for factor in names if not factors.is_combinable(factor)}
+        # a version such as cpython-3.12.1 is read with the factor before it
+        invalid = {
+            factor
+            for previous, factor in zip(["", *names], names, strict=False)
+            if not (factors.is_combinable(factor) or PY_FACTORS_RE_EXPLICIT_VERSION.match(f"{previous}-{factor}"))
+        }
         if not invalid:
             return False, None
 
