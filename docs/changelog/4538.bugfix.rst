@@ -1,0 +1,2 @@
+Make the legacy ``tox --showconfig -a`` and ``tox --help-ini -a`` show every defined environment, and fix the
+``--showconfig`` help, which claimed that was the default; without ``-a`` they show ``env_list``.
