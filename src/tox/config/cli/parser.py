@@ -369,12 +369,13 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
             str, Any  # simplint: ignore[imprecise-annotation]  # argparse option values of any type
         ],
     ) -> None:
+        max_hash_seed: Final[int] = 4294967295  # CPython aborts at startup on a larger PYTHONHASHSEED
         # Python treats an empty PYTHONHASHSEED as unset
         if (hashseed := os.environ.get("PYTHONHASHSEED", "")) not in {"", "random"}:
             hashseed_default = int(hashseed)
         else:
             # hash seed needs no cryptographic randomness
-            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else 4294967295)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
+            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else max_hash_seed)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
 
         if ENV not in sub_parser.inherit:
             defaults.update(
@@ -419,12 +420,20 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
                 else:
                     try:
                         result = int(cast("str", values))
-                        if result <= 0:
-                            msg = "must be greater than zero"
-                            raise ValueError(msg)  # ruff:ignore[raise-within-try]  # maps error in try
                     except ValueError as exc:
                         raise ArgumentError(self, str(exc)) from exc
+                    if not 0 < result <= max_hash_seed:
+                        msg = "must be greater than zero" if result <= 0 else f"must be at most {max_hash_seed}"
+                        raise ArgumentError(self, msg)
                 setattr(namespace, self.dest, result)
+
+            @staticmethod
+            def normalize_default(value: int) -> int:
+                if 0 < value <= max_hash_seed:
+                    return value
+                # an unusable environment variable or config file value is ignored, as one that fails conversion
+                logging.warning("hash_seed %d is outside [1, %d], ignoring it", value, max_hash_seed)
+                return hashseed_default
 
         sub_parser.add_argument(
             "--hashseed",
