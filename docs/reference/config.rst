@@ -2087,6 +2087,12 @@ Python run
     stays a single requirement, so tox refuses a line break within it. tox also refuses a globbed requirement path
     containing a line break or ending in a backslash.
 
+    pip installs a ``pip install`` argument from a local directory when it contains a path separator, and from an
+    archive when it ends in an archive suffix such as ``.zip``, even when it starts with a project name. tox refuses a
+    named requirement whose version would make pip do that, such as ``setuptools===x/../build`` or
+    ``setuptools==1.0+x.zip``, in :ref:`deps`, :ref:`requires`, packaging environment dependencies and ``--force-dep``.
+    Write a local path or URL as its own entry, or as a direct reference (``name @ file:///path``), instead.
+
     tox expands ``${NAME}`` written in dependency entries and referenced requirement or constraint files from the
     installer environment. Add a host variable to :ref:`pass_env` (unless :ref:`disallow_pass_env` excludes it), or
     define it with :ref:`set_env`, to make it available. Otherwise the reference stays unexpanded. The same rule applies
@@ -2312,7 +2318,8 @@ Python virtual environment
     installed alongside tox.
 
     Explicit values must name ``virtualenv`` with optional version specifiers. pip options, direct references, extras,
-    environment markers, and arbitrary equality (``===``) are rejected before the bootstrap environment is created.
+    environment markers, arbitrary equality (``===``), and versions pip reads as an archive file name (such as
+    ``virtualenv==20.21.0+x.zip``) are rejected before the bootstrap environment is created.
 
     Left empty (the default), tox derives the value automatically: it inspects the environment's :ref:`base_python` and,
     only when the installed virtualenv can no longer *create* that interpreter, pins the newest virtualenv that still

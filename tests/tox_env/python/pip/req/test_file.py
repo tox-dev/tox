@@ -1039,6 +1039,41 @@ def test_requirement_with_tilde_equals_not_treated_as_path(tmp_path: Path, req: 
     assert str(parsed.requirement) == req
 
 
+@pytest.mark.parametrize(
+    "req",
+    [
+        pytest.param("setuptools===x/../../planted", id="arbitrary-equality-path"),
+        pytest.param("setuptools==1/../../planted", id="invalid-version-path"),
+        pytest.param("setuptools==1\\..\\planted", id="invalid-version-windows-path"),
+        pytest.param("setuptools==1.0+x.zip", id="local-version-archive"),
+        pytest.param("setuptools==1.0+x.TAR.GZ", id="local-version-archive-upper"),
+        pytest.param("setuptools[a]==1.0+x.whl", id="extra-archive"),
+        pytest.param("setuptools==1.zip[a]", id="trailing-extra-archive"),
+        pytest.param('setuptools==1.0+x.tgz; python_version > "3"', id="marker-archive"),
+        pytest.param("setuptools===x.zip.", id="windows-trailing-dot-archive"),
+        pytest.param("setuptools==1.zip[a]. ", id="windows-trailing-dot-extra-archive"),
+    ],
+)
+def test_requirement_version_read_as_path_rejected(tmp_path: Path, req: str) -> None:
+    with pytest.raises(ValueError, match=r"^pip would install .* from a local path"):
+        ParsedRequirement(req, {}, str(tmp_path / "tox.ini"), 1)
+
+
+@pytest.mark.parametrize(
+    ("req", "options"),
+    [
+        pytest.param("pkg @ https://example.com/pkg-1.0.zip", {}, id="direct-reference"),
+        pytest.param("./dist/pkg==1.0", {"is_editable": True}, id="editable-path"),
+        pytest.param("setuptools==1.0+zip", {}, id="local-version"),
+        pytest.param("pkg-1.0-py3-none-any.whl", {}, id="local-wheel"),
+        pytest.param("pkg-1.0.tar.gz", {}, id="local-sdist"),
+    ],
+)
+def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: dict[str, bool]) -> None:
+    parsed = ParsedRequirement(req, options, str(tmp_path / "tox.ini"), 1)
+    assert list(parsed.as_args())[-1].replace(" ", "") == req.replace(" ", "")
+
+
 def test_requirement_to_path_one_level_up(tmp_path: Path) -> None:
     other_req = tmp_path / "other.txt"
     other_req.write_text("-e ..")
