@@ -40,7 +40,7 @@ from tox.util.path import (
     ensure_private_dir,
     is_junction,
 )
-from tox.util.redact import redact_value
+from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
 from tox.util.venv_redirect import forget_venv_redirect, release_venv_redirect
 
@@ -332,7 +332,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 self._setup_with_env()
             except Recreate as exception:  # once we might try over
                 if not recreate:  # pragma: no cover  # setup not built by tests
-                    logging.warning("recreate env because %s", exception.args[0])
+                    logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
                     self._clean(transitive=False)
                     self._setup_env()
                     self._setup_with_env()

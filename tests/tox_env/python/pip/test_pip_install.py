@@ -1472,8 +1472,41 @@ def test_pip_install_secret_recreate_warning(secret_requirements_project: ToxPro
 
     result.assert_success()
     assert "recreate env because " in result.out
-    assert "https://ci:*********@host/" in result.out
+    assert "https://************@host/" in result.out
     assert "magic-one" not in result.out
+
+
+@pytest.mark.parametrize(
+    ("deps", "reason"),
+    [
+        pytest.param(
+            "a\n -i https://ci:{env:INDEX_TOKEN}@host/simple",
+            "changed install flag(s) removed index_url=['https://************@host/simple'] "
+            "added index_url=['https://************@host/simple']",
+            id="index-url",
+        ),
+        pytest.param(
+            "lib @ https://ci:{env:INDEX_TOKEN}@host/lib.whl",
+            "requirements removed: lib @ https://************@host/lib.whl",
+            id="direct-url",
+        ),
+    ],
+)
+def test_pip_install_env_secret_recreate_warning(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, deps: str, reason: str
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[testenv:py]\ndeps={deps}\nskip_install=true"})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("INDEX_TOKEN", "magic-one")
+    project.run("r").assert_success()
+    monkeypatch.setenv("INDEX_TOKEN", "magic-two")
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_success()
+    assert f"recreate env because {reason}" in result.out
+    assert "magic-one" not in result.out
+    assert "magic-two" not in result.out
 
 
 def test_constrain_package_deps_keeps_secret_env_var(
