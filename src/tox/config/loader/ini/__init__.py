@@ -9,6 +9,7 @@ __lazy_modules__ = [
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req.file",
     "tox.tox_env.python.pip.req_file",
+    "tox.util.redact",
     f"{__spec__.parent}.factor",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.replace",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -41,6 +42,7 @@ from tox.tox_env.python.pip.req_file import (
     PythonConstraints,
     PythonDeps,
 )
+from tox.util.redact import redact_exception
 from tox.util.typing_compat import override
 
 from .factor import filter_for_env
@@ -165,7 +167,7 @@ class IniLoader(StrConvert, Loader[str]):
                 if isinstance(exception, (HandledError, Skip)):
                     raise
                 name = self.core_section.key if args_.env_name is None else args_.env_name
-                msg = f"replace failed in {name}.{key} with {exception!r}"
+                msg = f"replace failed in {name}.{key} with {redact_exception(exception)}"
                 raise HandledError(msg) from exception
 
         converted: Final[V] = self.to(replacer(raw, args) if not delay_replace else raw, of_type, factory)

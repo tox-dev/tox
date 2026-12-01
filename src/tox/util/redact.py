@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "configparser",
     "itertools",
 ]
 
 import re
+from configparser import MissingSectionHeaderError, ParsingError
 from itertools import chain
 from typing import TYPE_CHECKING, Final
 
@@ -71,6 +73,17 @@ def redact_value(name: str, value: str) -> str:
     return value
 
 
+def redact_text(text: str) -> str:
+    """Redact the secrets in free text, such as an error message that quotes a configuration value.
+
+    :param text: the text to redact
+
+    :returns: the text with each space-separated word redacted as :func:`redact_argv` redacts an argument
+
+    """
+    return " ".join(redact_argv(text.split(" ")))
+
+
 def redact_argv(argv: Sequence[str]) -> list[str]:
     """Redact the secrets in the command line arguments, such as the passwords in URLs.
 
@@ -131,7 +144,30 @@ _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
 )
 
 
+def redact_exception(exception: Exception) -> str:
+    """Describe an exception without the input text it quotes, which may hold secrets.
+
+    :param exception: the exception to describe
+
+    :returns: the representation of the exception, keeping only the position of the failure for decoding, encoding and
+        INI parsing errors
+
+    """
+    match exception:
+        case UnicodeError():
+            detail = str(exception)
+        case MissingSectionHeaderError():
+            detail = f"no section header at line {exception.lineno}"
+        case ParsingError():
+            detail = f"cannot parse line {', '.join(str(line_number) for line_number, _ in exception.errors)}"
+        case _:
+            return repr(exception)
+    return f"{type(exception).__name__}({detail!r})"
+
+
 __all__ = [
     "redact_argv",
+    "redact_exception",
+    "redact_text",
     "redact_value",
 ]
