@@ -14,6 +14,7 @@ __lazy_modules__ = [
     "tox.execute.request",
     "tox.tox_env.python.extras",
     "tox.util.file_view",
+    "tox.util.path",
     f"{__spec__.parent}.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -54,6 +55,7 @@ from tox.tox_env.python.package import (
 )
 from tox.tox_env.python.virtual_env.api import VirtualEnv
 from tox.util.file_view import PACKAGE_STAGING_DIR, create_session_view
+from tox.util.path import is_junction
 from tox.util.typing_compat import override
 
 from .util import dependencies_with_extras, safe_extractall
@@ -432,7 +434,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
     def meta_folder(self) -> Path:
         """The folder where the build metadata is written, from the ``meta_dir`` setting.
 
-        :raises tox.tox_env.errors.Fail: when the metadata folder is a link
+        :raises tox.tox_env.errors.Fail: when the metadata folder, or a directory leading to it, is a link
 
         """
         meta_folder = self.conf.get("meta_dir", Path)
@@ -442,6 +444,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
         ):
             msg = f"{meta_folder} is a link where the package metadata should live; delete it"
             raise Fail(msg)
+        self._refuse_link_above(meta_folder)
         meta_folder.mkdir(exist_ok=True)
         return meta_folder
 
@@ -503,8 +506,27 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
 
     @property
     def pkg_dir(self) -> Path:
-        """The directory the package is built in, from the ``pkg_dir`` setting."""
-        return self.conf.get("pkg_dir", Path)
+        """The directory the package is built in, from the ``pkg_dir`` setting.
+
+        :raises tox.tox_env.errors.Fail: when the directory, or a directory between it and the work dir or tox root, is
+            a link
+
+        """
+        pkg_dir = self.conf.get("pkg_dir", Path)
+        # the build backend replaces a same-named package in a link's target; links at or above the work dir, or on a
+        # pkg_dir outside the tox root, are followed so users can keep .tox elsewhere
+        roots = [
+            root
+            for root in (self.core.get("work_dir", Path), self.core.get("tox_root", Path))
+            if pkg_dir.is_relative_to(root) and Path(os.path.normpath(pkg_dir)).is_relative_to(root)
+        ]
+        depth = len(pkg_dir.relative_to(max(roots, key=lambda root: len(root.parts))).parts) if roots else 0
+        if link := next(
+            (path for path in (pkg_dir, *pkg_dir.parents)[:depth] if path.is_symlink() or is_junction(path)), None
+        ):
+            msg = f"{link} is a link on the path where the built package should live ({pkg_dir}); delete it"
+            raise Fail(msg)
+        return pkg_dir
 
     @property
     def _package_temp_path(self) -> Path:

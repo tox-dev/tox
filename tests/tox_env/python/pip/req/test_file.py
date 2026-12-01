@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import socket
 import sys
 import threading
@@ -525,6 +526,32 @@ def test_recursive_requirement_url_redacts_credentials(tmp_path: Path, mocker: M
         _ = RequirementsFile(tmp_path / "root.txt", constraint=False).requirements
 
 
+@pytest.mark.parametrize("flag", ["-r", "-c"])
+@pytest.mark.parametrize(
+    ("url", "message"),
+    [
+        pytest.param("ftp://ci:hunter2@host/c.txt", "ftp for requirements file ftp://**********@host/c.txt", id="ftp"),
+        pytest.param(
+            "git+https://ci:hunter2@host/c.txt",
+            "git+https for requirements file git+https://**********@host/c.txt",
+            id="git-https",
+        ),
+        pytest.param("SFTP://host/c.txt", "SFTP for requirements file SFTP://host/c.txt", id="upper-case"),
+    ],
+)
+def test_unsupported_url_scheme(tmp_path: Path, flag: str, url: str, message: str) -> None:
+    (tmp_path / "root.txt").write_text(f"{flag} {url}\n")
+    with pytest.raises(ValueError, match=rf"^unsupported URL scheme {re.escape(message)}$"):
+        _ = RequirementsFile(tmp_path / "root.txt", constraint=False).requirements
+
+
+def test_unsupported_url_scheme_masks_secret_env_var(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIVATE_URL", "ftp://host/hunter2.txt")
+    (tmp_path / "root.txt").write_text("-c ${PRIVATE_URL}\n")
+    with pytest.raises(ValueError, match=r"^unsupported URL scheme ftp for requirements file \*{22}$"):
+        _ = RequirementsFile(tmp_path / "root.txt", constraint=False).requirements
+
+
 def test_requirements_env_var_missing(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("ENV_VAR", raising=False)
     requirements_file = tmp_path / "req.txt"
@@ -1037,6 +1064,41 @@ def test_requirement_with_tilde_equals_not_treated_as_path(tmp_path: Path, req: 
     # Deps with ``~=`` version specifier should not be treated as local paths (#3447).
     parsed = ParsedRequirement(req, {}, str(tmp_path / "tox.ini"), 1)
     assert str(parsed.requirement) == req
+
+
+@pytest.mark.parametrize(
+    "req",
+    [
+        pytest.param("setuptools===x/../../planted", id="arbitrary-equality-path"),
+        pytest.param("setuptools==1/../../planted", id="invalid-version-path"),
+        pytest.param("setuptools==1\\..\\planted", id="invalid-version-windows-path"),
+        pytest.param("setuptools==1.0+x.zip", id="local-version-archive"),
+        pytest.param("setuptools==1.0+x.TAR.GZ", id="local-version-archive-upper"),
+        pytest.param("setuptools[a]==1.0+x.whl", id="extra-archive"),
+        pytest.param("setuptools==1.zip[a]", id="trailing-extra-archive"),
+        pytest.param('setuptools==1.0+x.tgz; python_version > "3"', id="marker-archive"),
+        pytest.param("setuptools===x.zip.", id="windows-trailing-dot-archive"),
+        pytest.param("setuptools==1.zip[a]. ", id="windows-trailing-dot-extra-archive"),
+    ],
+)
+def test_requirement_version_read_as_path_rejected(tmp_path: Path, req: str) -> None:
+    with pytest.raises(ValueError, match=r"^pip would install .* from a local path"):
+        ParsedRequirement(req, {}, str(tmp_path / "tox.ini"), 1)
+
+
+@pytest.mark.parametrize(
+    ("req", "options"),
+    [
+        pytest.param("pkg @ https://example.com/pkg-1.0.zip", {}, id="direct-reference"),
+        pytest.param("./dist/pkg==1.0", {"is_editable": True}, id="editable-path"),
+        pytest.param("setuptools==1.0+zip", {}, id="local-version"),
+        pytest.param("pkg-1.0-py3-none-any.whl", {}, id="local-wheel"),
+        pytest.param("pkg-1.0.tar.gz", {}, id="local-sdist"),
+    ],
+)
+def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: dict[str, bool]) -> None:
+    parsed = ParsedRequirement(req, options, str(tmp_path / "tox.ini"), 1)
+    assert list(parsed.as_args())[-1].replace(" ", "") == req.replace(" ", "")
 
 
 def test_requirement_to_path_one_level_up(tmp_path: Path) -> None:

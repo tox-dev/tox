@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 import pytest
 
 from tox.util.file_view import create_session_view, repair_staging_path
+from tox.util.path import ensure_empty_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -21,6 +22,14 @@ if TYPE_CHECKING:
 
 class _Lstat(Protocol):
     def __call__(self, path: Path, *, dir_fd: int | None = None) -> os.stat_result: ...
+
+
+class _Unlink(Protocol):
+    def __call__(self, path: str, *, dir_fd: int | None = None) -> None: ...
+
+
+class _LeaveEntry(Protocol):
+    def __call__(self, site_packages: Path, mocker: MockerFixture, /) -> None: ...
 
 
 @pytest.fixture
@@ -245,8 +254,125 @@ def test_repair_staging_path_rejects_entry_owned_by_other_account(tmp_path: Path
 
     with pytest.raises(PermissionError, match="is owned by uid"):
         repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+    with pytest.raises(PermissionError, match="is owned by uid"):
+        repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
 
-    assert planted.read_bytes() == b"planted"
+    assert (stat.S_IMODE(work_dir.stat().st_mode), planted.read_bytes()) == (0o722, b"planted")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_repair_staging_path_empties_work_dir_after_interrupted_repair(tmp_path: Path, mocker: MockerFixture) -> None:
+    work_dir: Final[Path] = tmp_path / ".tox"
+    planted: Final[Path] = work_dir / ".pkg" / "planted"
+    planted.parent.mkdir(parents=True)
+    planted.write_bytes(b"planted")
+    work_dir.chmod(0o775)
+    tmp_path.chmod(0o755)
+    mocker.patch("tox.util.file_view.ensure_empty_dir", autospec=True, side_effect=KeyboardInterrupt)
+
+    with pytest.raises(KeyboardInterrupt):
+        repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+    closed: Final[tuple[int, bool]] = (stat.S_IMODE(work_dir.stat().st_mode), planted.exists())
+    mocker.stopall()
+    repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+
+    assert (closed, stat.S_IMODE(work_dir.stat().st_mode), list(work_dir.iterdir())) == ((0o720, True), 0o700, [])
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+@pytest.mark.parametrize(
+    "mode", [pytest.param(0o775, id="group"), pytest.param(0o777, id="all"), pytest.param(0o2775, id="setgid")]
+)
+def test_repair_staging_path_closes_directories_before_emptying(
+    tmp_path: Path, mocker: MockerFixture, mode: int
+) -> None:
+    work_dir: Final[Path] = tmp_path / ".tox"
+    site_packages: Final[Path] = work_dir / "lint" / "lib" / "site-packages"
+    site_packages.mkdir(parents=True)
+    for directory in (*site_packages.parents[:3], site_packages):
+        directory.chmod(mode)
+    tmp_path.chmod(0o755)
+    modes: Final[dict[str, int]] = {}
+
+    def record_modes(path: Path, except_filename: str | None) -> None:
+        modes.update({
+            entry.relative_to(work_dir).as_posix(): stat.S_IMODE(entry.stat().st_mode)
+            for entry in path.rglob("*")
+            if entry.is_dir()
+        })
+        ensure_empty_dir(path, except_filename)
+
+    mocker.patch("tox.util.file_view.ensure_empty_dir", autospec=True, side_effect=record_modes)
+
+    repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+
+    assert (modes, list(work_dir.iterdir())) == (
+        dict.fromkeys(("lint", "lint/lib", "lint/lib/site-packages"), mode & ~0o022),
+        [],
+    )
+
+
+def _add_file_during_removal(site_packages: Path, mocker: MockerFixture) -> None:
+    original_unlink: Final[_Unlink] = os.unlink
+
+    def unlink(path: str, *, dir_fd: int | None = None) -> None:
+        original_unlink(path, dir_fd=dir_fd)
+        (site_packages / "planted.pth").write_text("")
+
+    mocker.patch("os.unlink", autospec=True, side_effect=unlink)
+
+
+def _add_unreadable_directory(site_packages: Path, _mocker: MockerFixture) -> None:
+    (site_packages / "unreadable").mkdir()
+    (site_packages / "unreadable" / "module.py").write_text("")
+    (site_packages / "unreadable").chmod(0)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+@pytest.mark.parametrize(
+    "leave_entry",
+    [
+        pytest.param(_add_file_during_removal, id="added-during-removal"),
+        pytest.param(_add_unreadable_directory, id="unreadable"),
+    ],
+)
+def test_repair_staging_path_rejects_entry_left_after_emptying(
+    tmp_path: Path, mocker: MockerFixture, caplog: LogCaptureFixture, leave_entry: _LeaveEntry
+) -> None:
+    work_dir: Final[Path] = tmp_path / ".tox"
+    site_packages: Final[Path] = work_dir / "lint" / "lib" / "site-packages"
+    site_packages.mkdir(parents=True)
+    (site_packages / "listed.py").write_text("")
+    work_dir.chmod(0o777)
+    tmp_path.chmod(0o755)
+    leave_entry(site_packages, mocker)
+
+    with pytest.raises(PermissionError) as error:
+        repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+
+    assert (str(error.value), "removed its contents" in caplog.text, stat.S_IMODE(work_dir.stat().st_mode)) == (
+        f"tox could not remove {work_dir / 'lint'}; remove it and run tox again",
+        False,
+        0o722,
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_repair_staging_path_repeats_unfinished_repair(tmp_path: Path, mocker: MockerFixture) -> None:
+    work_dir: Final[Path] = tmp_path / ".tox"
+    site_packages: Final[Path] = work_dir / "lint" / "lib" / "site-packages"
+    site_packages.mkdir(parents=True)
+    (site_packages / "listed.py").write_text("")
+    work_dir.chmod(0o777)
+    tmp_path.chmod(0o755)
+    _add_file_during_removal(site_packages, mocker)
+    with pytest.raises(PermissionError, match="tox could not remove"):
+        repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+    mocker.stopall()
+
+    repair_staging_path(work_dir / ".tmp" / "package", tmp_path, work_dir)
+
+    assert (stat.S_IMODE(work_dir.stat().st_mode), list(work_dir.iterdir())) == (0o700, [])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")

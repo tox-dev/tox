@@ -254,4 +254,5 @@ def test_parser_unknown_secret_flag_masked(capsys: CaptureFixture) -> None:
         ToxParser.base().parse_args(["--api-token=hunter2"])
     err: Final[str] = capsys.readouterr().err
     assert "--api-token=*******" in err
+    assert err.endswith("hint: if you tried to pass arguments to a command use -- to separate them from tox ones\n")
     assert "hunter2" not in err

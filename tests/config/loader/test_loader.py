@@ -190,6 +190,25 @@ def test_override_value_is_substituted(
 @pytest.mark.parametrize(
     ("filename", "content", "namespace"),
     [
+        pytest.param("tox.toml", 'env_list = ["a"]\n', "env_run_base", id="toml"),
+        pytest.param("tox.ini", "[tox]\nenv_list = a\n", "testenv", id="ini"),
+    ],
+)
+def test_override_single_command_keeps_quoted_value_across_lines(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, filename: str, content: str, namespace: str
+) -> None:
+    monkeypatch.setenv("TITLE", 'fix" --option "typo')
+    key = "install_command"
+    outcome: Final[ToxRunOutcome] = tox_project({filename: content}).run(
+        "c", "-e", "a", "-k", key, "-x", f'{namespace}.{key}=tool "a\nb={{env:TITLE}}"'
+    )
+    outcome.assert_success()
+    outcome.assert_out_err(f"[testenv:a]\n{key} = tool 'a b=fix\" --option \"typo'\n", "")
+
+
+@pytest.mark.parametrize(
+    ("filename", "content", "namespace"),
+    [
         pytest.param(
             "tox.toml",
             'env_list = ["a"]\n[env_run_base]\nset_env = {KEEP = "1", MAGIC = "base"}\n',

@@ -5,6 +5,7 @@ from __future__ import annotations
 __lazy_modules__ = [
     "functools",
     "glob",
+    "itertools",
     "pathlib",
     "shlex",
     "tox.config.types",
@@ -20,6 +21,7 @@ import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import partial
+from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar, Union, get_args, get_origin
 
@@ -82,7 +84,12 @@ _OtherFragment = TypeVar("_OtherFragment")
 
 
 def replace_command_lines(
-    conf: Config, reference: ReplaceReference, value: str | MatchExpression, args: ConfigLoadArgs
+    conf: Config,
+    reference: ReplaceReference,
+    value: str | MatchExpression,
+    args: ConfigLoadArgs,
+    *,
+    single_command: bool = False,
 ) -> str:
     """Replace all active tokens within value, where each line of value is one command.
 
@@ -90,11 +97,14 @@ def replace_command_lines(
     :param reference: the configuration key the value belongs to
     :param value: the command lines to expand
     :param args: the loader arguments that scope the lookup
+    :param single_command: whether the whole value is one command, so its quoted arguments may span lines
 
     :returns: the value with every active token replaced
 
     """
-    replacer: Final[_CommandLinesReplacer] = _CommandLinesReplacer(conf, reference, conf_args=args)
+    replacer: Final[_CommandLinesReplacer] = _CommandLinesReplacer(
+        conf, reference, conf_args=args, single_command=single_command
+    )
     replacer.program = True
     return replacer.expand(value)
 
@@ -370,7 +380,23 @@ class MatchError(Exception):
     """Couldn't find end terminator in MatchExpression."""
 
 
-class HostText(RawText):
+def _flatten_string_fragments(fragments: Sequence[str | _OtherFragment]) -> list[str | _OtherFragment]:
+    result: list[str | _OtherFragment] = []
+    last_str: list[str] = []
+    for obj in fragments:
+        if isinstance(obj, str):
+            last_str.append(obj)
+        else:
+            if last_str:
+                result.append(HostText.from_parts(last_str))
+                last_str = []
+            result.append(obj)
+    if last_str:
+        result.append(HostText.from_parts(last_str))
+    return result
+
+
+class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans through the str replacement interface
     """Text that keeps track of the spans that came from the configuration and of its literal spans.
 
     :var spans: the spans of the text that came from the configuration
@@ -455,6 +481,20 @@ class HostText(RawText):
         """
         return bool(self.literal_spans) and self.literal_spans[0][0] == 0 and self.literal_spans[0][1] >= end
 
+    def find_config(self, char: str, start: int) -> int:
+        """Find the first occurrence of a character that the configuration wrote rather than a host value.
+
+        :param char: the character to find
+        :param start: the index to search from
+
+        :returns: the index of that occurrence, ``-1`` when there is none
+
+        """
+        at = self.find(char, start)
+        while at != -1 and any(span_start <= at < span_end for span_start, span_end in self.spans):
+            at = self.find(char, at + 1)
+        return at
+
     def protect(self, protector: _HostValueProtector) -> str:
         """Protect the spans of the text that came from the configuration, so they are not replaced again.
 
@@ -474,7 +514,7 @@ class HostText(RawText):
             parts.extend((self[offset:start], HostText(protector(self[start:end]), literal_spans=literal_spans)))
             offset = end
         parts.append(self[offset:])
-        return HostText.from_parts(parts)
+        return type(self).from_parts(parts)
 
     @classmethod
     def from_parts(cls, parts: Sequence[str], *, separator: str = "") -> str:
@@ -501,22 +541,6 @@ class HostText(RawText):
             offset += len(part) + (len(separator) if index + 1 < len(parts) else 0)
         joined: Final[str] = separator.join(parts)
         return cls(joined, spans=tuple(spans), literal_spans=tuple(literal_spans)) if spans else joined
-
-
-def _flatten_string_fragments(fragments: Sequence[str | _OtherFragment]) -> list[str | _OtherFragment]:
-    result: list[str | _OtherFragment] = []
-    last_str: list[str] = []
-    for obj in fragments:
-        if isinstance(obj, str):
-            last_str.append(obj)
-        else:
-            if last_str:
-                result.append(HostText.from_parts(last_str))
-                last_str = []
-            result.append(obj)
-    if last_str:
-        result.append(HostText.from_parts(last_str))
-    return result
 
 
 class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
@@ -575,29 +599,21 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         return f"{{{_ARG_DELIMITER.join(args)}}}"
 
     def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
-        flattened_args: Final[list[str]] = [self._flatten_arg(arg) for arg in value.expr]
+        replaced: Final[list[Sequence[str]]] = [self(arg) for arg in value.expr]
+        flattened_args: Final[list[str]] = list(starmap(self._flatten_arg, zip(value.expr, replaced, strict=True)))
         replace_value: Final[str | ConfigDefault | None] = self._replace_args(flattened_args)
         if replace_value is not None:
-            return replace_value if isinstance(replace_value, str) else replace_value.text, True
-        self.conf.reject_package_discovery()
-        # Preserve unmatched braces for factor expressions such as {py39,py38}-{,dep}.
-        literal: Final[str] = f"{_REPLACE_START}{_ARG_DELIMITER.join(flattened_args)}{_REPLACE_END}"
-        return HostText(literal) if value.host else literal, False
+            return self._resolved(replace_value, value, replaced), True
+        return self._unresolved(value, flattened_args), False
 
-    def _flatten_arg(self, value: MatchArg) -> str:
-        return self.join(value)
+    def _flatten_arg(  # ruff:ignore[no-self-use]  # override keeps self
+        self,
+        value: MatchArg,  # ruff:ignore[unused-method-argument]  # override signature
+        replaced: Sequence[str],
+    ) -> str:
+        return HostText.from_parts(replaced)
 
-    def join(self, value: MatchArg) -> str:
-        """Join the parts of a replaced value into one value.
-
-        :param value: the parts to join
-
-        :returns: the joined value
-
-        """  # simplint: ignore[function-docstring] existing replacer docs
-        return HostText.from_parts(self(value))
-
-    def _replace_args(self, flattened_args: list[str]) -> str | None:
+    def _replace_args(self, flattened_args: list[str]) -> str | ConfigDefault | None:
         # Isolate chain updates from adjacent substitutions (#2869).
         conf_args: Final[ConfigLoadArgs] = self.conf_args.copy()
         replace_value: Final[str | ConfigDefault | None] = self._resolve_replace(
@@ -615,7 +631,7 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
                 return self._nested(conf_args).expand(replace_value)
             except MatchRecursionError as error:
                 _LOGGER.warning(str(error))
-        return replace_value.text if isinstance(replace_value, ConfigDefault) else replace_value
+        return replace_value
 
     def _resolve_replace(
         self, of_type: str, args: list[str], flattened_args: list[str], conf_args: ConfigLoadArgs
@@ -629,11 +645,7 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
             "tty": lambda: _replace_tty(args),
             "posargs": lambda: _replace_pos_args(self.conf, args, conf_args, program_first=self.program),
             "glob": lambda: _replace_glob(self.conf, args),
-            "factor": lambda: (
-                ConfigDefault(text=replace_factor(self.conf, args, conf_args), start=2)
-                if not self.conf.factor_labels(conf_args.env_name)
-                else replace_factor(self.conf, args, conf_args)
-            ),
+            "factor": lambda: _replace_factor(self.conf, args, conf_args),
         }
         if handler := dispatch.get(of_type):
             return handler()
@@ -644,6 +656,48 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         nested.program = self.program
         nested.root = self.root
         return nested
+
+    def _resolved(
+        self, replace_value: str | ConfigDefault, value: MatchExpression, replaced: Sequence[Sequence[str]]
+    ) -> str:
+        if isinstance(replace_value, ConfigDefault):
+            # A default holding the delimiter arrives as several arguments, yet it stands for one text.
+            self._flatten_arg(*self._default_span(replace_value, value.expr, replaced))
+            return replace_value.text
+        return replace_value
+
+    @staticmethod
+    def _default_span(
+        default: ConfigDefault, args: Sequence[MatchArg], replaced: Sequence[Sequence[str]]
+    ) -> tuple[list[str | MatchExpression], list[str]]:
+        start, offset = default.start, 0
+        if default.start_is_offset:
+            start, offset = 0, default.start
+            while offset > (length := sum(map(len, replaced[start]))):
+                offset -= length + len(_ARG_DELIMITER)
+                start += 1
+        parts: Final[list[str | MatchExpression]] = []
+        texts: Final[list[str]] = []
+        for at, (arg, arg_texts) in enumerate(
+            zip(args[start : default.stop], replaced[start : default.stop], strict=True)
+        ):
+            if at:
+                parts.append(_ARG_DELIMITER)
+                texts.append(_ARG_DELIMITER)
+            for part, text in zip(arg, arg_texts, strict=True):
+                if offset and offset >= len(text):
+                    offset -= len(text)
+                    continue
+                parts.append(part[offset:] if isinstance(part, str) else part)
+                texts.append(text[offset:])
+                offset = 0
+        return parts, texts
+
+    def _unresolved(self, value: MatchExpression, flattened_args: list[str]) -> str:
+        self.conf.reject_package_discovery()
+        # Preserve unmatched braces for factor expressions such as {py39,py38}-{,dep}.
+        literal: Final[str] = f"{_REPLACE_START}{_ARG_DELIMITER.join(flattened_args)}{_REPLACE_END}"
+        return HostText(literal) if value.host else literal
 
     def expand(self, value: str | MatchExpression) -> str:
         """Resolve the replacements of a value, up to the maximum depth.
@@ -667,6 +721,16 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
 
         """  # simplint: ignore[function-docstring] existing replacer docs
         return self.join(value)
+
+    def join(self, value: MatchArg) -> str:
+        """Join the parts of a replaced value into one value.
+
+        :param value: the parts to join
+
+        :returns: the joined value
+
+        """  # simplint: ignore[function-docstring] existing replacer docs
+        return HostText.from_parts(self(value))
 
 
 class MatchRecursionError(ValueError):
@@ -707,7 +771,7 @@ def _replace_env(conf: Config | None, args: list[str], conf_args: ConfigLoadArgs
             raise MatchRecursionError(msg)
 
     if key in os.environ:
-        return HostText(os.environ[key])  # a host variable has always been allowed to hold tokens of its own
+        return _RawHostText(os.environ[key])  # a host variable has always been allowed to hold tokens of its own
 
     return ConfigDefault(text=HostText.from_parts(args[1:], separator=_ARG_DELIMITER), start=2)
 
@@ -726,6 +790,12 @@ def _load_set_env(conf: Config, env_name: str, conf_args: ConfigLoadArgs, key: s
     if key in set_env:
         return set_env.load(key, conf_args)
     return None
+
+
+class _RawHostText(HostText, RawText):
+    # A host variable as read. Text joined from substituted parts keeps its host spans but is not raw: substituting it
+    # again would evaluate the positional arguments and file names next to the host text.
+    __slots__ = ()
 
 
 def _replace_tty(args: list[str]) -> ConfigDefault:
@@ -825,6 +895,27 @@ class _GlobMatches(str):  # ruff:ignore[subclass-builtin]  # retain match bounda
         return result
 
 
+def _replace_factor(conf: Config, args: list[str], conf_args: ConfigLoadArgs) -> str | ConfigDefault:
+    if not args or not args[0]:
+        msg = "No label was supplied in {factor} substitution"
+        raise MatchError(msg)
+    label = args[0]
+    default = HostText.from_parts(args[1:], separator=_ARG_DELIMITER) if len(args) > 1 else None
+    group = conf.factor_labels(conf_args.env_name).get(label)
+    if group is None or conf_args.env_name is None:
+        return ConfigDefault(text=default or "", start=2)
+    # Factor overrides can supply values absent from the configuration without renaming environments.
+    if (override := os.environ.get(f"TOX_FACTOR_{label}")) is not None:
+        return HostText(override, literal=True)
+    if (value := group.env_values.get(conf_args.env_name)) is not None:
+        return value
+    # a value may itself contain dashes, so match it as a run of name segments; the longest wins, so a-b beats a
+    padded = f"-{conf_args.env_name}-"
+    if matched := max((value for value in group.values if f"-{value}-" in padded), key=len, default=None):
+        return matched
+    return ConfigDefault(text=default, start=2) if default is not None else group.default or ""
+
+
 def replace_factor(conf: Config, args: list[str], conf_args: ConfigLoadArgs) -> str:
     """Replace a factor reference with the value of its factor label.
 
@@ -837,24 +928,8 @@ def replace_factor(conf: Config, args: list[str], conf_args: ConfigLoadArgs) -> 
     :raises MatchError: when no factor label was supplied
 
     """
-    if not args or not args[0]:
-        msg = "No label was supplied in {factor} substitution"
-        raise MatchError(msg)
-    label = args[0]
-    default = HostText.from_parts(args[1:], separator=_ARG_DELIMITER) if len(args) > 1 else None
-    group = conf.factor_labels(conf_args.env_name).get(label)
-    if group is None or conf_args.env_name is None:
-        return default or ""
-    # Factor overrides can supply values absent from the configuration without renaming environments.
-    if (override := os.environ.get(f"TOX_FACTOR_{label}")) is not None:
-        return HostText(override, literal=True)
-    if (value := group.env_values.get(conf_args.env_name)) is not None:
-        return value
-    # a value may itself contain dashes, so match it as a run of name segments; the longest wins, so a-b beats a
-    padded = f"-{conf_args.env_name}-"
-    if matched := max((value for value in group.values if f"-{value}-" in padded), key=len, default=None):
-        return matched
-    return default if default is not None else group.default or ""
+    value: Final[str | ConfigDefault] = _replace_factor(conf, args, conf_args)
+    return value.text if isinstance(value, ConfigDefault) else value
 
 
 @dataclasses.dataclass(frozen=True, slots=True, kw_only=True)
@@ -884,6 +959,18 @@ _ESCAPE_WITHIN_QUOTE_PATTERN: Final[re.Pattern[str]] = re.compile(r'\\(?!\#)|"')
 
 
 class _CommandLinesReplacer(Replacer):
+    def __init__(
+        self,
+        conf: Config,
+        reference: ReplaceReference,
+        conf_args: ConfigLoadArgs,
+        depth: int = 0,
+        *,
+        single_command: bool = False,
+    ) -> None:
+        super().__init__(conf, reference, conf_args, depth)
+        self.single_command = single_command
+
     @override
     def join_value(self, value: MatchArg) -> str:
         parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(list(self._split_replaced(value)))
@@ -901,9 +988,9 @@ class _CommandLinesReplacer(Replacer):
         finally:
             self.program = program
 
-    @staticmethod
-    def _within_program(text: str) -> bool:
-        return not _WITHIN_PROGRAM_PATTERN.search(text.rpartition("\n")[2].lstrip().lstrip("-!"))
+    def _within_program(self, text: str) -> bool:
+        command: Final[str] = text if self.single_command else text.rpartition("\n")[2]
+        return not _WITHIN_PROGRAM_PATTERN.search(command.lstrip().lstrip("-!"))
 
     def _split_part(self, part: str | MatchExpression) -> list[str | _Replaced]:
         if not isinstance(part, MatchExpression):
@@ -911,7 +998,10 @@ class _CommandLinesReplacer(Replacer):
         if part.literal or self.root.depth_exhausted:
             return [self._literal_match(part)]
         args: Final[list[list[str | _Replaced]]] = [list(self._split_replaced(arg)) for arg in part.expr]
-        flattened_args: Final[list[str]] = ["".join(map(str, arg)) for arg in args]
+        flattened_args: Final[list[str]] = [
+            HostText.from_parts([piece.text if isinstance(piece, _Replaced) else piece for piece in arg])
+            for arg in args
+        ]
         conf_args: Final[ConfigLoadArgs] = self.conf_args.copy()
         replaced: Final[str | ConfigDefault | None] = self._resolve_replace(
             flattened_args[0], flattened_args[1:], flattened_args, conf_args
@@ -936,9 +1026,8 @@ class _CommandLinesReplacer(Replacer):
         unresolved_parts.append(_REPLACE_END)
         return unresolved_parts
 
-    @classmethod
     def _default_parts(
-        cls, default: ConfigDefault, args: list[list[str | _Replaced]], flattened_args: list[str]
+        self, default: ConfigDefault, args: list[list[str | _Replaced]], flattened_args: list[str]
     ) -> list[str | _Replaced]:
         if default.start_is_offset:
             offset = default.start
@@ -947,7 +1036,7 @@ class _CommandLinesReplacer(Replacer):
                     args = args[index:]
                     if offset:
                         prefix = _ARG_DELIMITER.join([*flattened_args[:index], text[:offset]])
-                        args[0] = cls._trim_default_arg(args[0], offset, quote=cls._open_quote("", prefix))
+                        args[0] = self._trim_default_arg(args[0], offset, quote=self._open_quote("", prefix))
                     break
                 offset -= len(text) + len(_ARG_DELIMITER)
         else:
@@ -972,11 +1061,11 @@ class _CommandLinesReplacer(Replacer):
             offset -= len(text)
         return []
 
-    @staticmethod
-    def _open_quote(quote: str, text: str) -> str:
+    def _open_quote(self, quote: str, text: str) -> str:
         escaped = False
         for char in text:
-            if char == "\n":
+            # shlex splits a single command as a whole, so there a quote stays open across a line break
+            if char == "\n" and not self.single_command:
                 quote, escaped = "", False
             elif escaped:
                 escaped = False
@@ -1014,6 +1103,12 @@ class _CommandLinesReplacer(Replacer):
             ),
         )
 
+    @override
+    def _nested(self, conf_args: ConfigLoadArgs) -> Self:
+        nested: Final[Self] = super()._nested(conf_args)
+        nested.single_command = self.single_command
+        return nested
+
     def _join_replaced(self, parts: Sequence[str | _Replaced]) -> str:
         result: Final[list[str]] = []
         quote = ""
@@ -1037,17 +1132,22 @@ class _CommandLinesReplacer(Replacer):
             text = "\n".join(quote_args([entry]) if entry else entry for entry in part.text.entries)
         elif not quote and isinstance(part.text, _GlobMatches):
             text = quote_args(part.text.matches)
+        elif not quote and isinstance(part.text, RequirementLines):
+            text = part.text.command_text
         if quote or self._shares_line(parts, at):
             text = " ".join(text.splitlines())
         return text
 
     @staticmethod
     def _shares_line(value: Sequence[str | _Replaced], at: int) -> bool:
-        before: Final[str | _Replaced] = value[at - 1] if at else ""
+        for part in reversed(value[:at]):
+            if isinstance(part, _Replaced) or part.rpartition("\n")[2].strip():
+                return True
+            if "\n" in part:
+                break
+        # only the next part counts, so {[base]commands} {posargs} still expands to one command per referenced line
         after: Final[str | _Replaced] = value[at + 1] if at + 1 < len(value) else ""
-        if isinstance(before, _Replaced) or isinstance(after, _Replaced):
-            return True
-        return bool(before.rpartition("\n")[2].strip() or after.partition("\n")[0].strip())
+        return isinstance(after, _Replaced) or bool(after.partition("\n")[0].strip())
 
     @staticmethod
     def _escape_within_quote(quote: str, text: str) -> str:
@@ -1126,6 +1226,22 @@ class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values d
         return Arguments(entries)
 
 
+class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
+    """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
+
+    :var command_text: the lines as command text, where each requirement is one argument
+
+    """
+
+    __slots__ = ("command_text",)
+    command_text: str
+
+    def __new__(cls, value: str, *, command_text: str) -> Self:
+        result: Final[Self] = super().__new__(cls, value)
+        result.command_text = command_text
+        return result
+
+
 class _RequirementLinesReplacer(Replacer):
     def __init__(
         self,
@@ -1148,12 +1264,11 @@ class _RequirementLinesReplacer(Replacer):
         return value.protect(self._callbacks.protect_host_value) if isinstance(value, HostText) else value
 
     @override
-    def _flatten_arg(self, value: MatchArg) -> str:
-        return self.join_value(value)
+    def join_value(self, value: MatchArg) -> str:
+        return self._flatten_arg(value, self(value))
 
     @override
-    def join_value(self, value: MatchArg) -> str:
-        replaced: Final[Sequence[str]] = self(value)
+    def _flatten_arg(self, value: MatchArg, replaced: Sequence[str]) -> str:
         baseline: Final[list[str]] = list(replaced)
         for at, part in enumerate(value):
             if not isinstance(part, MatchExpression):
@@ -1172,7 +1287,7 @@ class _RequirementLinesReplacer(Replacer):
                 raise ValueError(msg)
             if shares_line:
                 baseline[at] = f"\x00{at}\x00"
-        result: Final[str] = "".join(replaced)
+        result: Final[str] = HostText.from_parts(replaced)
         if baseline != replaced:
             self._callbacks.validate_options("".join(baseline), result)
         return result
@@ -1236,17 +1351,53 @@ class _EntriesReplacer(Replacer):
 
     @override
     def __call__(self, value: MatchArg) -> Sequence[str]:
-        replaced: Final[list[tuple[str, bool]]] = [
-            ((self._literal_match(part), False) if self.root.depth_exhausted else self._replace_match(part))
-            if isinstance(part, MatchExpression)
-            else (part, False)
-            for part in value
-        ]
+        return [text for text, _ in self._replace_parts(value)]
+
+    def _replace_parts(self, value: MatchArg) -> list[tuple[str, bool]]:
+        # a loop, not a comprehension: on Python 3.11 each comprehension adds a frame to every nesting level
+        replaced: Final[list[tuple[str, bool]]] = []
+        for part in value:
+            if not isinstance(part, MatchExpression):
+                replaced.append((part, False))
+            elif self.root.depth_exhausted:
+                replaced.append((self._literal_match(part), False))
+            else:
+                replaced.append(self._replace_match(part))
+        self._check_separators(value, replaced)
+        return replaced
+
+    @override
+    def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
+        args: Final[list[list[tuple[str, bool]]]] = []
+        for arg in value.expr:
+            args.append(self._replace_parts(arg))
+        flattened_args: Final[list[str]] = [HostText.from_parts([part for part, _ in arg]) for arg in args]
+        # calls _replace_args directly: on Python 3.11 every extra frame per nesting level counts against the limit
+        if (replace_value := self._replace_args(flattened_args)) is not None:
+            return self._resolved(replace_value, value, [[text for text, _ in arg] for arg in args]), True
+        # Braces that stay text are part of an entry, and so is what is substituted between them.
+        parts: Final[list[str | MatchExpression]] = [_REPLACE_START]
+        replaced: Final[list[tuple[str, bool]]] = [(_REPLACE_START, False)]
+        for at, (arg, arg_replaced) in enumerate(zip(value.expr, args, strict=True)):
+            delimiter = _ARG_DELIMITER if at + 1 < len(args) else _REPLACE_END
+            parts.extend((*arg, delimiter))
+            replaced.extend((*arg_replaced, (delimiter, False)))
+        self._check_separators(parts, replaced)
+        return self._unresolved(value, flattened_args), False
+
+    def _check_separators(self, value: MatchArg, replaced: Sequence[tuple[str, bool]]) -> None:
         for at, (text, resolved) in enumerate(replaced):
-            if resolved and self._shares_entry(value, at) and any(char in text for char in self.separators):
+            if not resolved:
+                continue
+            if self._shares_entry(value, at):
+                separators = self.separators
+            elif self._within_group(value, at):
+                separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
+            else:
+                continue
+            if any(char in text for char in separators):
                 msg = "a substitution within an entry cannot add an entry separator"
                 raise ValueError(msg)
-        return [text for text, _ in replaced]
 
     def _shares_entry(self, value: MatchArg, at: int) -> bool:
         return self._has_text(reversed(value[:at]), -1) or self._has_text(value[at + 1 :], 0)
@@ -1261,6 +1412,25 @@ class _EntriesReplacer(Replacer):
             if text != part:
                 return False
         return False
+
+    def _within_group(self, value: MatchArg, at: int) -> bool:
+        # Only where braces separate entries, in an environment list, does an open brace start a group of an entry.
+        if _REPLACE_START not in self.separators:
+            return False
+        line: Final[str] = "".join(part for part in value[:at] if isinstance(part, str)).rpartition("\n")[2]
+        return line.count(_REPLACE_START) > line.count(_REPLACE_END)
+
+    @override
+    def _flatten_arg(self, value: MatchArg, replaced: Sequence[str]) -> str:
+        # An expression left unresolved keeps its literal text, so only a changed text counts as substituted.
+        self._check_separators(
+            value,
+            [
+                (text, isinstance(part, MatchExpression) and text != self._literal_match(part))
+                for part, text in zip(value, replaced, strict=True)
+            ],
+        )
+        return super()._flatten_arg(value, replaced)
 
     @override
     def join_value(self, value: MatchArg) -> str:
@@ -1305,6 +1475,7 @@ __all__ = [
     "RawText",
     "ReplaceReference",
     "RequirementLineCallbacks",
+    "RequirementLines",
     "find_replace_expr",
     "load_posargs",
     "quote_args",
