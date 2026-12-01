@@ -1,2 +1,1 @@
-Load a ``.toml`` file passed with ``-c``/``--conf`` under a name other than ``tox.toml`` or ``pyproject.toml`` as a
-``tox.toml``, instead of reading it as INI and failing with a ``File contains no section headers`` error.
+Load a TOML file passed with ``-c`` under another name, such as a copy of ``tox.toml``, instead of reading it as INI.

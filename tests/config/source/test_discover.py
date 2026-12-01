@@ -63,8 +63,22 @@ def test_bad_src_content(tox_project: ToxProjectCreator, tmp_path: Path) -> None
     assert outcome.out == f"ROOT: HandledError| config file {tmp_path / 'setup.cfg'} does not exist\n"
 
 
-def test_renamed_tox_toml(tox_project: ToxProjectCreator) -> None:
-    project = tox_project({"tox-local.toml": 'env_list = ["a"]\n[env.a]\ndescription = "from the renamed file"\n'})
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param('env_list = ["a"]\n[env.a]\ndescription = "from the renamed file"\n', id="tox-toml"),
+        pytest.param(
+            '[tool.tox]\nenv_list = ["a"]\n[tool.tox.env.a]\ndescription = "from the renamed file"\n',
+            id="pyproject-toml",
+        ),
+        pytest.param(
+            '[tool.tox]\nlegacy_tox_ini = """\n[testenv:a]\ndescription = from the renamed file\n"""\n',
+            id="legacy-pyproject-toml",
+        ),
+    ],
+)
+def test_renamed_toml(tox_project: ToxProjectCreator, content: str) -> None:
+    project = tox_project({"tox-local.toml": content})
     outcome = project.run("c", "-e", "a", "-k", "description", "-c", str(project.path / "tox-local.toml"))
     outcome.assert_success()
     assert "description = from the renamed file" in outcome.out
@@ -75,7 +89,7 @@ def test_renamed_tox_toml_invalid(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox-local.toml": "env_list = [\n"})
     outcome = project.run("l", "-c", str(project.path / "tox-local.toml"))
     outcome.assert_failed()
-    assert f"TomlTox failed loading {project.path / 'tox-local.toml'}" in outcome.out
+    assert f"TomlPyProject failed loading {project.path / 'tox-local.toml'}" in outcome.out
 
 
 @pytest.fixture
