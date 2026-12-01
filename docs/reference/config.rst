@@ -495,9 +495,9 @@ the top level of ``tox.toml``. Placing these options in an environment section (
 
     A requirement containing a line break or ending in a backslash is refused before provisioning installs it.
 
-    While a plugin listed here is missing, tox does not know the command line options it adds. Put ``--no-provision``,
-    ``-x``, ``--workdir``, ``--discover``, ``--skip-env-install`` and ``--runner`` before such an option: after it, tox
-    cannot tell whether they are the option's value and stops with exit code 2.
+    While a plugin listed here is missing, tox does not know its command line options. Put ``--no-provision``, ``-x``,
+    ``--workdir``, ``--discover``, ``--skip-env-install`` and ``--runner`` before such an option; after it, tox stops
+    with exit code 2.
 
     For a direct URL requirement, tox checks the installed distribution's :pep:`610` ``direct_url.json`` against the
     requested URL, subdirectory, and supported archive hash. `pip <https://pip.pypa.io/en/stable/>`_ discards fragment
@@ -563,9 +563,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     A list of environments to run by default (when the user does not specify anything during the invocation).
 
     In INI configuration, a substitution within an environment name cannot add a comma, line break or brace group.
-    Put a substitution on its own entry when it is meant to supply several environments. A substitution that is a whole
-    member of a factor group, as in ``unit-{sqlite,{env:BACKEND}}``, can supply several members of that group, but
-    cannot add a brace or a line break.
+    Put a substitution on its own entry to supply several environments. As a whole member of a factor group, as in
+    ``unit-{sqlite,{env:BACKEND}}``, it can supply several members of that group, but not a brace or line break.
 
     .. versionchanged:: 3.4.0
 
@@ -654,12 +653,12 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     describes. A directory such as ``/tmp/tox`` that another account created first fails this check; pick a work
     directory under your home folder, or delete the existing one and let tox create it.
 
-    The work directory, or a directory between it and :ref:`tox_root`, may be a symlink or a Windows junction, for
-    example to keep the environments on another disk. A link can also arrive with a checkout, so tox follows it only to
-    an empty directory, a new directory under an existing link target, or a directory some tox run already used: one
-    holding the ``CACHEDIR.TAG`` file tox writes into every work directory, or an environment made by a tox older than
-    4.39, which wrote no tag. tox cannot tell whether that run was for this project. For any other target the run fails
-    before tox changes anything there; delete the link, or point it at an empty directory.
+    The work directory, or a directory between it and :ref:`tox_root`, may be a symlink or Windows junction, for example
+    to keep the environments on another disk. Since a link can arrive with a checkout, tox follows it only to an empty
+    directory, a new directory under an existing link target, or a directory a tox run already used (one holding the
+    ``CACHEDIR.TAG`` file tox writes, or an environment from tox older than 4.39). tox cannot tell whether that run was
+    for this project. For any other target the run fails before tox changes anything; delete the link or point it at an
+    empty directory.
 
 .. conf::
     :keys: temp_dir
@@ -673,10 +672,10 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     outside :ref:`work_dir` may remain a symlink. On POSIX, package staging rejects a path that an account unable to
     change the project directory can rename. A work directory left writable by such accounts is made private and emptied
     once at the start of a run, so tox recreates its environments. Before emptying it, tox removes group and other write
-    access from every directory inside it. If an entry is owned by such an account or cannot be removed, the run fails,
-    the work directory stays closed to other accounts, and later runs fail the same way until it is empty. If package
-    staging needs new work, temporary or staging directories, tox creates them with owner-only access. Existing
-    directories that only the project's writers can change keep their permissions.
+    access from every directory inside it. If an entry is owned by such an account or cannot be removed, this and later
+    runs fail, with the work directory closed to other accounts, until it is empty. New work, temporary or staging
+    directories that package staging needs are owner-only. Existing directories that only the project's writers can
+    change keep their permissions.
 
 .. conf::
     :keys: venv_redirect
@@ -1545,9 +1544,8 @@ Run
           deps = pre-commit
           recreate_commands = {env_python} -Im pre_commit clean
 
-    These commands do **not** run on first creation (the environment directory does not exist yet), on normal re-runs
-    without ``-r``, or when the environment directory is a symlink or Windows junction, which tox removes without
-    following it.
+    These commands do **not** run on first creation, on re-runs without ``-r``, or when the environment directory is a
+    symlink or Windows junction, which tox removes without following it.
 
 .. conf::
     :keys: commands_pre
@@ -1660,9 +1658,8 @@ Run
     When true, tox rewrites a relative positional argument that names an existing file or directory to keep it pointing
     at the same entry after the command changes to :ref:`change_dir`. If the rewrite makes an argument start with ``-``
     when it did not before, or turns a path such as ``.`` or ``../billing`` into a bare name, tox prefixes ``./``
-    (``.\\`` on Windows) so the command receives a path operand. For example, ``pip install .`` run from a ``billing``
-    folder inside :ref:`change_dir` becomes ``pip install ./billing``; ``pip install billing`` would look the name up on
-    the package index.
+    (``.\\`` on Windows): ``pip install .`` run from a ``billing`` folder inside :ref:`change_dir` becomes ``pip install
+    ./billing``, not a package index lookup of ``billing``.
 
     For ``tox exec`` or a command whose program comes from ``{posargs}``, tox leaves a bare first value such as
     ``python`` for ``PATH`` lookup. It also leaves a bare executable first positional value unchanged because wrappers
@@ -2433,10 +2430,9 @@ Python virtual environment packaging
     share one directory between the packaging environments, set ``pkg_dir`` in ``env_pkg_base`` (TOML) or ``[pkgenv]``
     (INI), and in INI refer to it as ``{[pkgenv]pkg_dir}``. See :ref:`glob substitution` for the pattern syntax.
 
-    tox refuses a symlink or Windows junction at this path, or at a directory between it and :ref:`work_dir` (or
-    :ref:`tox_root` when the path is outside the work directory), because the build backend replaces a package with the
-    same file name wherever the link points. A link at or above the work directory, or anywhere on a path outside
-    :ref:`tox_root`, is followed as before.
+    tox refuses a symlink or Windows junction at this path or between it and :ref:`work_dir` (:ref:`tox_root` for a path
+    outside the work directory), since the build backend would replace a same-named file in the link target. A link at
+    or above the work directory, or on a path outside :ref:`tox_root`, is still followed.
 
 For INI ``config_settings_*`` entries, tox reads one ``key=value`` pair per line. A substitution inside one pair cannot
 add another line; a substitution occupying a whole line can supply several pairs.
@@ -2548,10 +2544,9 @@ Pip installer
     This option has no effect when :ref:`constraints` is set, as the constraints option already applies to package
     dependency installation.
 
-    pip `expands environment variables
-    <https://pip.pypa.io/en/stable/reference/requirements-file-format/#using-environment-variables>`_ in the file it
-    reads, while tox has already written final text into it. When that text still holds ``${NAME}`` and ``NAME`` is set
-    in the environment, tox fails the run instead of letting pip expand it a second time.
+    tox writes final text into the generated constraints file, which pip would `expand
+    <https://pip.pypa.io/en/stable/reference/requirements-file-format/#using-environment-variables>`_ again, so tox
+    fails the run when the file holds ``${NAME}`` and ``NAME`` is set.
 
 .. conf::
     :keys: use_frozen_constraints
@@ -2796,10 +2791,9 @@ extends:
 
        tox c -e test -k extras -x testenv.extras=blue
 
-    The referencing environment reads the override text as written, like the overridden section does: comment
-    stripping, ``\#`` unescaping and factor filtering apply to the file only. A ``#`` in an override needs no ``\#``
-    escape, and one written stays in the value, so
-    ``-x 'testenv.deps=pkg @ https://host/pkg.whl#sha256=...'`` keeps its hash pin in ``test`` too.
+    The referencing environment also reads override text as written: comment stripping, ``\#`` unescaping and factor
+    filtering apply to the file only. A ``#`` needs no escape and a written ``\#`` stays, so ``-x 'testenv.deps=pkg @
+    https://host/pkg.whl#sha256=...'`` keeps its hash pin in ``test`` too.
 
 Escaping dots in override keys
 ==============================
@@ -3652,9 +3646,9 @@ create your virtual env for the developers. This also supports ranges in the sam
 **Value substitution** operates through the ``{...}`` string-substitution pattern. The string inside the curly braces
 may reference a global or per-environment config key as described above. A brace group is a reference only when its
 content starts with a key or ``[section]key``. For example, ``{"url": "https://example.com"}`` remains text. A ``:``
-from a host environment variable never starts the default of a reference. With ``DATABASE=x:y`` and no key ``x`` in
-``[drivers]``, ``{[drivers]{env:DATABASE}}`` remains text instead of falling back to ``y``, and
-``{[drivers]{env:DATABASE}:sqlite}`` falls back to ``sqlite``.
+from a host environment variable never starts a reference's default: with ``DATABASE=x:y`` and no key ``x`` in
+``[drivers]``, ``{[drivers]{env:DATABASE}}`` remains text, while ``{[drivers]{env:DATABASE}:sqlite}`` falls back to
+``sqlite``.
 
 tox substitutes a key's value when it loads the key, then substitutes expressions in referenced configuration text or
 host environment variables. If nested expansion exceeds the depth limit, tox logs one warning for that value and leaves
@@ -3695,11 +3689,11 @@ stays within one argument even if it contains spaces, quotes or backslashes. The
 values such as ``{host_python}`` and ``{tox_root_name}``, and to each unquoted entry of a referenced list such as
 ``{base_python}`` or :ref:`requires`. tox replaces a line break within such a value with a space. A reference inside a
 larger word stays in that word, so ``python {tox_root}{/}scripts{/}report.py`` needs no extra quotes. An unquoted
-reference to :ref:`deps` or :ref:`constraints`, whether local or to another section such as ``{[testenv]deps}``, passes
-each requirement as one argument with its environment marker, splits pip options the way pip does, and leaves out
-comments. A string setting, another key from another section, or an environment variable remains command text when
-unquoted, so ``shlex`` may split it. Within a quoted argument, a substitution stays in that argument even if its value
-contains quotes or backslashes; for example, ``"--title={env:TITLE}"`` remains one argument.
+reference to :ref:`deps` or :ref:`constraints`, local or from another section such as ``{[testenv]deps}``, passes each
+requirement as one argument with its environment marker, splits pip options as pip does, and drops comments. A string
+setting, another key from another section, or an environment variable remains command text when unquoted, so ``shlex``
+may split it. Within a quoted argument, a substitution stays in that argument even if its value contains quotes or
+backslashes; for example, ``"--title={env:TITLE}"`` remains one argument.
 
 Special substitutions that accept additional colon-delimited ``:`` parameters cannot have a space after the ``:`` at the
 beginning of line (e.g. ``{posargs: magic}`` would be parsed as factorial ``{posargs``, having value magic).

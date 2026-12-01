@@ -287,9 +287,8 @@ class RequirementsFile:
 
     @staticmethod
     def _parsed_parts(value: str) -> list[str]:
-        # redact() searches the parsed text, not the line: requirements are stripped, options go through shlex (which
-        # drops white space, quotes and backslashes) and render through repr (which escapes those and non-printable
-        # characters); the runs of the value between such characters survive all of it
+        # redact() searches the parsed text: strip, shlex and repr drop or escape blanks, quotes, backslashes and
+        # non-printable characters, so only the runs of the value between them survive
         return "".join(char if char.isprintable() and char not in "'\"\\" else " " for char in value).split()
 
     def _get_file_content(self, url: str) -> str:

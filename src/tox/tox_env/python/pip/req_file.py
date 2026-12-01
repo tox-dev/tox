@@ -244,8 +244,8 @@ class _PythonRequirementsFile(RequirementsFile):
         return None
 
     def _command_line(self, line: str) -> Iterator[str]:
-        # pip splits only the options of a line and drops its comment, while a command splits all of its text and
-        # knows no comment, so the requirement is escaped there to stay the one argument it is for pip
+        # pip splits only a line's options and drops its comment, but a command splits all its text, so escape the
+        # requirement to keep it one argument
         for _, content in self._ignore_comments(enumerate([line])):
             requirement, options = self._break_args_options(content)
             yield " ".join(part for part in (requirement and self._escape(requirement), options) if part)
