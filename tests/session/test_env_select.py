@@ -247,6 +247,43 @@ def test_factor_select(
     outcome.assert_out_err("{}\n".format("\n".join(expect_envs)), "")
 
 
+@pytest.mark.parametrize("command", ["l", "r"])
+def test_factor_unknown_fails(tox_project: ToxProjectCreator, command: str) -> None:
+    ini = """
+        [tox]
+        env_list = py3{10,9}-{django20,django21}{-cov,}
+        [testenv]
+        package = skip
+        """
+    outcome = tox_project({"tox.ini": ini}).run(command, "-f", "djano20", "nothing")
+    outcome.assert_failed(code=-2)
+    assert (
+        "provided factors not found in any environment name:\ndjano20 - did you mean django20?\nnothing" in outcome.out
+    )
+
+
+def test_factor_unknown_via_env_var_fails(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("TOX_FACTORS", "py39,unknown")
+    ini = """
+        [tox]
+        env_list = py3{10,9}-{django20,django21}
+        """
+    outcome = tox_project({"tox.ini": ini}).run("l", "--no-desc")
+    outcome.assert_failed(code=-2)
+    assert "provided factors not found in any environment name:\nunknown" in outcome.out
+
+
+def test_factor_known_but_no_match_selects_nothing(tox_project: ToxProjectCreator) -> None:
+    # each factor exists, only their combination does not: that is not an unknown factor
+    ini = """
+        [tox]
+        env_list = py310-django20, py39-django21
+        """
+    outcome = tox_project({"tox.ini": ini}).run("l", "--no-desc", "-f", "py310", "django21")
+    outcome.assert_success()
+    outcome.assert_out_err("", "")
+
+
 @pytest.mark.parametrize(
     ("env_value", "expect_envs"),
     [
