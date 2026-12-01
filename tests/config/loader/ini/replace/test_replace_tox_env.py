@@ -421,6 +421,7 @@ def test_replace_within_list_entry_is_part_of_entry(
         pytest.param("\n  a{env:VALUE}\n  x", ["a>=1,<2", "x"], id="text-before"),
         pytest.param("\n  {[x]entry}\n  x", ["c>=1,<2", "x"], id="referenced"),
         pytest.param("\n  {env:MISSING:a{env:VALUE}}\n  x", ["a>=1,<2", "x"], id="nested"),
+        pytest.param("\n  {env:MISSING:a:{env:VALUE}}\n  x", ["a:>=1,<2", "x"], id="nested-after-delimiter"),
     ],
 )
 def test_replace_within_list_line_keeps_comma(
@@ -440,6 +441,8 @@ def test_replace_within_list_line_keeps_comma(
         pytest.param("x, a{[x]value}", "1,evil", id="reference"),
         pytest.param("x, {[x]entry}", "1,evil", id="referenced"),
         pytest.param("x, {env:MISSING:a{env:VALUE}}", "1,evil", id="nested"),
+        pytest.param("x, {env:MISSING:a:{env:VALUE}}", "1,evil", id="nested-after-delimiter"),
+        pytest.param("x, {env:MISSING:{env:VALUE}:a}", "evil,1", id="nested-before-delimiter"),
         pytest.param("x, a{env:VALUE}", "1\nevil", id="line-break"),
         pytest.param("\n  a{env:VALUE}\n  x", "1\nevil", id="line-break-within-line"),
         pytest.param("\n  {[x]entry}\n  x", "1\nevil", id="line-break-referenced"),
@@ -584,6 +587,14 @@ def test_replace_within_env_list_entry_accepts_value(
     assert tox_ini_conf("[tox]\nenv_list = lint, unit-{env:BACKEND}").core["env_list"] == EnvList([
         "lint",
         "unit-sqlite",
+    ])
+
+
+def test_replace_default_keeps_env_list_factor_group(tox_ini_conf: ToxIniCreator) -> None:
+    assert tox_ini_conf("[tox]\nenv_list = lint, {env:MISSING:py-{a,b}}").core["env_list"] == EnvList([
+        "lint",
+        "py-a",
+        "py-b",
     ])
 
 

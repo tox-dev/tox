@@ -180,6 +180,10 @@ def test_pip_install_no_binary_on_separate_lines(tox_project: ToxProjectCreator)
             {"tox.toml": '[env_run_base]\npackage="skip"\ndeps=["{env:MISSING:a=={env:VERSION}}"]'},
             id="nested-default",
         ),
+        pytest.param(
+            {"tox.toml": '[env_run_base]\npackage="skip"\ndeps=["{env:MISSING:--trusted-host host:{env:VERSION}}"]'},
+            id="nested-default-after-delimiter",
+        ),
         pytest.param({"tox.ini": "[testenv]\npackage=skip\ndeps=\n a=={env:VERSION}\n -c c.txt"}, id="ini"),
     ],
 )
@@ -255,12 +259,17 @@ def test_pip_install_path_reference_cannot_add_line(
     [
         pytest.param({"tox.toml": '[env_run_base]\npackage="skip"\ndeps="a"\nconstraints=["{env:C}.txt"]'}, id="toml"),
         pytest.param({"tox.ini": "[testenv]\npackage=skip\ndeps=a\nconstraints={env:C}.txt"}, id="ini"),
+        pytest.param(
+            {"tox.ini": "[testenv]\npackage=skip\ndeps=a\nconstraints={env:MISSING:file:{env:C}}"},
+            id="nested-default-after-delimiter",
+        ),
     ],
 )
 def test_pip_install_constraints_substitution_cannot_add_line(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str]
 ) -> None:
     monkeypatch.setenv("C", "c.txt\nd")
+    monkeypatch.delenv("MISSING", raising=False)
     project: Final[ToxProject] = tox_project({**files, "c.txt": "", "d.txt": ""})
     execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
@@ -504,6 +513,88 @@ def test_pip_install_deps_substitution_cannot_replace_static_option(
 
     result.assert_failed()
     assert "a requirement substitution cannot change pip options" in result.out
+
+
+_DEFAULT_TOML: Final[str] = '[env_run_base]\npackage="skip"\ndeps=["WRAPPER", "pkg"]'
+_DEFAULT_INI: Final[str] = "[testenv]\npackage=skip\ndeps=\n WRAPPER\n pkg"
+_DEFAULT_FACTOR_TOML: Final[str] = (
+    '[env_base.py]\nfactors=[{group=["a","b"]}]\npackage="skip"\ndeps=["WRAPPER", "pkg"]\n'
+    '[env.py]\npackage="skip"\ndeps=["WRAPPER", "pkg"]'
+)
+_DEFAULT_WRAPPERS: Final[list[pytest.ParameterSet]] = [
+    pytest.param("tox.toml", _DEFAULT_TOML, "{env:MISSING:DEFAULT}", "py", id="toml-env"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{env:MISSING:DEFAULT}", "py", id="ini-env"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{posargs:DEFAULT}", "py", id="posargs"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{glob:missing/*:DEFAULT}", "py", id="glob"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{factor:missing:DEFAULT}", "py", id="factor"),
+    pytest.param("tox.toml", _DEFAULT_FACTOR_TOML, "{factor:missing:DEFAULT}", "py-a", id="factor-unknown-label"),
+    pytest.param("tox.toml", _DEFAULT_FACTOR_TOML, "{factor:group:DEFAULT}", "py", id="factor-inactive-label"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{missing:DEFAULT}", "py", id="ini-reference"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{[testenv:other]missing:DEFAULT}", "py", id="ini-env-reference"),
+    pytest.param("tox.toml", _DEFAULT_TOML, "{[env_run_base]missing:DEFAULT}", "py", id="toml-reference"),
+]
+
+
+@pytest.mark.parametrize(("filename", "config", "wrapper", "env"), _DEFAULT_WRAPPERS)
+@pytest.mark.parametrize(
+    ("default", "part"),
+    [
+        pytest.param("--trusted-host host:{env:PART}", "443 --extra-index-url=https://other/simple", id="delimiter"),
+        pytest.param("--index-url https://host/{env:PART}/simple", "a\t--extra-index-url=https://other", id="tab"),
+    ],
+)
+def test_pip_install_deps_default_substitution_cannot_add_option(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    config: str,
+    wrapper: str,
+    env: str,
+    default: str,
+    part: str,
+) -> None:
+    monkeypatch.setenv("PART", part)
+    monkeypatch.delenv("MISSING", raising=False)
+    project: Final[ToxProject] = tox_project({filename: config.replace("WRAPPER", wrapper.replace("DEFAULT", default))})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", env, "-k", "deps")
+
+    result.assert_failed()
+    assert "a requirement substitution cannot change pip options" in result.out
+
+
+@pytest.mark.parametrize(("filename", "config", "wrapper", "env"), _DEFAULT_WRAPPERS)
+def test_pip_install_deps_default_substitution_keeps_options(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, filename: str, config: str, wrapper: str, env: str
+) -> None:
+    monkeypatch.setenv("PART", "443")
+    monkeypatch.delenv("MISSING", raising=False)
+    deps: Final[str] = wrapper.replace("DEFAULT", "--trusted-host host:{env:PART}")
+
+    result: Final[ToxRunOutcome] = tox_project({filename: config.replace("WRAPPER", deps)}).run(
+        "c", "-e", env, "-k", "deps"
+    )
+
+    result.assert_success()
+    assert "--trusted-host host:443" in result.out
+
+
+@pytest.mark.parametrize(
+    ("ref", "suffix"),
+    [
+        pytest.param("missing:", "pkg", id="after-substitution"),
+        pytest.param("missing:p", "kg", id="within-substitution"),
+    ],
+)
+def test_pip_install_deps_reference_default_starts_in_substitution(
+    tox_project: ToxProjectCreator, ref: str, suffix: str
+) -> None:
+    result: Final[ToxRunOutcome] = tox_project({
+        "tox.ini": f"[base]\nref=\n[testenv]\npackage=skip\ndeps={{{{[base]ref}}{suffix}}}"
+    }).run("c", "-e", "py", "-k", "deps", "-x", f"base.ref={ref}")
+
+    result.assert_success()
+    assert "deps = pkg" in result.out
 
 
 @pytest.mark.timeout(5)
