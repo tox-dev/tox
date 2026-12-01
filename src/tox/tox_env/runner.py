@@ -127,6 +127,7 @@ class RunToxEnv(ToxEnv, ABC):
             of_type=int,
             default=0,
             desc="number of times to retry a failed command (0 means no retries)",
+            post_process=_validate_commands_retry,
         )
         self.conf.add_config(
             keys=["ignore_outcome"],
@@ -324,3 +325,12 @@ def _call_guarded(package_env: PackageToxEnv, method_name: str, *args: object) -
 __all__ = [
     "RunToxEnv",
 ]
+
+
+def _validate_commands_retry(value: int) -> int:
+    # a negative count would leave no attempt at all, so no command would run
+    # and the environment would still pass
+    if value < 0:
+        msg = f"commands_retry must be 0 or more, got {value}"
+        raise Fail(msg)
+    return value

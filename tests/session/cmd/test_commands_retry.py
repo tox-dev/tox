@@ -146,3 +146,18 @@ p.write_text(str(c)); raise SystemExit(0 if c >= 2 else 1)"]]
     result = proj.run("r", "-e", "py")
     result.assert_success()
     assert "command failed (attempt 1 of 4), retrying" in result.out
+
+
+def test_retry_negative_is_rejected(tox_project: ToxProjectCreator) -> None:
+    proj = tox_project({
+        "tox.toml": """\
+[env_run_base]
+package = "skip"
+commands_retry = -1
+commands = [["python", "-c", "print('ran'); raise SystemExit(3)"]]
+"""
+    })
+    result = proj.run("r", "-e", "py")
+    result.assert_failed()
+    assert "commands_retry must be 0 or more, got -1" in result.out
+    assert "congratulations" not in result.out
