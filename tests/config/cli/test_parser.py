@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 from argparse import Action, Namespace
 from typing import TYPE_CHECKING, Final, Literal, get_args
 
@@ -258,19 +259,59 @@ def test_parser_unknown_secret_flag_masked(capsys: CaptureFixture) -> None:
     assert "hunter2" not in err
 
 
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [pytest.param("0", 0, id="disabled"), pytest.param("5", 5, id="positive")],
-)
-def test_parser_exit_and_dump_after_accepts_non_negative(value: str, expected: int) -> None:
+_TIMEOUT_MAX: Final[int] = int(threading.TIMEOUT_MAX)
+
+
+@pytest.mark.parametrize("value", [pytest.param("0", id="disabled"), pytest.param(str(_TIMEOUT_MAX), id="maximum")])
+def test_parser_exit_and_dump_after_accepts_in_range(value: str) -> None:
     result = ToxParser.base().parse_args(["--exit-and-dump-after", value], Parsed())
-    assert result.exit_and_dump_after == expected
+    assert result.exit_and_dump_after == int(value)
 
 
-def test_parser_exit_and_dump_after_rejects_negative(capsys: CaptureFixture) -> None:
-    parser = ToxParser.base()
+@pytest.mark.parametrize(
+    "value", [pytest.param("-1", id="negative"), pytest.param(str(_TIMEOUT_MAX + 1), id="too-large")]
+)
+def test_parser_exit_and_dump_after_rejects_out_of_range(capsys: CaptureFixture, value: str) -> None:
     with pytest.raises(SystemExit) as context:
-        parser.parse_args(["--exit-and-dump-after=-1"], Parsed())
-    assert context.value.code == 2
-    err: Final[str] = capsys.readouterr().err
-    assert "argument --exit-and-dump-after: must not be negative" in err
+        ToxParser.base().parse_args([f"--exit-and-dump-after={value}"], Parsed())
+    assert (context.value.code, capsys.readouterr().err.splitlines()[-1].split(": ", 1)[1]) == (
+        2,
+        f"error: argument --exit-and-dump-after: must be between 0 and {_TIMEOUT_MAX}",
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected", "warnings"),
+    [
+        pytest.param("7", 7, [], id="kept"),
+        pytest.param("-1", 0, [f"exit_and_dump_after -1 is outside [0, {_TIMEOUT_MAX}], ignoring it"], id="negative"),
+        pytest.param(
+            str(_TIMEOUT_MAX + 1),
+            0,
+            [f"exit_and_dump_after {_TIMEOUT_MAX + 1} is outside [0, {_TIMEOUT_MAX}], ignoring it"],
+            id="too-large",
+        ),
+    ],
+)
+def test_parser_exit_and_dump_after_from_env(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, value: str, expected: int, warnings: list[str]
+) -> None:
+    monkeypatch.setenv("TOX_EXIT_AND_DUMP_AFTER", value)
+    result = ToxParser.base().parse_args([], Parsed())
+    assert (result.exit_and_dump_after, [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]) == (
+        expected,
+        warnings,
+    )
+
+
+def test_parser_exit_and_dump_after_from_config_warns_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    config = tmp_path / "config.ini"
+    config.write_text("[tox]\nexit_and_dump_after = -3\n")
+    monkeypatch.setenv("TOX_USER_CONFIG_FILE", str(config))
+    results = [ToxParser.base().parse_args([], Parsed()).exit_and_dump_after for _ in range(2)]
+    assert (results, [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]) == (
+        [0, 0],
+        [f"exit_and_dump_after -3 is outside [0, {_TIMEOUT_MAX}], ignoring it"],
+    )
