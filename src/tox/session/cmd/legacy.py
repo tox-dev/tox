@@ -88,7 +88,8 @@ def tox_add_option(parser: ToxParser) -> None:
     )
     register_env_select_flags(our, default=CliEnv())
     env_run_create_flags(our, mode="legacy")
-    parallel_flags(our, default_parallel=OFF_VALUE, no_args=True)
+    # a text default makes TOX_PARALLEL and the user config read as text and parsed like -p, as for tox p
+    parallel_flags(our, default_parallel=str(OFF_VALUE), no_args=True)
     our.add_argument(
         "--pre",
         action="store_true",
