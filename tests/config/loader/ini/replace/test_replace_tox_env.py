@@ -27,6 +27,10 @@ if TYPE_CHECKING:
 EnvConfigCreator = Callable[[str], ConfigSet]
 
 
+class LoadCommands(Protocol):
+    def __call__(self, commands: str, platform: str = ...) -> list[list[str]]: ...
+
+
 @pytest.fixture
 def example(tox_ini_conf: ToxIniCreator) -> EnvConfigCreator:
     def func(conf: str) -> ConfigSet:
@@ -61,8 +65,8 @@ def test_replace_within_section_chain(tox_ini_conf: ToxIniCreator) -> None:
 
 
 @pytest.fixture
-def load_commands(tox_ini_conf: ToxIniCreator) -> Callable[[str], list[list[str]]]:
-    def func(commands: str) -> list[list[str]]:
+def load_commands(tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch) -> LoadCommands:
+    def func(commands: str, platform: str = sys.platform) -> list[list[str]]:
         config = tox_ini_conf(
             "[testenv:x]\ndeps =\n  requests\n  pytest>=8\ncommands =\n  pip install {[testenv:x]deps}\n  python -V\n"
             'title = title {env:TITLE}\nquoted = tool "title {env:TITLE}"\n'
@@ -70,13 +74,15 @@ def load_commands(tox_ini_conf: ToxIniCreator) -> Callable[[str], list[list[str]
         )
         env_config = config.get_env("a")
         env_config.add_config(keys="commands", of_type=list[Command], default=[], desc="commands")
+        # loading the config on the real platform keeps POSIX-only checks off a Windows host
+        monkeypatch.setattr(sys, "platform", platform)
         return [command.args for command in env_config["commands"]]
 
     return func
 
 
 def test_replace_section_alone_on_command_line_expands_to_commands(
-    load_commands: Callable[[str], list[list[str]]],
+    load_commands: LoadCommands,
 ) -> None:
     commands = load_commands("{[testenv:x]commands}\n  python -c pass")
     assert commands == [["pip", "install", "requests", "pytest>=8"], ["python", "-V"], ["python", "-c", "pass"]]
@@ -94,7 +100,7 @@ def test_replace_env_without_section_keeps_command_exit_code_prefix(tox_ini_conf
 
 
 def test_replace_command_circular_fan_out_keeps_following_token(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: pytest.MonkeyPatch
+    load_commands: LoadCommands, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("MAGIC", "{env:MAGIC}" * 2)
     monkeypatch.setenv("NEXT", "expanded")
@@ -117,7 +123,7 @@ def test_replace_command_circular_fan_out_keeps_following_token(
     ],
 )
 def test_replace_section_within_command_line_joins_arguments(
-    load_commands: Callable[[str], list[list[str]]], command: str, expected: list[str]
+    load_commands: LoadCommands, command: str, expected: list[str]
 ) -> None:
     assert load_commands(command) == [expected]
 
@@ -194,20 +200,19 @@ def test_replace_section_alone_before_substitution_expands_to_commands(
     ],
 )
 def test_replace_within_quoted_command_argument_stays_within(
-    load_commands: Callable[[str], list[list[str]]],
+    load_commands: LoadCommands,
     monkeypatch: MonkeyPatch,
     command: str,
     expected: str,
     value: str,
     platform: str,
 ) -> None:
-    monkeypatch.setattr(sys, "platform", platform)
     monkeypatch.setenv("TITLE", value)
-    assert load_commands(command) == [["tool", expected.replace("TITLE", value), "end"]]
+    assert load_commands(command, platform) == [["tool", expected.replace("TITLE", value), "end"]]
 
 
 def test_replace_nested_env_value_within_quoted_command_argument_stays_within(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
+    load_commands: LoadCommands, monkeypatch: MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TITLE", "{env:TITLE_PART}")
     monkeypatch.setenv("TITLE_PART", 'fix" --option "typo')
@@ -215,40 +220,34 @@ def test_replace_nested_env_value_within_quoted_command_argument_stays_within(
 
 
 def test_replace_within_quoted_command_argument_joins_lines(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
+    load_commands: LoadCommands, monkeypatch: MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TITLE", 'a\nb" c')
     assert load_commands('tool "{env:TITLE} {env:TITLE} {env:TITLE}"') == [["tool", 'a b" c a b" c a b" c']]
 
 
-def test_replace_command_quote_ends_with_line(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
-) -> None:
+def test_replace_command_quote_ends_with_line(load_commands: LoadCommands, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("TITLE", 'fix" --option "typo')
     assert load_commands('echo it\'s\n  tool "{env:TITLE}"') == [["echo", "it's"], ["tool", 'fix" --option "typo']]
 
 
-def test_replace_outside_quoted_command_argument_splits(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
-) -> None:
+def test_replace_outside_quoted_command_argument_splits(load_commands: LoadCommands, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("ARGS", "-a 'b c'")
     assert load_commands('tool "a" {env:ARGS}') == [["tool", "a", "-a", "b c"]]
 
 
-def test_replace_kept_within_quoted_command_argument(load_commands: Callable[[str], list[list[str]]]) -> None:
+def test_replace_kept_within_quoted_command_argument(load_commands: LoadCommands) -> None:
     assert load_commands(r'''python -c "print({\"a\": 1})"''') == [["python", "-c", 'print({"a": 1})']]
 
 
 def test_replace_quoted_command_default_keeps_author_quotes(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
+    load_commands: LoadCommands, monkeypatch: MonkeyPatch
 ) -> None:
     monkeypatch.delenv("MSG", raising=False)
     assert load_commands(r'python -c "print({env:MSG:\"hello\"})"') == [["python", "-c", 'print("hello")']]
 
 
-def test_replace_quoted_command_default_keeps_colons(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
-) -> None:
+def test_replace_quoted_command_default_keeps_colons(load_commands: LoadCommands, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.delenv("MISSING", raising=False)
     assert load_commands('tool "{env:MISSING:a:b}"') == [["tool", "a:b"]]
 
@@ -263,16 +262,15 @@ def test_replace_quoted_command_default_keeps_colons(
     ],
 )
 def test_replace_quoted_command_other_defaults_keep_author_quotes(
-    load_commands: Callable[[str], list[list[str]]], command: str, expected: str
+    load_commands: LoadCommands, command: str, expected: str
 ) -> None:
     assert load_commands(command) == [["python", "-c", expected]]
 
 
-def test_replace_quoted_command_windows_glob_default_keeps_author_quotes(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch
-) -> None:
-    monkeypatch.setattr(sys, "platform", "win32")
-    assert load_commands(r'python -c "print({glob:C:/no-such-file:\"hello\"})"') == [["python", "-c", 'print("hello")']]
+def test_replace_quoted_command_windows_glob_default_keeps_author_quotes(load_commands: LoadCommands) -> None:
+    assert load_commands(r'python -c "print({glob:C:/no-such-file:\"hello\"})"', "win32") == [
+        ["python", "-c", 'print("hello")']
+    ]
 
 
 @pytest.mark.parametrize(
@@ -298,14 +296,13 @@ def test_replace_quoted_command_windows_glob_default_keeps_author_quotes(
     ],
 )
 def test_replace_windows_backslash_before_quote(
-    load_commands: Callable[[str], list[list[str]]], monkeypatch: MonkeyPatch, command: str, expected: list[str]
+    load_commands: LoadCommands, monkeypatch: MonkeyPatch, command: str, expected: list[str]
 ) -> None:
-    monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(os, "sep", "\\")
     monkeypatch.setenv("NAME", "a.py --option b")
     monkeypatch.setenv("DIRECTORY", "C:\\dir\\")
     monkeypatch.setenv("ESCAPED", "C:\\dir\\\\")
-    assert load_commands(command) == [expected]
+    assert load_commands(command, "win32") == [expected]
 
 
 def test_replace_within_quoted_argument_of_single_command(
@@ -424,6 +421,7 @@ def test_replace_within_list_entry_is_part_of_entry(
         pytest.param("\n  a{env:VALUE}\n  x", ["a>=1,<2", "x"], id="text-before"),
         pytest.param("\n  {[x]entry}\n  x", ["c>=1,<2", "x"], id="referenced"),
         pytest.param("\n  {env:MISSING:a{env:VALUE}}\n  x", ["a>=1,<2", "x"], id="nested"),
+        pytest.param("\n  {env:MISSING:a:{env:VALUE}}\n  x", ["a:>=1,<2", "x"], id="nested-after-delimiter"),
     ],
 )
 def test_replace_within_list_line_keeps_comma(
@@ -443,6 +441,8 @@ def test_replace_within_list_line_keeps_comma(
         pytest.param("x, a{[x]value}", "1,evil", id="reference"),
         pytest.param("x, {[x]entry}", "1,evil", id="referenced"),
         pytest.param("x, {env:MISSING:a{env:VALUE}}", "1,evil", id="nested"),
+        pytest.param("x, {env:MISSING:a:{env:VALUE}}", "1,evil", id="nested-after-delimiter"),
+        pytest.param("x, {env:MISSING:{env:VALUE}:a}", "evil,1", id="nested-before-delimiter"),
         pytest.param("x, a{env:VALUE}", "1\nevil", id="line-break"),
         pytest.param("\n  a{env:VALUE}\n  x", "1\nevil", id="line-break-within-line"),
         pytest.param("\n  {[x]entry}\n  x", "1\nevil", id="line-break-referenced"),
@@ -587,6 +587,14 @@ def test_replace_within_env_list_entry_accepts_value(
     assert tox_ini_conf("[tox]\nenv_list = lint, unit-{env:BACKEND}").core["env_list"] == EnvList([
         "lint",
         "unit-sqlite",
+    ])
+
+
+def test_replace_default_keeps_env_list_factor_group(tox_ini_conf: ToxIniCreator) -> None:
+    assert tox_ini_conf("[tox]\nenv_list = lint, {env:MISSING:py-{a,b}}").core["env_list"] == EnvList([
+        "lint",
+        "py-a",
+        "py-b",
     ])
 
 

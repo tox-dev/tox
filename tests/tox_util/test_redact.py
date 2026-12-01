@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from tox.util.redact import redact_argv, redact_value
+from tox.util.redact import redact_argv, redact_text, redact_value
 
 
 @pytest.mark.parametrize(
@@ -133,6 +133,16 @@ def test_redact_argv_does_not_mask_space_separated_value() -> None:
         pytest.param("badoverride;--password=hunter2", "badoverride;--password=*******", id="semicolon-delimiter"),
         pytest.param("--password=hun;ter2", "--password=********", id="semicolon-value"),
         pytest.param("--password;extra=foo", "--password;extra=***", id="semicolon-flag-name"),
+        pytest.param(
+            "--args=--stage=prod,--api-token=abc", "--args=--stage=prod,--api-token=***", id="comma-after-flag"
+        ),
+        pytest.param("--args=job.py,--api-token=abc", "--args=job.py,--api-token=***", id="comma-after-positional"),
+        pytest.param("--opts=--stage=prod:--api-token=abc", "--opts=--stage=prod:--api-token=***", id="colon"),
+        pytest.param("--set=args={--api-token=abc}", "--set=args={--api-token=****", id="brace"),
+        pytest.param("--run=(--api-token=abc)", "--run=(--api-token=****", id="parenthesis"),
+        pytest.param("--opts=[--api-token=abc]", "--opts=[--api-token=****", id="bracket"),
+        pytest.param("--run=x&&--api-token=abc", "--run=x&&--api-token=***", id="ampersand"),
+        pytest.param("--run=x|--api-token=abc", "--run=x|--api-token=***", id="pipe"),
         pytest.param("'a\\n--token=abc'", "'a\\n--token=****", id="after-escaped-line-feed"),
         pytest.param("'a\\x0b--token=abc'", "'a\\x0b--token=****", id="after-escaped-vertical-tab"),
         pytest.param("'a\\u2028--token=abc'", "'a\\u2028--token=****", id="after-escaped-line-separator"),
@@ -156,6 +166,8 @@ def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -
         pytest.param("curl https://example.org && echo ok: done && git log --format=%an@%h", id="script-both-sides"),
         pytest.param("a @ https://example.invalid/a.whl, b @ https://example.invalid/b@v1", id="joined-requirements"),
         pytest.param("--deselect=tests/test_a.py::test[--token=1]", id="flag-inside-word"),
+        pytest.param("--args=prod,build-token=abc", id="dash-inside-word-after-comma"),
+        pytest.param("https://example.invalid/group/-/raw?token=abc", id="dash-url-path-segment"),
         pytest.param("C:\\new\\x-token=1", id="backslash-escape-not-whitespace"),
     ],
 )
@@ -186,3 +198,19 @@ def test_redact_argv_empty() -> None:
 )
 def test_redact_argv_masks_when_a_newline_precedes_the_keyword(argv: list[str], expected: list[str]) -> None:
     assert redact_argv(argv) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(
+            "value 'run --token=abc' cannot be transformed",
+            "value 'run --token=**** cannot be transformed",
+            id="inline-flag",
+        ),
+        pytest.param("bad https://user:pw@host/x  here", "bad https://*******@host/x  here", id="url-keeps-spacing"),
+        pytest.param("nothing secret here", "nothing secret here", id="plain"),
+    ],
+)
+def test_redact_text(text: str, expected: str) -> None:
+    assert redact_text(text) == expected

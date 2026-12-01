@@ -82,6 +82,41 @@ def test_argcomplete_project_from_typed_line(
     assert (tmp_path / "cwd" / "loaded").exists() is (inline_next_to == "cwd")
 
 
+@pytest.mark.parametrize(
+    ("arguments", "additional_configs"),
+    [
+        pytest.param("--conf='{project}/tox.ini' --", ("tox.ini",), id="long-conf"),
+        pytest.param("-c='{project}/tox.ini' --e", ("tox.ini",), id="short-conf"),
+        pytest.param("-c'{project}/tox.ini' --e", ("tox.ini",), id="attached-conf"),
+        pytest.param("--root='{project}' --", (), id="root"),
+        pytest.param("--conf '{project}/tox.ini' --", ("tox.ini",), id="separate-conf"),
+        pytest.param("--conf='{project}/tox.ini' -v", ("tox.ini",), id="current-short-option"),
+    ],
+)
+def test_argcomplete_keeps_completed_project_option(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    arguments: str,
+    additional_configs: tuple[str, ...],
+) -> None:
+    config = tmp_path / "selected project" / "tox.ini"
+    config.parent.mkdir()
+    config.touch()
+    for relative in additional_configs:
+        (tmp_path / relative).touch()
+    monkeypatch.chdir(tmp_path)
+    line = f"tox {arguments.format(project=config.parent.as_posix())}"
+    monkeypatch.setenv("_ARGCOMPLETE", "1")
+    monkeypatch.setenv("COMP_LINE", line)
+    monkeypatch.setenv("COMP_POINT", str(len(line)))
+    mocker.patch.object(argcomplete, "autocomplete", autospec=True)
+
+    source = get_options().source
+
+    assert source.path == config
+
+
 def test_argcomplete_missing_ignores_completion_request(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
     mocker.patch.dict("sys.modules", {"argcomplete": None})
     monkeypatch.setenv("_ARGCOMPLETE", "1")

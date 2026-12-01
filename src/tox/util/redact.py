@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "configparser",
     "itertools",
 ]
 
 import re
+from configparser import MissingSectionHeaderError, ParsingError
 from itertools import chain
 from typing import TYPE_CHECKING, Final
 
@@ -38,11 +40,12 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
     """.format(keywords="|".join(_SECRET_KEYWORDS)),
     re.VERBOSE | re.IGNORECASE | re.DOTALL,  # a newline before a keyword must not expose its value
 )
-# Compile once for command logging; broken quotes, semicolons, and line breaks can fuse flags into one token.
+# Compile once for command logging; broken quotes, list separators, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
     (?:
-        (?<! [^\s'"=;] )      # not after a word character, quote, equals sign, or semicolon
+        (?<! [\w\-/] )        # not inside a word, after a dash, or in a URL path segment
+        (?<! \w\[ )           # not in a bracketed test id such as test[--token=1]
         # or after whitespace that repr escaped, since argparse errors quote rejected values with repr
         | (?<= \\[tnr] )
         | (?<= \\x (?: 0[bc] | 1[c-f] | 85 | a0 ) )
@@ -68,6 +71,17 @@ def redact_value(name: str, value: str) -> str:
     if _SECRET_ENV_VAR_REGEX.match(name):
         return "*" * len(value)
     return value
+
+
+def redact_text(text: str) -> str:
+    """Redact the secrets in free text, such as an error message that quotes a configuration value.
+
+    :param text: the text to redact
+
+    :returns: the text with each space-separated word redacted as :func:`redact_argv` redacts an argument
+
+    """
+    return " ".join(redact_argv(text.split(" ")))
 
 
 def redact_argv(argv: Sequence[str]) -> list[str]:
@@ -107,9 +121,9 @@ def _redact_url_userinfo(token: str) -> str:
     )
 
 
-# Lenient clients, such as the urllib proxy handler, accept a raw / ? # or whitespace in userinfo that RFC 3986 asks to
-# percent-encode; a colon before the @ is what tells such credentials from an @ in a path or query. Whitespace on both
-# sides of the colon, or together with a /, more likely joins a URL to the next words of a script or message.
+# Lenient clients such as the urllib proxy handler accept a raw / ? # or whitespace in userinfo; a colon before the @
+# tells such credentials from an @ in a path or query. Whitespace on both sides of the colon, or with a /, more likely
+# joins a URL to the next words of a script or message.
 _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
         (?P<scheme> [a-zA-Z] [a-zA-Z0-9+.-]* :// )  # the URL scheme
@@ -130,7 +144,30 @@ _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
 )
 
 
+def redact_exception(exception: Exception) -> str:
+    """Describe an exception without the input text it quotes, which may hold secrets.
+
+    :param exception: the exception to describe
+
+    :returns: the representation of the exception, keeping only the position of the failure for decoding, encoding and
+        INI parsing errors
+
+    """
+    match exception:
+        case UnicodeError():
+            detail = str(exception)
+        case MissingSectionHeaderError():
+            detail = f"no section header at line {exception.lineno}"
+        case ParsingError():
+            detail = f"cannot parse line {', '.join(str(line_number) for line_number, _ in exception.errors)}"
+        case _:
+            return repr(exception)
+    return f"{type(exception).__name__}({detail!r})"
+
+
 __all__ = [
     "redact_argv",
+    "redact_exception",
+    "redact_text",
     "redact_value",
 ]

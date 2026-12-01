@@ -165,7 +165,7 @@ def test_show_config_unicode_decode_error_does_not_expose_input(
 
     outcome.assert_failed(code=-1)
     assert "private-config-marker" not in outcome.out + outcome.err
-    assert "UnicodeDecodeError at byte 21" in outcome.out
+    assert "codec can't decode byte 0xff in position 21: invalid start byte" in outcome.out
 
 
 def test_show_config_empty_install_command_exception(tox_project: ToxProjectCreator) -> None:

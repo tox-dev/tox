@@ -160,7 +160,7 @@ class TomlPyProject(Source):
     _Section: type[TomlSection] = TomlPyProjectSection
 
     def __init__(self, path: Path) -> None:
-        if path.name != self.FILENAME or not path.exists():
+        if not path.exists():
             raise ValueError
         self._content = tomllib.loads(path.read_text(encoding="utf-8-sig"))
         self._our_content = self._content

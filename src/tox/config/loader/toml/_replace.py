@@ -26,6 +26,7 @@ from tox.config.loader.api import apply_overrides_to_raw
 from tox.config.loader.ini.factor import active_factors
 from tox.config.loader.replacer import (
     Arguments,
+    ConfigDefault,
     HostText,
     MatchError,
     MatchExpression,
@@ -44,7 +45,7 @@ from tox.config.loader.stringify import stringify, stringify_reference
 from tox.config.set_env import SetEnvReference
 from tox.config.sets import EnvConfigSet
 from tox.config.types import Command, EnvList
-from tox.tox_env.python.pip.req.file import protect_env_variables
+from tox.tox_env.python.pip.req.file import protect_env_variables, spans_lines
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
 
@@ -222,7 +223,7 @@ class Unroll:
         result: Final[list[TomlTypes] | str] = _replace_glob_toml(self.conf, {**value, **resolved})
         if self.requirement_type is not None:
             for entry in result if isinstance(result, list) else [result]:
-                if isinstance(entry, str) and (entry != "".join(entry.splitlines()) or entry.endswith("\\")):
+                if isinstance(entry, str) and spans_lines(entry):
                     msg = "a globbed requirement path cannot contain a line break or end in a backslash"
                     raise ValueError(msg)
         return result
@@ -301,7 +302,7 @@ class TomlReplaceLoader(ReplaceReference):
         self.loader = loader
 
     @override
-    def __call__(self, value: str, conf_args: ConfigLoadArgs) -> str | None:
+    def __call__(self, value: str, conf_args: ConfigLoadArgs) -> str | ConfigDefault | None:
         # Searching inside brace content mistakes JSON fields for references.
         if match := _REFERENCE_PATTERN.match(value):
             settings = match.groupdict()
@@ -310,11 +311,14 @@ class TomlReplaceLoader(ReplaceReference):
             except KeyError:  # if the lookup failed replace - else keep
                 if (default := settings["default"]) is None:
                     return None  # keep original text, consistent with ini loader behavior
-                if not isinstance(value, HostText):
-                    return default
-                # A colon from a host value never starts the default.
-                colon: Final[int] = value.find_config(":", match.start("default") - 1)
-                return None if colon == -1 else value.fragment(colon + 1, match.end("default"))
+                start = match.start("default")
+                if isinstance(value, HostText):
+                    # A colon from a host value never starts the default.
+                    if (colon := value.find_config(":", start - 1)) == -1:
+                        return None
+                    start = colon + 1
+                    default = value.fragment(start, match.end("default"))
+                return ConfigDefault(text=default, start=start, start_is_offset=True)
         return None  # not a reference, such as the {} of a format string
 
     def _load_first_source(self, match: re.Match[str], conf_args: ConfigLoadArgs) -> str | None:

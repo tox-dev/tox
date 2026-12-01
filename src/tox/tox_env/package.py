@@ -103,7 +103,7 @@ class PackageToxEnv(ToxEnv, ABC):
         if work_dir_link_error(self.core, self.options) is None:
             self._file_lock = FileLock(env_dir / "file.lock")
             if not env_dir.is_symlink():
-                ensure_tox_dir(env_dir)
+                ensure_tox_dir(env_dir, self.core.get("tox_root", Path))
         self.conf.add_config(
             keys=["package_root", "setupdir"],
             of_type=Path,

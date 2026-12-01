@@ -16,7 +16,7 @@ from packaging.requirements import Requirement
 
 from tox.util.typing_compat import override
 
-from .req.file import ParsedRequirement, ReqFileLines, RequirementsFile, unprotect_env_variables
+from .req.file import ParsedRequirement, ReqFileLines, RequirementsFile, spans_lines, unprotect_env_variables
 
 _UNESCAPED_SPACE_RE: Final[re.Pattern[str]] = re.compile(
     r"""
@@ -57,11 +57,9 @@ class _PythonRequirementsFile(RequirementsFile):
         super().__init__(root / "tox.ini", constraint=self._CONSTRAINT, environment_provider=environment_provider)
         if isinstance(raw, list):
             for item in raw:
-                if isinstance(item, Requirement):
-                    entry = str(item)
-                    if entry != "".join(entry.splitlines()) or any(line.endswith("\\") for line in entry.splitlines()):
-                        msg = "a requirement entry cannot contain a line break or end in a backslash"
-                        raise ValueError(msg)
+                if isinstance(item, Requirement) and spans_lines(str(item)):
+                    msg = "a requirement entry cannot contain a line break or end in a backslash"
+                    raise ValueError(msg)
         self._raw = self._normalize_raw(raw if isinstance(raw, str) else "\n".join(str(i) for i in raw))
         self._unroll: tuple[list[str], list[str]] | None = None
         self._req_parser_: RequirementsFile | None = None
@@ -244,8 +242,8 @@ class _PythonRequirementsFile(RequirementsFile):
         return None
 
     def _command_line(self, line: str) -> Iterator[str]:
-        # pip splits only the options of a line and drops its comment, while a command splits all of its text and
-        # knows no comment, so the requirement is escaped there to stay the one argument it is for pip
+        # pip splits only a line's options and drops its comment, but a command splits all its text, so escape the
+        # requirement to keep it one argument
         for _, content in self._ignore_comments(enumerate([line])):
             requirement, options = self._break_args_options(content)
             yield " ".join(part for part in (requirement and self._escape(requirement), options) if part)

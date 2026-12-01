@@ -1,0 +1,2 @@
+On Python 3.11.0–3.11.3, extract a source distribution the way the ``data`` tar filter does: ignore archived owners,
+strip unsafe permissions, normalize paths and refuse special files and hard links to non-regular files.

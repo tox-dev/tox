@@ -8,6 +8,7 @@ __lazy_modules__ = [
     "tox.config.loader.api",
     "tox.config.loader.ini",
     "tox.config.source.ini_section",
+    "tox.util.redact",
 ]
 
 import logging
@@ -21,6 +22,7 @@ from platformdirs import user_config_dir
 from tox.config.loader.api import ConfigLoadArgs
 from tox.config.loader.ini import IniLoader
 from tox.config.source.ini_section import CORE
+from tox.util.redact import redact_exception
 
 if TYPE_CHECKING:
     from types import UnionType
@@ -62,7 +64,7 @@ class IniConfig:
                 self._parse_config_file()
             except Exception as exception:  # ruff:ignore[blind-except]  # failure must not stop run
                 logging.error(  # ruff:ignore[error-instead-of-exception]  # expected error log
-                    "failed to read config file %s because %r", self.config_file, exception
+                    "failed to read config file %s because %s", self.config_file, redact_exception(exception)
                 )
                 self.has_config_file = None
 

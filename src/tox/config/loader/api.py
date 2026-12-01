@@ -23,7 +23,7 @@ from tox.plugin import impl
 from tox.report import HandledError
 from tox.tox_env.errors import Skip
 from tox.tox_env.python.pip.req_file import PythonDeps
-from tox.util.redact import redact_argv
+from tox.util.redact import redact_argv, redact_text
 from tox.util.typing_compat import override
 
 from .convert import Convert, Factory
@@ -346,7 +346,7 @@ def _handle_bad_value(key: str, args: ConfigLoadArgs) -> Generator[None]:
     except (HandledError, MatchError, Skip):  # already reported, or control flow the callers handle
         raise
     except Exception as exception:  # a bad value is a user error, report it without a traceback
-        msg = f"failed to load {args.env_name or 'core'}.{key}: {exception}"
+        msg = f"failed to load {args.env_name or 'core'}.{key}: {redact_text(str(exception))}"
         raise HandledError(msg) from exception
 
 

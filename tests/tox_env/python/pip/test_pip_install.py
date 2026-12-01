@@ -180,6 +180,10 @@ def test_pip_install_no_binary_on_separate_lines(tox_project: ToxProjectCreator)
             {"tox.toml": '[env_run_base]\npackage="skip"\ndeps=["{env:MISSING:a=={env:VERSION}}"]'},
             id="nested-default",
         ),
+        pytest.param(
+            {"tox.toml": '[env_run_base]\npackage="skip"\ndeps=["{env:MISSING:--trusted-host host:{env:VERSION}}"]'},
+            id="nested-default-after-delimiter",
+        ),
         pytest.param({"tox.ini": "[testenv]\npackage=skip\ndeps=\n a=={env:VERSION}\n -c c.txt"}, id="ini"),
     ],
 )
@@ -255,12 +259,17 @@ def test_pip_install_path_reference_cannot_add_line(
     [
         pytest.param({"tox.toml": '[env_run_base]\npackage="skip"\ndeps="a"\nconstraints=["{env:C}.txt"]'}, id="toml"),
         pytest.param({"tox.ini": "[testenv]\npackage=skip\ndeps=a\nconstraints={env:C}.txt"}, id="ini"),
+        pytest.param(
+            {"tox.ini": "[testenv]\npackage=skip\ndeps=a\nconstraints={env:MISSING:file:{env:C}}"},
+            id="nested-default-after-delimiter",
+        ),
     ],
 )
 def test_pip_install_constraints_substitution_cannot_add_line(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, files: dict[str, str]
 ) -> None:
     monkeypatch.setenv("C", "c.txt\nd")
+    monkeypatch.delenv("MISSING", raising=False)
     project: Final[ToxProject] = tox_project({**files, "c.txt": "", "d.txt": ""})
     execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
@@ -330,6 +339,48 @@ def test_pip_install_constraints_substitution_cannot_add_option(
 
     result.assert_failed()
     assert "a requirement substitution cannot change pip options" in result.out
+
+
+_PATH_VERSIONS: Final[list[pytest.ParameterSet]] = [
+    pytest.param("=x/../../planted", id="arbitrary-equality-path"),
+    pytest.param("=x\\..\\planted", id="arbitrary-equality-windows-path"),
+    pytest.param("1.0+x.zip", id="local-version-archive"),
+]
+
+
+@pytest.mark.parametrize("version", _PATH_VERSIONS)
+def test_pip_install_deps_version_cannot_name_path(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    monkeypatch.setenv("VERSION", version)
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": '[env_run_base]\npackage="skip"\ndeps=["setuptools=={env:VERSION}"]'
+    })
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
+
+    result.assert_failed()
+    assert f"pip would install setuptools=={version} from a local path" in result.out
+    assert execute_calls.call_count == 0
+
+
+@pytest.mark.parametrize("version", _PATH_VERSIONS)
+def test_pip_install_pkg_env_deps_version_cannot_name_path(
+    tox_project: ToxProjectCreator, demo_pkg_setuptools: Path, monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    monkeypatch.setenv("VERSION", version)
+    project: Final[ToxProject] = tox_project(
+        {"tox.ini": "[testenv]\npackage=editable-legacy\n[testenv:.pkg]\ndeps=setuptools=={env:VERSION}"},
+        base=demo_pkg_setuptools,
+    )
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"pip would install setuptools=={version} from a local path" in result.out
+    assert [call[0][3].run_id for call in execute_calls.call_args_list] == ["install_requires"]
 
 
 @pytest.mark.parametrize(
@@ -462,6 +513,88 @@ def test_pip_install_deps_substitution_cannot_replace_static_option(
 
     result.assert_failed()
     assert "a requirement substitution cannot change pip options" in result.out
+
+
+_DEFAULT_TOML: Final[str] = '[env_run_base]\npackage="skip"\ndeps=["WRAPPER", "pkg"]'
+_DEFAULT_INI: Final[str] = "[testenv]\npackage=skip\ndeps=\n WRAPPER\n pkg"
+_DEFAULT_FACTOR_TOML: Final[str] = (
+    '[env_base.py]\nfactors=[{group=["a","b"]}]\npackage="skip"\ndeps=["WRAPPER", "pkg"]\n'
+    '[env.py]\npackage="skip"\ndeps=["WRAPPER", "pkg"]'
+)
+_DEFAULT_WRAPPERS: Final[list[pytest.ParameterSet]] = [
+    pytest.param("tox.toml", _DEFAULT_TOML, "{env:MISSING:DEFAULT}", "py", id="toml-env"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{env:MISSING:DEFAULT}", "py", id="ini-env"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{posargs:DEFAULT}", "py", id="posargs"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{glob:missing/*:DEFAULT}", "py", id="glob"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{factor:missing:DEFAULT}", "py", id="factor"),
+    pytest.param("tox.toml", _DEFAULT_FACTOR_TOML, "{factor:missing:DEFAULT}", "py-a", id="factor-unknown-label"),
+    pytest.param("tox.toml", _DEFAULT_FACTOR_TOML, "{factor:group:DEFAULT}", "py", id="factor-inactive-label"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{missing:DEFAULT}", "py", id="ini-reference"),
+    pytest.param("tox.ini", _DEFAULT_INI, "{[testenv:other]missing:DEFAULT}", "py", id="ini-env-reference"),
+    pytest.param("tox.toml", _DEFAULT_TOML, "{[env_run_base]missing:DEFAULT}", "py", id="toml-reference"),
+]
+
+
+@pytest.mark.parametrize(("filename", "config", "wrapper", "env"), _DEFAULT_WRAPPERS)
+@pytest.mark.parametrize(
+    ("default", "part"),
+    [
+        pytest.param("--trusted-host host:{env:PART}", "443 --extra-index-url=https://other/simple", id="delimiter"),
+        pytest.param("--index-url https://host/{env:PART}/simple", "a\t--extra-index-url=https://other", id="tab"),
+    ],
+)
+def test_pip_install_deps_default_substitution_cannot_add_option(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    config: str,
+    wrapper: str,
+    env: str,
+    default: str,
+    part: str,
+) -> None:
+    monkeypatch.setenv("PART", part)
+    monkeypatch.delenv("MISSING", raising=False)
+    project: Final[ToxProject] = tox_project({filename: config.replace("WRAPPER", wrapper.replace("DEFAULT", default))})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", env, "-k", "deps")
+
+    result.assert_failed()
+    assert "a requirement substitution cannot change pip options" in result.out
+
+
+@pytest.mark.parametrize(("filename", "config", "wrapper", "env"), _DEFAULT_WRAPPERS)
+def test_pip_install_deps_default_substitution_keeps_options(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, filename: str, config: str, wrapper: str, env: str
+) -> None:
+    monkeypatch.setenv("PART", "443")
+    monkeypatch.delenv("MISSING", raising=False)
+    deps: Final[str] = wrapper.replace("DEFAULT", "--trusted-host host:{env:PART}")
+
+    result: Final[ToxRunOutcome] = tox_project({filename: config.replace("WRAPPER", deps)}).run(
+        "c", "-e", env, "-k", "deps"
+    )
+
+    result.assert_success()
+    assert "--trusted-host host:443" in result.out
+
+
+@pytest.mark.parametrize(
+    ("ref", "suffix"),
+    [
+        pytest.param("missing:", "pkg", id="after-substitution"),
+        pytest.param("missing:p", "kg", id="within-substitution"),
+    ],
+)
+def test_pip_install_deps_reference_default_starts_in_substitution(
+    tox_project: ToxProjectCreator, ref: str, suffix: str
+) -> None:
+    result: Final[ToxRunOutcome] = tox_project({
+        "tox.ini": f"[base]\nref=\n[testenv]\npackage=skip\ndeps={{{{[base]ref}}{suffix}}}"
+    }).run("c", "-e", "py", "-k", "deps", "-x", f"base.ref={ref}")
+
+    result.assert_success()
+    assert "deps = pkg" in result.out
 
 
 @pytest.mark.timeout(5)
@@ -1154,6 +1287,43 @@ def test_force_dep_applies_to_package_deps(
     assert calls == [[forced]]
 
 
+def test_force_dep_version_cannot_name_path(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    proj = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=wheel",
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+            "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: wheel\n"),
+        },
+    )
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result = proj.run("le", "-e", "py", "--force-dep", "wheel===x/../../planted")
+
+    result.assert_failed()
+    assert "pip would install wheel===x/../../planted from a local path" in result.out
+    assert "install_package_deps" not in [i[0][3].run_id for i in execute_calls.call_args_list]
+
+
+def test_package_dep_local_archive_name_kept(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    proj = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=wheel",
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+            "build.py": build.replace(
+                "Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: dep-1.0-py3-none-any.whl\n"
+            ),
+        },
+    )
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    proj.run("le", "-e", "py").assert_success()
+
+    calls = [i[0][3].cmd[5:] for i in execute_calls.call_args_list if i[0][3].run_id == "install_package_deps"]
+    assert calls == [["dep-1.0-py3-none-any.whl"]]
+
+
 def test_pkg_env_dep_remove_recreate(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     toml = (demo_pkg_inline / "pyproject.toml").read_text()
     proj = tox_project(
@@ -1393,8 +1563,41 @@ def test_pip_install_secret_recreate_warning(secret_requirements_project: ToxPro
 
     result.assert_success()
     assert "recreate env because " in result.out
-    assert "https://ci:*********@host/" in result.out
+    assert "https://************@host/" in result.out
     assert "magic-one" not in result.out
+
+
+@pytest.mark.parametrize(
+    ("deps", "reason"),
+    [
+        pytest.param(
+            "a\n -i https://ci:{env:INDEX_TOKEN}@host/simple",
+            "changed install flag(s) removed index_url=['https://************@host/simple'] "
+            "added index_url=['https://************@host/simple']",
+            id="index-url",
+        ),
+        pytest.param(
+            "lib @ https://ci:{env:INDEX_TOKEN}@host/lib.whl",
+            "requirements removed: lib @ https://************@host/lib.whl",
+            id="direct-url",
+        ),
+    ],
+)
+def test_pip_install_env_secret_recreate_warning(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, deps: str, reason: str
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[testenv:py]\ndeps={deps}\nskip_install=true"})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("INDEX_TOKEN", "magic-one")
+    project.run("r").assert_success()
+    monkeypatch.setenv("INDEX_TOKEN", "magic-two")
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_success()
+    assert f"recreate env because {reason}" in result.out
+    assert "magic-one" not in result.out
+    assert "magic-two" not in result.out
 
 
 def test_constrain_package_deps_keeps_secret_env_var(
@@ -1412,6 +1615,80 @@ def test_constrain_package_deps_keeps_secret_env_var(
 
     result.assert_success()
     assert (project.path / ".tox" / "py" / "constraints.txt").read_text() == "https://ci:magic@host/a.whl\nb<2"
+
+
+@pytest.mark.parametrize(
+    "channel",
+    [
+        pytest.param("x\n--index-url=https://other/", id="line-feed"),
+        pytest.param("x\r--index-url=https://other/", id="carriage-return"),
+        pytest.param("x\u2028--index-url=https://other/", id="line-separator"),
+        pytest.param("x\f--index-url=https://other/", id="form-feed"),
+        pytest.param("x\\", id="trailing-backslash"),
+    ],
+)
+def test_constrain_package_deps_rejects_multiline_constraint(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, channel: str
+) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\ndeps=-r r.txt\nskip_install=true\nconstrain_package_deps=true\npass_env=CHANNEL",
+        "r.txt": "https://host/a.whl?channel=${CHANNEL}",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CHANNEL", channel)
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    assert "a constraint cannot contain a line break, end in a backslash or start with a pip option" in result.out
+    assert not (project.path / ".tox" / "py" / "constraints.txt").exists()
+
+
+@pytest.mark.parametrize(
+    "freeze_output",
+    [
+        pytest.param(
+            "a @ https://host/a.whl?channel=x\u2028--index-url=https://other/\n".encode(), id="line-separator"
+        ),
+        pytest.param(b"a @ https://host/a.whl?channel=x\f--index-url=https://other/\n", id="form-feed"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\r--index-url=https://other/\n", id="carriage-return"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\\\n", id="trailing-backslash"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\n--index-url=https://other/\n", id="line-feed"),
+        pytest.param(b"a @ https://host/a.whl?channel=x\n -e x --index-url=https://other/\n", id="indented-option"),
+    ],
+)
+def test_frozen_constraints_reject_multiline_constraint(tox_project: ToxProjectCreator, freeze_output: bytes) -> None:
+    project: Final[ToxProject] = tox_project({"tox.toml": _frozen_constraints_toml(freeze_output)})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    assert "a constraint cannot contain a line break, end in a backslash or start with a pip option" in result.out
+    assert not (project.path / ".tox" / "py" / "constraints.txt").exists()
+
+
+def _frozen_constraints_toml(freeze_output: bytes) -> str:
+    freeze_cmd: Final[str] = f"import sys; sys.stdout.buffer.write({freeze_output!r})"
+    return (
+        '[env_run_base]\ndeps = ["a"]\nskip_install = true\nconstrain_package_deps = true\n'
+        f'use_frozen_constraints = true\nlist_dependencies_command = ["python", "-c", {json.dumps(freeze_cmd)}]\n'
+    )
+
+
+def test_frozen_constraints_written_as_utf8_lines(tox_project: ToxProjectCreator) -> None:
+    # written in cp1252, the bytes of "â€¨" decode in pip as U+2028, a line break
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": _frozen_constraints_toml("a @ https://host/a.whl?x=\u00e2\u20ac\u00a8\r\n-e b\r\n".encode())
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r").assert_success()
+
+    assert (project.path / ".tox" / "py" / "constraints.txt").read_text(encoding="utf-8").splitlines() == [
+        "a @ https://host/a.whl?x=\u00e2\u20ac\u00a8",
+        "-e b",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1449,6 +1726,35 @@ def test_pip_install_missing_nested_file_redacts_secret(
 
     result.assert_failed()
     assert expected in result.out
+    assert "magic" not in result.out
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        pytest.param("deps", "-r ${PRIVATE_URL}", id="deps"),
+        pytest.param("constraints", "${PRIVATE_URL}", id="constraints"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("url", "scheme"),
+    [
+        pytest.param("ftp://ci:magic@host/c.txt", "ftp", id="ftp"),
+        pytest.param("git+https://ci:magic@host/c.txt", "git+https", id="git-https"),
+    ],
+)
+def test_pip_install_unsupported_url_scheme_redacts_secret(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, field: str, value: str, url: str, scheme: str
+) -> None:
+    monkeypatch.setenv("PRIVATE_URL", url)
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": f"[testenv]\npackage=skip\npass_env=PRIVATE_URL\n{field}={value}"
+    })
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    assert f"unsupported URL scheme {scheme} for requirements file {'*' * len(url)}" in result.out
     assert "magic" not in result.out
 
 

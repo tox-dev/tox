@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from configparser import ConfigParser
 
+    from tox.pytest import MonkeyPatch, ToxProjectCreator
+
 
 def test_ini_loader_keys(mk_ini_conf: Callable[[str], ConfigParser]) -> None:
     core = IniSection(None, "tox")
@@ -74,3 +76,40 @@ def test_ini_loader_strip_comments(mk_ini_conf: Callable[[str], ConfigParser], c
     loader = IniLoader(core, mk_ini_conf(f"[tox]\na={case}"), [], core_section=core)
     outcome = loader.load(key="a", of_type=str, conf=None, factory=None, args=args)
     assert outcome == result
+
+
+def test_ini_loader_replace_decode_error_does_not_expose_input(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=PATH={env_bin_dir}\ncommands=python -c pass"})
+    pyvenv_cfg = project.path / ".tox" / "py" / "pyvenv.cfg"
+    pyvenv_cfg.parent.mkdir(parents=True)
+    pyvenv_cfg.write_bytes(b"private-config-marker\xff")
+
+    outcome = project.run("r", "-e", "py")
+
+    outcome.assert_failed(code=1)
+    assert "private-config-marker" not in outcome.out
+    assert outcome.out.splitlines()[0] == (
+        "py: replace failed in py.set_env with "
+        "UnicodeDecodeError(\"'utf-8' codec can't decode byte 0xff in position 21: invalid start byte\")"
+    )
+
+
+def test_ini_loader_replace_encode_error_does_not_expose_input(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("INDEX_TOKEN", "private-token-marker")
+    monkeypatch.setenv("CI_BRANCH", "dev\udce9")
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\n"
+        "deps=sdk @ https://ci:{env:INDEX_TOKEN}@pkgs.example/{env:CI_BRANCH}/sdk.whl\n"
+        "[testenv:unit]\n[testenv:vendor]\ndeps=\ncommands=python -c pass {[testenv:unit]deps}"
+    })
+
+    outcome = project.run("r", "-e", "vendor")
+
+    outcome.assert_failed(code=1)
+    assert "private-token-marker" not in outcome.out
+    assert outcome.out.splitlines()[0] == (
+        "vendor: replace failed in vendor.commands with UnicodeEncodeError("
+        "\"'utf-8' codec can't encode character '\\\\udce9' in position 54: surrogates not allowed\")"
+    )

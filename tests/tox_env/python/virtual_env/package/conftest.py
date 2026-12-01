@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+import tarfile
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
@@ -9,6 +10,24 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+
+@pytest.fixture(
+    params=[
+        pytest.param(
+            "data_filter",
+            id="data-filter",
+            marks=pytest.mark.skipif(not hasattr(tarfile, "data_filter"), reason="tarfile data filter unavailable"),
+        ),
+        pytest.param("fallback", id="fallback"),
+    ],
+)
+def extract_mode(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    if request.param == "fallback":
+        # Exercise the fallback even when tarfile provides its own filter.
+        if hasattr(tarfile.TarFile, "extraction_filter"):
+            monkeypatch.setattr(tarfile.TarFile, "extraction_filter", staticmethod(tarfile.fully_trusted_filter))
+        monkeypatch.delattr(tarfile, "data_filter", raising=False)
 
 
 @pytest.fixture(scope="session")
