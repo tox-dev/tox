@@ -802,6 +802,58 @@ def test_shebang_resolved_from_request_cwd(
     assert instance.cmd == ["/bin/sh", str(tmp_path / "project" / "scripts" / "s"), "--magic"]
 
 
+@pytest.mark.parametrize(
+    ("cmd", "path", "found_in"),
+    [
+        pytest.param("tool", "{on_path}", "on_path", id="bare-name"),
+        pytest.param("tool.EXE", "{on_path}", "on_path", id="name-with-extension"),
+        pytest.param("tool", "{pathsep}{on_path}", "on_path", id="empty-path-entry"),
+        pytest.param("tool", ".", "start", id="explicit-dot-path-entry"),
+    ],
+)
+def test_windows_lookup_searches_only_path(
+    tmp_path: Path, monkeypatch: MonkeyPatch, mocker: MockerFixture, cmd: str, path: str, found_in: str
+) -> None:
+    mocker.patch.object(execute, "sys", mocker.create_autospec(sys, platform="win32"))
+    for folder in ("start", "on_path"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "tool.EXE").touch()
+    monkeypatch.chdir(tmp_path / "start")
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=[cmd],
+        cwd=tmp_path,
+        env={
+            "PATH": path.format(on_path=tmp_path / "on_path", pathsep=os.pathsep),
+            "PATHEXT": os.pathsep.join((".COM", ".EXE")),
+        },
+        stdin=StdinSource.OFF,
+        run_id="",
+        allow=["tool*"],
+    )
+    writer: Final[MockType] = mocker.create_autospec(SyncWrite)
+    instance: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
+        request, mocker.create_autospec(ExecuteOptions), writer, writer
+    )
+
+    assert instance.cmd == [str(tmp_path / found_in / "tool.EXE")]
+
+
+def test_windows_name_missing_from_path_is_not_started(
+    tmp_path: Path, monkeypatch: MonkeyPatch, mocker: MockerFixture
+) -> None:
+    mocker.patch.object(execute, "sys", mocker.create_autospec(sys, platform="win32"))
+    popen: Final[MockType] = mocker.patch.object(execute, "Popen", autospec=True)
+    (tmp_path / "tool.EXE").touch()
+    monkeypatch.chdir(tmp_path)
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=["tool"], cwd=tmp_path, env={"PATH": str(tmp_path / "missing")}, stdin=StdinSource.OFF, run_id=""
+    )
+    writer: Final[SyncWrite] = SyncWrite("out", None)
+
+    with LocalSubProcessExecuteInstance(request, ExecuteOptions(_create_mock_env(mocker)), writer, writer) as status:
+        assert (status.exit_code, popen.call_count) == (errno.ENOENT, 0)
+
+
 @pytest.mark.parametrize("key", [pytest.param("COLUMNS", id="columns"), pytest.param("ROWS", id="rows")])
 def test_local_execute_does_not_overwrite(key: str, mocker: MockerFixture) -> None:
     mocker.patch("shutil.get_terminal_size", autospec=True, return_value=(101, 102))

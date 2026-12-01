@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "logging",
     "pathlib",
     "tox.report",
+    "tox.util.path",
     "tox.util.redact",
     f"{__spec__.parent}.source.api",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, TypeVar, cast
 
 from tox.report import HandledError
+from tox.util.path import ForeignLinkError, ensure_no_foreign_link
 from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
@@ -94,11 +96,19 @@ class Config:
 
         :returns: the configuration object
 
+        :raises HandledError: when the ``--workdir`` path passes through a link another account can retarget
+
         """
         # root is the project root, where the configuration file is at
         # work dir is where we put our own files
         root: Path = source.path.parent if parsed.root_dir is None else parsed.root_dir
         work_dir: Path = source.path.parent if parsed.work_dir is None else parsed.work_dir
+        if parsed.work_dir is not None:
+            # resolving below would hide a link another account planted, such as a fixed name under /tmp
+            try:
+                ensure_no_foreign_link(work_dir)
+            except ForeignLinkError as exception:
+                raise HandledError(str(exception)) from exception
         # if these are relative we need to expand them them to ensure paths built on this can resolve independent on cwd
         root = root.resolve()
         work_dir = work_dir.resolve()

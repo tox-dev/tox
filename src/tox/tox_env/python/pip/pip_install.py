@@ -19,6 +19,7 @@ __lazy_modules__ = [
     "urllib.error",
     "urllib.parse",
     f"{__spec__.parent}.req.file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
+    f"{__spec__.parent}.req.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -50,6 +51,7 @@ from tox.tox_env.python.pylock import Pylock
 from tox.util.typing_compat import override
 
 from .req.file import spans_lines
+from .req.util import reads_as_path
 from .req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
@@ -463,7 +465,7 @@ class Pip(PythonInstallerListDependencies):
         config_settings: dict[str, str] = {}
         for arg in arguments:
             if isinstance(arg, Requirement):
-                groups["req"].append(str(arg))
+                groups["req"].append(_requirement_arg(arg))
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
                 groups["pkg"].append(str(arg.path))
@@ -481,7 +483,7 @@ class Pip(PythonInstallerListDependencies):
         forced: dict[NormalizedName, Requirement] = {
             canonicalize_name(r.name): r for r in getattr(self._env.options, "force_dep", [])
         }
-        return [str(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
+        return [_requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
 
     def _install_new_deps(self, req: list[str], old_req: list[str], req_of_type: str) -> None:
         if miss := sorted(
@@ -507,6 +509,14 @@ class Pip(PythonInstallerListDependencies):
             # we intentionally ignore constraints when installing the package itself
             # https://github.com/tox-dev/tox/issues/3550
             self._execute_installer(install_args, of_type)
+
+
+def _requirement_arg(requirement: Requirement) -> str:
+    arg: Final[str] = str(requirement)
+    if requirement.specifier and reads_as_path(arg):
+        msg: Final[str] = f"pip would install {arg} from a local path instead of a release"
+        raise Fail(msg)
+    return arg
 
 
 __all__ = [

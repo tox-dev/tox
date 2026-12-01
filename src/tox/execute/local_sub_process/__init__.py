@@ -20,6 +20,7 @@ __lazy_modules__ = [
     f"{__spec__.parent}.read_via_thread_windows",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
+import errno
 import fnmatch
 import logging
 import os
@@ -127,6 +128,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         super().__init__(request, options, out, err)
         self.process: Popen[bytes] | None = None
         self._cmd: list[str] | None = None
+        self._lookup_error: FileNotFoundError | None = None
         self._read_stderr: ReadViaThread | None = None
         self._read_stdout: ReadViaThread | None = None
         self._file_no_generators: list[Generator[int, Popen[bytes], None]] = []
@@ -154,6 +156,8 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
             cmd = batch_file_command_line(resolved_cmd[0], resolved_cmd[1:])
             executable = str(Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "cmd.exe")
         try:
+            if self._lookup_error is not None:
+                raise self._lookup_error
             self.process = process = Popen(
                 cmd,
                 executable=executable,
@@ -220,8 +224,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
     def cmd(self) -> Sequence[str]:
         if self._cmd is None:
             base = self.request.cmd[0]
-            lookup, path = self._search_target(base)
-            if (executable := shutil.which(lookup, path=path)) is None:
+            if (executable := self._which(base)) is None:
                 cmd = self.request.cmd  # if failed to find leave as it is
             else:
                 self._check_allowed(base, executable)
@@ -229,15 +232,28 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
             self._cmd = cmd
         return self._cmd
 
-    def _search_target(self, base: str) -> tuple[str, str]:
-        lookup, path = base, self.request.env["PATH"]
-        if sys.platform != "win32":
-            # The allowlist and shebang checks must inspect the file the child runs.
-            cwd = self.request.cwd.absolute()
-            if os.sep in base:
-                lookup = str(cwd / base)
-            path = os.pathsep.join(str(cwd / entry) for entry in path.split(os.pathsep))
-        return lookup, path
+    def _which(self, base: str) -> str | None:
+        path = self.request.env["PATH"]
+        if sys.platform == "win32":
+            return self._which_on_windows_path(base, path) if Path(base).name == base else shutil.which(base, path=path)
+        # The allowlist and shebang checks must inspect the file the child runs.
+        cwd = self.request.cwd.absolute()
+        lookup = str(cwd / base) if os.sep in base else base
+        return shutil.which(lookup, path=os.pathsep.join(str(cwd / entry) for entry in path.split(os.pathsep)))
+
+    def _which_on_windows_path(self, base: str, path: str) -> str | None:
+        # shutil.which searches the current directory before PATH on Windows, and Python 3.11 ignores the
+        # NoDefaultCurrentDirectoryInExePath opt-out, so a program in the directory tox starts from would win.
+        extensions = [ext for ext in self.request.env.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if ext]
+        has_extension = base.upper().endswith(tuple(ext.upper() for ext in extensions))
+        names = [base] if has_extension else [base + ext for ext in extensions]
+        for entry in filter(None, path.split(os.pathsep)):
+            for name in names:
+                if (candidate := Path(entry).absolute() / name).is_file():
+                    return str(candidate)
+        # CreateProcess would search the application and current directories for a name PATH lacks.
+        self._lookup_error = FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), base)
+        return None
 
     def _check_allowed(self, base: str, executable: str) -> None:
         if self.request.allow is None:
