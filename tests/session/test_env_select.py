@@ -472,8 +472,6 @@ _MINOR: Final[int] = sys.version_info.minor
     [
         pytest.param(f"3.{_MINOR}", id="f-quote-3-dot-open-underscore-minor-close-quote"),
         pytest.param(f"3.{_MINOR}-cov", id="f-quote-3-dot-open-underscore-minor-close-dash-cov-quote"),
-        pytest.param("3-cov", id="3-dash-cov"),
-        pytest.param("3", id="3"),
         pytest.param(f"py3.{_MINOR}", id="f-quote-py3-dot-open-underscore-minor-close-quote"),
         pytest.param(f"py3{_MINOR}-cov", id="f-quote-py3-open-underscore-minor-close-dash-cov-quote"),
         pytest.param(f"py3.{_MINOR}-cov", id="f-quote-py3-dot-open-underscore-minor-close-dash-cov-quote"),
@@ -534,7 +532,21 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
 
 
 @pytest.mark.parametrize(
-    "env_name", ["py3.12.1", "3.12.1", "3.12.0t", "py3.11.4-lint", "py3121", "py31234", "py3.123", "312", "4.1", "7"]
+    "env_name",
+    [
+        "py3.12.1",
+        "3.12.1",
+        "3.12.0t",
+        "py3.11.4-lint",
+        "py3121",
+        "py31234",
+        "py3.123",
+        "312",
+        "4.1",
+        "7",
+        "3",
+        "3-lint",
+    ],
 )
 def test_undeclared_patch_version_env_rejected(lint_only_project: ToxProject, env_name: str) -> None:
     outcome = lint_only_project.run("c", "-e", env_name)
