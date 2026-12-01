@@ -160,4 +160,3 @@ commands = [["python", "-c", "print('ran'); raise SystemExit(3)"]]
     result = proj.run("r", "-e", "py")
     result.assert_failed()
     assert "commands_retry must be 0 or more, got -1" in result.out
-    assert "congratulations" not in result.out

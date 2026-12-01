@@ -316,8 +316,7 @@ class RunToxEnv(ToxEnv, ABC):
 
 
 def _validate_commands_retry(value: int) -> int:
-    # a negative count would leave no attempt at all, so no command would run
-    # and the environment would still pass
+    # a negative count leaves no attempt, so no command would run and the environment would still pass
     if value < 0:
         msg = f"commands_retry must be 0 or more, got {value}"
         raise Fail(msg)
