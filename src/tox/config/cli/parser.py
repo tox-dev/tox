@@ -576,7 +576,8 @@ def _add_core_arguments(parser: ArgumentParser) -> None:
         dest="exit_and_dump_after",
         metavar="seconds",
         default=0,
-        type=int,
+        type=_non_negative_int,
+        of_type=int,
         help="dump tox threads after n seconds and exit the app - useful to debug when tox hangs, 0 means disabled",
     )
     parser.add_argument(
@@ -654,6 +655,19 @@ def _add_verbosity_flags(parser: ArgumentParser) -> None:
         default=DEFAULT_VERBOSITY,
     )
     verbosity.add_argument("-q", "--quiet", action="count", dest="quiet", help="decrease verbosity", default=0)
+
+
+def _non_negative_int(value: str) -> int:
+    # Parse an integer that must not be negative.
+    #
+    # ``faulthandler.dump_traceback_later`` only accepts a positive timeout, so a negative value used to escape the
+    # argument parser and fail deep in :func:`tox.run.setup_state` with ``ValueError: timeout must be greater than 0``
+    # instead of a usage error.
+    result = int(value)
+    if result < 0:
+        msg = "must not be negative"
+        raise argparse.ArgumentTypeError(msg)
+    return result
 
 
 class HelpFormatter(ArgumentDefaultsHelpFormatter):

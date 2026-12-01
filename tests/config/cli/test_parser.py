@@ -256,3 +256,21 @@ def test_parser_unknown_secret_flag_masked(capsys: CaptureFixture) -> None:
     assert "--api-token=*******" in err
     assert err.endswith("hint: if you tried to pass arguments to a command use -- to separate them from tox ones\n")
     assert "hunter2" not in err
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [pytest.param("0", 0, id="disabled"), pytest.param("5", 5, id="positive")],
+)
+def test_parser_exit_and_dump_after_accepts_non_negative(value: str, expected: int) -> None:
+    result = ToxParser.base().parse_args(["--exit-and-dump-after", value], Parsed())
+    assert result.exit_and_dump_after == expected
+
+
+def test_parser_exit_and_dump_after_rejects_negative(capsys: CaptureFixture) -> None:
+    parser = ToxParser.base()
+    with pytest.raises(SystemExit) as context:
+        parser.parse_args(["--exit-and-dump-after=-1"], Parsed())
+    assert context.value.code == 2
+    err: Final[str] = capsys.readouterr().err
+    assert "argument --exit-and-dump-after: must not be negative" in err
