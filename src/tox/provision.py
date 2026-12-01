@@ -278,7 +278,7 @@ def run_provision(name: str, state: State) -> int:
     if link_msg := work_dir_link_error(tox_env.core, tox_env.options):
         raise HandledError(link_msg)
     # virtualenv builds the provisioning environment inside it, and fails with a traceback when a file is in the way
-    ensure_tox_dir(tox_env.core["work_dir"])
+    ensure_tox_dir(tox_env.core["work_dir"], tox_env.core["tox_root"])
     env_dir: Final[Path] = tox_env.env_dir
     logging.info("will run in a automatically provisioned python environment under %s", env_dir)
     # setup replaces or refuses a link at the environment directory; locking first would create the lock in its target

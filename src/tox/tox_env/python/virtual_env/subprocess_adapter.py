@@ -14,6 +14,7 @@ __lazy_modules__ = [
     "subprocess",
     "tempfile",
     "tox.tox_env.errors",
+    "tox.tox_env.python.pip.req.util",
     "tox.util.path",
     "venv",
 ]
@@ -35,6 +36,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
+from tox.tox_env.python.pip.req.util import reads_as_path
 from tox.util.path import ensure_private_dir
 
 if TYPE_CHECKING:
@@ -285,6 +287,8 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
 
 def _version_specifier(virtualenv_spec: str) -> SpecifierSet:
     msg = "virtualenv_spec must name virtualenv with optional version specifiers"
+    if reads_as_path(virtualenv_spec):
+        raise Fail(msg)
     try:
         requirement = Requirement(virtualenv_spec)
     except InvalidRequirement:

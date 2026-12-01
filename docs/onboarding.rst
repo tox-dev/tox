@@ -462,7 +462,9 @@ Command resolution
 Before execution, tox performs the following steps:
 
 - It resolves the executable via :func:`shutil.which` using the env's ``PATH``; on Unix a relative command (or ``PATH``
-  entry) is looked up from the working directory the command runs in, the same place the child resolves it.
+  entry) is looked up from the working directory the command runs in, the same place the child resolves it. On Windows a
+  bare command name is looked up in the ``PATH`` entries only, not in the directory tox was started from, and one that
+  ``PATH`` lacks fails to start.
 - It checks against ``allowlist_externals`` glob patterns.
 - On Unix, it checks for ``TOX_LIMITED_SHEBANG`` and prepends the shebang interpreter.
 
