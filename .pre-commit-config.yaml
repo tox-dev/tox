@@ -24,7 +24,7 @@ repos:
       - id: codespell
         priority: 8
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: "3c6e76e10abcae02303212289efed3413350769c" # frozen: v2.30.6
+    rev: "02ef6d1c28994054a843e58604e1a343faa42987" # frozen: v2.31.2
     hooks:
       - id: pyproject-fmt
         priority: 3
@@ -34,7 +34,7 @@ repos:
       - id: validate-pyproject
         priority: 8
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: "ef6cf06c079dd6b299dfc720b0f14400c9d168e1" # frozen: v0.17.5
+    rev: "9026c9127e153371d7a78dfcb0c45ae2046a3d10" # frozen: v0.17.6
     hooks:
       - id: ruff-check
         priority: 5
@@ -47,12 +47,12 @@ repos:
         files: ^src/tox/
         exclude: ^src/tox/util/json_types\.py$ # type-only module has no runtime import path
   - repo: https://github.com/gaborbernat/simplint-pre-commit
-    rev: "6f12a88d7d6ebf3dd09ebddb1e6541e533d4efe0" # frozen: v0.14.2
+    rev: "24d134fa7bbda5a6fe57cc56f6cfd7bc1578cece" # frozen: v0.14.7
     hooks:
       - id: simplint
         priority: 6
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: "ef6cf06c079dd6b299dfc720b0f14400c9d168e1" # frozen: v0.17.5
+    rev: "9026c9127e153371d7a78dfcb0c45ae2046a3d10" # frozen: v0.17.6
     hooks:
       - id: ruff-format
         priority: 7
@@ -92,7 +92,7 @@ repos:
         additional_dependencies:
           - "sphinx==9.2.0"
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: 06a39750ec31860bb44f2acf67182c40016cd1e7 # frozen: v1.32.0
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
     hooks:
       - id: zizmor
         priority: 8
