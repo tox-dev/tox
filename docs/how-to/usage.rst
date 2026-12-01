@@ -41,11 +41,11 @@ tox logs command invocations inside ``.tox/<env_name>/log``. Environment variabl
 (``access``, ``api``, ``auth``, ``client``, ``cred``, ``key``, ``passwd``, ``password``, ``private``, ``pwd``,
 ``secret``, ``token``) are logged with their values redacted to prevent accidental secret leaking in CI/CD environments.
 tox also masks secret-looking inline ``--name=value`` flags in command displays, ``TOX_OVERRIDE`` help defaults, and
-warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, and
-in missing ``requires`` messages. Both rules also apply to errors about rejected command line arguments. The
-space-separated ``--name value`` form is outside the flag masking rule. A configuration error caused by text that cannot
-be decoded or encoded, or by an unparsable line in the user configuration file, names the position of the fault without
-quoting the text.
+warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, in
+missing ``requires`` messages, and in the warning that explains why an environment is recreated. Both rules also apply
+to errors about rejected command line arguments. The space-separated ``--name value`` form is outside the flag masking
+rule. A configuration error caused by text that cannot be decoded or encoded, or by an unparsable line in the user
+configuration file, names the position of the fault without quoting the text.
 
 A ``:`` between ``://`` and an ``@`` marks a user name and password, so tox masks everything up to that ``@``, even when
 the user name or password holds an unencoded ``/``, ``?`` or ``#``. Whitespace counts as part of them when it sits on

@@ -663,6 +663,7 @@ def test_ensure_bootstrap_install_failure(tmp_path: Path, mocker: MockerFixture)
         pytest.param("virtualenv===/tmp/other.whl", id="arbitrary-equality"),
         pytest.param("virtualenv[extra]", id="extra"),
         pytest.param('virtualenv; python_version < "3.15"', id="marker"),
+        pytest.param("virtualenv==20.21.0+x.zip", id="local-version-archive"),
     ],
 )
 def test_ensure_bootstrap_rejects_non_version_requirement(
