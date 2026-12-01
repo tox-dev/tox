@@ -9,6 +9,7 @@ __lazy_modules__ = [
     "tox.report",
     "tox.tox_env.errors",
     "tox.tox_env.python.virtual_env.package.pyproject",
+    "tox.util.path",
 ]
 
 import logging
@@ -21,6 +22,7 @@ from tox.execute.api import Outcome, StdinSource
 from tox.report import HandledError
 from tox.tox_env.errors import Fail, Skip
 from tox.tox_env.python.virtual_env.package.pyproject import ToxBackendFailed
+from tox.util.path import ForeignLinkError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -75,7 +77,7 @@ def _run_with_teardown(  # keeps the signature
     except ToxBackendFailed as exception:
         _LOGGER.error("%s", exception)  # ruff:ignore[error-instead-of-exception]  # expected error log
         raise SystemExit(exception.code)  # ruff:ignore[raise-without-from-inside-except]  # original error not chained
-    except Fail as exception:
+    except (Fail, ForeignLinkError) as exception:
         _LOGGER.error("failed with %s", exception)  # ruff:ignore[error-instead-of-exception]  # expected error log
         code = 1
     except HandledError as exception:
