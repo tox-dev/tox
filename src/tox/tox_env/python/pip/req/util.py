@@ -50,6 +50,39 @@ def get_url_scheme(url: str) -> str | None:
     return url.split(":", 1)[0].lower()
 
 
+def reads_as_path(requirement: str) -> bool:
+    """Check whether pip reads a named requirement as a local directory or archive instead.
+
+    pip tries a ``pip install`` argument as a path first: it builds a directory when the text has a path separator, and
+    an archive when the text ends in an archive suffix, ignoring the markers after ``;`` and trailing extras.
+
+    :param requirement: the requirement text passed to pip
+
+    :returns: whether pip would install a path
+
+    """
+    name: Final[str] = requirement.split(";", 1)[0].strip()
+    # os.path.abspath on Windows drops trailing dots and spaces before pip checks the suffix
+    trimmed: Final[str] = name.rstrip(". ")
+    path: Final[str] = trimmed.rpartition("[")[0] if trimmed.endswith("]") else trimmed
+    # pip._internal.utils.filetypes.ARCHIVE_EXTENSIONS
+    archive_suffixes: Final[tuple[str, ...]] = (
+        ".zip",
+        ".whl",
+        ".tar.bz2",
+        ".tbz",
+        ".tar.xz",
+        ".txz",
+        ".tlz",
+        ".tar.lz",
+        ".tar.lzma",
+        ".tar.gz",
+        ".tgz",
+        ".tar",
+    )
+    return "/" in name or "\\" in name or path.lower().endswith(archive_suffixes)
+
+
 def url_to_path(url: str) -> str:
     """Convert a ``file:`` URL to a path on the local file system.
 
@@ -99,5 +132,6 @@ __all__ = [
     "get_url_scheme",
     "handle_binary_option",
     "is_url",
+    "reads_as_path",
     "url_to_path",
 ]

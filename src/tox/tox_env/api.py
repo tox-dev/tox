@@ -10,6 +10,7 @@ __lazy_modules__ = [
     "tox.config.set_env",
     "tox.execute.request",
     "tox.report",
+    "tox.util.file_view",
     "tox.util.path",
     "tox.util.redact",
     "tox.util.venv_redirect",
@@ -32,6 +33,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple, cast
 from tox.config.set_env import SetEnv
 from tox.execute.request import ExecuteRequest
 from tox.report import HandledError
+from tox.util.file_view import ensure_private_path
 from tox.util.path import (
     check_work_dir_link,
     ensure_cachedir_tag,
@@ -40,7 +42,7 @@ from tox.util.path import (
     ensure_private_dir,
     is_junction,
 )
-from tox.util.redact import redact_value
+from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
 from tox.util.venv_redirect import forget_venv_redirect, release_venv_redirect
 
@@ -321,6 +323,9 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             self._platform_check()
             if link_msg := work_dir_link_error(self.core, self.options):
                 raise Fail(link_msg)
+            # before recreate_commands or setup create it as a parent with the umask: group-writable environments must
+            # stay unreachable
+            ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
             recreate = self.conf.get("recreate", bool)
             if recreate:
                 self._clean(transitive=True)
@@ -329,7 +334,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 self._setup_with_env()
             except Recreate as exception:  # once we might try over
                 if not recreate:  # pragma: no cover  # setup not built by tests
-                    logging.warning("recreate env because %s", exception.args[0])
+                    logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
                     self._clean(transitive=False)
                     self._setup_env()
                     self._setup_with_env()
@@ -362,6 +367,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         env_dir: Final[Path] = self.env_dir
         self._refuse_link_above(env_dir)
         if env_dir.exists() or env_dir.is_symlink() or is_junction(env_dir):
+            ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
             _LOGGER.warning("remove tox env folder %s", env_dir)
             # retract the redirect so nothing points at the environment while it rebuilds
             if self.core.get_optional("venv_redirect", bool) is not False:
@@ -418,8 +424,6 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         ):
             msg = f"{self.env_dir} is a file where this environment should live and not a redirect tox wrote; delete it"
             raise Fail(msg)
-        # before anything creates it as a parent with the umask: group-writable environments must stay unreachable
-        ensure_tox_dir(self.core.get("work_dir", Path))
         conf = {"name": self.conf.name, "type": type(self).__name__}
         with self.cache.compare(conf, ToxEnv.__name__) as (eq, old):
             if eq is False and old is not None:  # pragma: no branch  # recreate if already created and not equals
@@ -793,12 +797,14 @@ def work_dir_link_error(core: CoreConfigSet, options: Parsed) -> str | None:
     return check_work_dir_link(work_dir, core["tox_root"])
 
 
-def ensure_tox_dir(path: Path) -> None:
+def ensure_tox_dir(path: Path, trust_root: Path) -> None:
     """Create a directory tox owns, and its parents, readable only by the current user.
 
     :param path: the directory to create
+    :param trust_root: the project directory, whose writers may also change the directory
 
-    :raises tox.report.HandledError: when a file is where the directory, or one of its parents, should be
+    :raises tox.report.HandledError: when a file is where the directory, or one of its parents, should be, or when an
+        account that cannot change the project can change the directory
 
     """
     try:
@@ -806,6 +812,12 @@ def ensure_tox_dir(path: Path) -> None:
     except (FileExistsError, NotADirectoryError) as exception:
         msg = f"cannot create the directory {path}: a file is in the way"
         raise HandledError(msg) from exception
+    if sys.platform != "win32":
+        # an existing directory is kept as found, and tox runs the environments it holds
+        try:
+            ensure_private_path(path, trust_root, os.geteuid(), "directory")
+        except PermissionError as exception:
+            raise HandledError(str(exception)) from exception
 
 
 _CWD: Final[Path] = Path.cwd()

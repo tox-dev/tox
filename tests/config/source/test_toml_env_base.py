@@ -655,6 +655,50 @@ def test_env_base_factor_group_default(tox_project: ToxProjectCreator, env: str,
     outcome.assert_out_err(f"[testenv:{env}]\ndescription = Test {expected}\n", "")
 
 
+def test_env_base_factor_default_posargs_not_substituted(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOST", "7")
+    project = tox_project({
+        "tox.toml": textwrap.dedent("""\
+            [env_base.task]
+            factors = [{django_version = ["django42", "django50"]}]
+            package = "skip"
+            description = "Test {factor:unknown:{posargs}-{env:HOST}}"
+            commands = [["python", "-c", "print('ok')"]]
+        """),
+    })
+    outcome = project.run("c", "-e", "task-django42", "-k", "description", "--", "{env_name} x")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:task-django42]\ndescription = Test '{env_name} x'-7\n", "")
+
+
+@pytest.mark.parametrize(
+    ("override", "arg", "expected"),
+    [
+        pytest.param("django60", "{env_name} x", "django60/'{env_name} x'", id="posargs"),
+        pytest.param("[]", "x", "[]/x", id="override-brackets"),
+    ],
+)
+def test_env_base_factor_env_override_next_to_posargs(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, override: str, arg: str, expected: str
+) -> None:
+    monkeypatch.setenv("TOX_FACTOR_django_version", override)
+    project = tox_project({
+        "tox.toml": textwrap.dedent("""\
+            [env_base.task]
+            factors = [{django_version = ["django42", "django50"]}]
+            package = "skip"
+            set_env.A = "{factor:django_version}/{posargs}"
+            description = "{env:A}"
+            commands = [["python", "-c", "print('ok')"]]
+        """),
+    })
+    outcome = project.run("c", "-e", "task-django42", "-k", "description", "--", arg)
+    outcome.assert_success()
+    outcome.assert_out_err(f"[testenv:task-django42]\ndescription = {expected}\n", "")
+
+
 @pytest.mark.parametrize(
     ("variable", "reference", "override", "expected"),
     [

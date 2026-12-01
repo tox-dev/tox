@@ -38,11 +38,12 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
     """.format(keywords="|".join(_SECRET_KEYWORDS)),
     re.VERBOSE | re.IGNORECASE | re.DOTALL,  # a newline before a keyword must not expose its value
 )
-# Compile once for command logging; broken quotes, semicolons, and line breaks can fuse flags into one token.
+# Compile once for command logging; broken quotes, list separators, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
     (?:
-        (?<! [^\s'"=;] )      # not after a word character, quote, equals sign, or semicolon
+        (?<! [\w\-/] )        # not inside a word, after a dash, or in a URL path segment
+        (?<! \w\[ )           # not in a bracketed test id such as test[--token=1]
         # or after whitespace that repr escaped, since argparse errors quote rejected values with repr
         | (?<= \\[tnr] )
         | (?<= \\x (?: 0[bc] | 1[c-f] | 85 | a0 ) )

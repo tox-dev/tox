@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
 
 _RECREATE_COMMANDS_TOML: Final[str] = f"""
@@ -101,6 +103,36 @@ def test_package_env_dir_blocked_by_file(tox_project: ToxProjectCreator) -> None
     assert f"cannot create the directory {project.path / '.tox' / '.pkg'}: a file is in the way" in result.out
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+@pytest.mark.parametrize(
+    ("files", "args"),
+    [
+        pytest.param({"tox.ini": "[testenv]\npackage=skip"}, ("r",), id="run"),
+        pytest.param({"tox.ini": "[testenv]\npackage=skip"}, ("r", "-r"), id="recreate"),
+        pytest.param({"tox.ini": "[tox]\nenv_list = py\n", "setup.py": ""}, ("l",), id="package"),
+        pytest.param({"tox.ini": "[tox]\nrequires = tox>=99\n[testenv]\npackage=skip"}, ("r",), id="provision"),
+    ],
+)
+def test_work_dir_changeable_by_other_account(
+    tox_project: ToxProjectCreator, tmp_path: Path, files: dict[str, str], args: tuple[str, ...]
+) -> None:
+    work_dir: Final[Path] = tmp_path / "shared"
+    kept: Final[Path] = work_dir / "py" / "kept"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("")
+    work_dir.chmod(0o777)
+    project: Final[ToxProject] = tox_project(files)
+
+    result: Final[ToxRunOutcome] = project.run("--workdir", str(work_dir), *args)
+
+    result.assert_failed()
+    assert (
+        f"directory {work_dir} (owner uid {work_dir.stat().st_uid}, mode 0777) "
+        f"can be changed by an account that cannot change {project.path}"
+    ) in result.out
+    assert [path for path in work_dir.rglob("*") if path.is_file()] == [kept]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows")
 @pytest.mark.parametrize(
     ("command", "expected_success"),
@@ -125,14 +157,29 @@ def test_package_env_symlink_leaves_target_untouched(
     assert list(outside.iterdir()) == []
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"tox.ini": "[testenv]\npackage=skip"}, id="skip"),
+        # the default wheel_build_env asks for the run environment's interpreter before it is cleaned
+        pytest.param(
+            {
+                "tox.ini": "[testenv]\npackage=wheel",
+                "pyproject.toml": '[build-system]\nrequires=[]\nbuild-backend="setuptools.build_meta"',
+            },
+            id="wheel",
+        ),
+    ],
+)
 @pytest.mark.parametrize("target_files", [pytest.param(("keep",), id="existing"), pytest.param((), id="dangling")])
 def test_env_link_recreated_without_touching_target(
     tox_project: ToxProjectCreator,
     tmp_path: Path,
     make_link: Callable[[Path, Path], object],
     target_files: tuple[str, ...],
+    files: dict[str, str],
 ) -> None:
-    project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    project: Final[ToxProject] = tox_project(files)
     outside: Final[Path] = tmp_path / "outside"
     for filename in target_files:
         outside.mkdir()
@@ -141,7 +188,7 @@ def test_env_link_recreated_without_touching_target(
     env_dir.parent.mkdir()
     make_link(env_dir, outside)
 
-    project.run("r", "-r").assert_success()
+    project.run("r", "-r", "--skip-pkg-install").assert_success()
 
     assert env_dir.is_dir()
     assert not env_dir.is_symlink()
@@ -667,6 +714,35 @@ def test_relative_env_dirs_leave_start_dir_untouched(tox_project: ToxProjectCrea
 
     result.assert_success()
     assert all(file.exists() for file in kept)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX link ownership")
+@pytest.mark.parametrize(
+    ("setting", "cli"),
+    [
+        pytest.param("env_dir={link}/{{env_name}}", (), id="env_dir"),
+        pytest.param("env_tmp_dir={link}/{{env_name}}", (), id="env_tmp_dir"),
+        pytest.param("env_log_dir={link}/{{env_name}}", (), id="env_log_dir"),
+        pytest.param("[tox]\nwork_dir={link}", (), id="work_dir"),
+        pytest.param("", ("--workdir", "{link}"), id="cli-workdir"),
+    ],
+)
+def test_env_dirs_refuse_foreign_link_above(
+    tox_project: ToxProjectCreator, tmp_path: Path, mocker: MockerFixture, setting: str, cli: tuple[str, ...]
+) -> None:
+    (shared := tmp_path / "shared").mkdir()
+    shared.chmod(0o1777)
+    (thesis := tmp_path / "home" / "py" / "thesis.txt").parent.mkdir(parents=True)
+    thesis.write_text("keep")
+    (link := shared / "acme").symlink_to(tmp_path / "home", target_is_directory=True)
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{setting.format(link=link)}"})
+    mocker.patch("os.geteuid", autospec=True, return_value=thesis.stat().st_uid + 1)
+
+    result: Final[ToxRunOutcome] = project.run("r", "-r", "-e", "py", *(arg.format(link=link) for arg in cli))
+
+    result.assert_failed()
+    assert f"{link} is a link another account can retarget (link owner uid " in result.out
+    assert thesis.read_text() == "keep"
 
 
 def test_env_dir_absolute_is_kept(tox_project: ToxProjectCreator, tmp_path: Path) -> None:

@@ -6,6 +6,7 @@ __lazy_modules__ = [
     "pathlib",
     "tox.session.cmd.run.common",
     "tox.session.env_select",
+    "tox.util.path",
 ]
 
 from pathlib import Path
@@ -18,6 +19,7 @@ from typing import (
 from tox.plugin import impl
 from tox.session.cmd.run.common import env_run_create_flags
 from tox.session.env_select import CliEnv, register_env_select_flags
+from tox.util.path import ensure_private_work_dir
 
 if TYPE_CHECKING:
     from tox.config.cli.parser import ToxParser
@@ -80,6 +82,8 @@ def show_config(state: State) -> int:
     from .json_format import show_config_json  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
     from .toml_format import show_config_toml  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
 
+    if (output_file := state.conf.options.output_file) is not None:
+        ensure_private_work_dir(Path(output_file), state.conf.core["work_dir"])
     fmt: ConfigFormat = state.conf.options.config_format
     if fmt == "json":
         return show_config_json(state)
