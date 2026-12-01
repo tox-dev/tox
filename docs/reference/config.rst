@@ -2071,6 +2071,10 @@ Python run
     - a `constraint file <https://pip.pypa.io/en/stable/user_guide/#constraints-files>`_ when the value starts with
       ``-c`` (followed by a file path or URL).
 
+    A requirement or constraint file written as a ``scheme://`` URL must use the ``http``, ``https`` or ``file`` scheme.
+    tox rejects other schemes, such as ``ftp://`` or ``git+https://``, before reading the file. A value without ``://``,
+    such as ``ftp:host/c.txt``, is read as a file path.
+
     A referenced requirements file may use pip's per-requirement ``--config-settings`` (``-C``) option. Put the option
     in that file, on the requirement line; it is not supported on a ``deps`` entry itself.
 
@@ -2143,8 +2147,9 @@ Python run
     `Constraints files <https://pip.pypa.io/en/stable/user_guide/#constraints-files>`_ to use during package and
     dependency installation. Provided constraints files will be used when installing package dependencies and any
     additional dependencies specified in :ref:`deps`, but will not be used when installing the package itself.
-    Each value must be a file path or URL. A substitution within one value cannot add a line break, end a line with a
-    backslash, or add a parsed pip option. tox still accepts options written on the same line in the configuration.
+    Each value must be a file path or an ``http``, ``https`` or ``file`` URL. A substitution within one value cannot add
+    a line break, end a line with a backslash, or add a parsed pip option. tox still accepts options written on the same
+    line in the configuration.
     Variable references inside these files follow the :ref:`deps` expansion rules.
     The file size and remote body deadline described under :ref:`deps` also apply.
 
