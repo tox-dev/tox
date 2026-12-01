@@ -119,7 +119,7 @@ PY_FACTORS_RE_EXPLICIT_VERSION: Final[re.Pattern[str]] = re.compile(
     r"""
     ^
     ( (?P<impl> cpython | pypy ) - )?   # optional interpreter prefix with dash
-    (?P<version> [23] \. [0-9]+ (?: \. [0-9]+ )? ) # explicit major.minor[.patch] version (Python 2.x or 3.x)
+    (?P<version> [23] \. [0-9]+ (?(impl) (?: \. [0-9]+ )? ) ) # .patch needs the prefix: django-3.2.25 is no Python
     (?P<threaded> t? )                   # optional free-threaded suffix
     (?P<debug> d? )                      # optional debug-build suffix
     $
