@@ -1623,7 +1623,9 @@ Run
 
       On POSIX, tox resolves a relative inline script from :ref:`change_dir` (``{tox_root}`` by default). Use an absolute
       path to select the same script across platforms: write ``{tox_root}{/}path{/}to{/}my_script`` instead of
-      ``path/to/my_script``. For platform-specific scripts, see :ref:`platform-specification`.
+      ``path/to/my_script``. For platform-specific scripts, see :ref:`platform-specification`. On Windows, tox looks up a
+      bare script name such as ``make.bat`` in the ``PATH`` entries only, never in the current directory, so write
+      ``{tox_root}{/}make.bat``.
 
 .. conf::
     :keys: commands_post
