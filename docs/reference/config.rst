@@ -2898,6 +2898,9 @@ lint``:
 Several factors after one ``-f`` require all of them; repeating ``-f`` accepts any of the groups. Use ``-e`` to name
 environments outright instead.
 
+tox refuses a factor that appears in no environment name and suggests the closest one: ``tox run -f djano50`` fails with
+``did you mean django50?``.
+
 Pitfalls
 ========
 
