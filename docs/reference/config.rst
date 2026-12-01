@@ -665,10 +665,11 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     If this directory is a symlink inside :ref:`work_dir`, tox replaces the link with a directory. A configured path
     outside :ref:`work_dir` may remain a symlink. On POSIX, package staging rejects a path that an account unable to
     change the project directory can rename. A work directory left writable by such accounts is made private and emptied
-    once at the start of a run, so tox recreates its environments. tox does not remove an entry that such an account
-    owns: the run fails, the work directory stays closed to other accounts, and later runs fail the same way until the
-    entry is gone. If package staging needs new work, temporary or staging directories, tox creates them with owner-only
-    access. Existing directories that only the project's writers can change keep their permissions.
+    once at the start of a run, so tox recreates its environments. Before emptying it, tox removes group and other write
+    access from every directory inside it. If an entry is owned by such an account or cannot be removed, the run fails,
+    the work directory stays closed to other accounts, and later runs fail the same way until it is empty. If package
+    staging needs new work, temporary or staging directories, tox creates them with owner-only access. Existing
+    directories that only the project's writers can change keep their permissions.
 
 .. conf::
     :keys: venv_redirect

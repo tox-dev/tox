@@ -220,12 +220,19 @@ def _empty_exposed_directory(path: Path, owners: frozenset[int], trust_root: Pat
     for directory, dirnames, filenames in os.walk(path, followlinks=False):
         for name in (*dirnames, *filenames):
             entry: Path = Path(directory, name)
-            uid: int = os.lstat(entry).st_uid
-            if uid not in owners:
+            metadata: os.stat_result = os.lstat(entry)
+            if (uid := metadata.st_uid) not in owners:
                 msg = f"{entry} is owned by uid {uid}, which cannot change {trust_root}; tox will not remove it"
                 raise PermissionError(msg)
+            if stat.S_ISDIR(metadata.st_mode) and metadata.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                # a process already inside could keep adding entries the removal does not list; os.walk lists this
+                # directory only after the change, so the ownership check sees everything added before it
+                entry.chmod(stat.S_IMODE(metadata.st_mode) & ~(stat.S_IWGRP | stat.S_IWOTH))
     kept: Final[str | None] = _kept_entry(path)
     ensure_empty_dir(path, except_filename=kept)
+    if leftovers := sorted(str(entry) for entry in path.iterdir() if entry.name != kept):
+        msg = f"tox could not remove {', '.join(leftovers)}; remove it and run tox again"
+        raise PermissionError(msg)
     if kept is not None and not (path / kept).is_symlink():
         # the kept environment may have been changed while exposed, so its setup must not be reused
         _mark_stale(path / kept)
