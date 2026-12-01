@@ -55,10 +55,13 @@ def test_legacy_show_config_with_env(tox_project: ToxProjectCreator, mocker: Moc
 @pytest.mark.parametrize(
     ("args", "toxenv", "sections"),
     [
-        pytest.param(("--showconfig",), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="all-by-default"),
-        pytest.param(("--help-ini",), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="help-ini"),
+        pytest.param(("--showconfig",), "", ["[testenv:a]", "[tox]"], id="env-list-by-default"),
+        pytest.param(("--help-ini",), "", ["[testenv:a]", "[tox]"], id="help-ini"),
+        pytest.param(("--help-ini", "-a"), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="help-ini-all"),
         pytest.param(("--showconfig", "-l"), "", ["[testenv:a]"], id="default-list"),
-        pytest.param(("--showconfig", "-a"), "", ["[testenv:a]"], id="list-all-flag"),
+        pytest.param(("--showconfig", "-a"), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="all-flag"),
+        pytest.param(("--showconfig", "-a", "-e", "b"), "", ["[testenv:b]"], id="explicit-env-with-all"),
+        pytest.param(("--showconfig", "-a"), "b", ["[testenv:b]"], id="toxenv-with-all"),
         pytest.param(("--showconfig", "-e", "b"), "", ["[testenv:b]"], id="explicit-env"),
         pytest.param(("--showconfig", "-e", "ALL"), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="explicit-all"),
         pytest.param(("--showconfig", "-l", "-e", "b"), "", ["[testenv:b]"], id="explicit-env-with-list"),
@@ -76,8 +79,7 @@ def test_legacy_show_config_selection(
     toxenv: str,
     sections: list[str],
 ) -> None:
-    if toxenv:
-        monkeypatch.setenv("TOXENV", toxenv)
+    monkeypatch.setenv("TOXENV", toxenv)
     ini = "[tox]\nenv_list = a\nno_package = true\nlabels =\n    extra = b\n[testenv:a]\n[testenv:b]\n"
     outcome = tox_project({"tox.ini": ini}).run(*args)
     outcome.assert_success()
