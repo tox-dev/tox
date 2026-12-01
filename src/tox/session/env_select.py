@@ -15,6 +15,7 @@ __lazy_modules__ = [
     "tox.tox_env.api",
     "tox.tox_env.errors",
     "tox.tox_env.package",
+    "tox.tox_env.python.api",
     "tox.tox_env.register",
     "tox.tox_env.runner",
 ]
@@ -39,6 +40,7 @@ from tox.report import HandledError
 from tox.tox_env.api import ToxEnvCreateArgs
 from tox.tox_env.errors import RunnerUnavailable, Skip
 from tox.tox_env.package import PackageToxEnv
+from tox.tox_env.python.api import Python
 from tox.tox_env.register import REGISTER
 from tox.tox_env.runner import RunToxEnv
 from tox.util.typing_compat import override
@@ -238,7 +240,7 @@ _DYNAMIC_ENV_FACTORS: Final[re.Pattern[str]] = re.compile(
     (?:                                # version group
         (?:
             (?: \d                     # major digit
-                (?: \. \d+ )?          # optional minor (base_python does not read a patch level)
+                (?: \. \d+ (?: \. \d+ )? )?  # optional minor.patch
             )
             | \d+                    # or just digits
         )
@@ -800,7 +802,10 @@ class _CombinableFactors(NamedTuple):
     def is_combinable(self, factor: str) -> bool:
         return (
             factor in self.combinable
-            or _DYNAMIC_ENV_FACTORS.fullmatch(factor) is not None
+            # the interpreter tox runs on satisfies these; for any other factor base_python must read a version, or the
+            # environment would silently run on that interpreter
+            or factor in {"py", "3"}
+            or Python.extract_base_python(factor) is not None
             or _PY_PRE_RELEASE_FACTOR.fullmatch(factor) is not None
         )
 

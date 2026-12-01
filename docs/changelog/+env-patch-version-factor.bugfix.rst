@@ -1,3 +1,2 @@
-Refuse an undeclared ``-e`` environment whose name carries a patch version, such as ``py3.12.1``. ``base_python`` cannot
-read a patch level from a name, so the environment ran on the configured ``base_python`` or the interpreter tox runs
-under.
+Refuse an undeclared ``-e`` environment whose Python version tox cannot read, such as ``py3.12.1`` or ``py3121``,
+instead of running it on the fallback interpreter.

@@ -533,7 +533,9 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
     assert "provided environments not found in configuration file:\ncython313" in outcome.out
 
 
-@pytest.mark.parametrize("env_name", ["py3.12.1", "3.12.1", "3.12.0t", "py3.11.4-lint"])
+@pytest.mark.parametrize(
+    "env_name", ["py3.12.1", "3.12.1", "3.12.0t", "py3.11.4-lint", "py3121", "py31234", "py3.123", "312", "4.1", "7"]
+)
 def test_undeclared_patch_version_env_rejected(lint_only_project: ToxProject, env_name: str) -> None:
     outcome = lint_only_project.run("c", "-e", env_name)
 
