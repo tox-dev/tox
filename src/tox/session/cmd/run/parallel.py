@@ -11,7 +11,7 @@ __lazy_modules__ = [
 ]
 
 import logging
-from argparse import ArgumentParser, ArgumentTypeError
+from argparse import ArgumentTypeError
 from typing import TYPE_CHECKING, Final
 
 from tox.plugin import impl
@@ -70,7 +70,7 @@ def run_parallel(state: State) -> int:
 
 
 def parallel_flags(
-    our: ArgumentParser,
+    our: ToxParser,
     default_parallel: int | str,
     # keeps the existing signature
     no_args: bool = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
@@ -90,6 +90,8 @@ def parallel_flags(
         " auto - cpu count, some positive number, zero is turn off",
         action="store",
         type=parse_num_processes,
+        # read TOX_PARALLEL and the user config as text, so argparse converts them with the type above like a CLI value
+        of_type=str,
         default=default_parallel,
         metavar="VAL",
         nargs="?" if no_args else None,
