@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from tox.tox_env.api import ToxEnv
-from tox.util.path import is_junction
+from tox.util.path import ensure_cachedir_tag, is_junction
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -261,6 +261,117 @@ def test_env_child_link_replaced_without_touching_target(
     assert [(entry.name, entry.read_text()) for entry in outside.glob("*")] == [
         (filename, "keep") for filename in target_files
     ]
+
+
+@pytest.mark.parametrize(
+    ("key", "location", "link", "args"),
+    [
+        pytest.param("env_log_dir", "{tox_root}/out/{env_name}", "out", (), id="log"),
+        pytest.param("env_tmp_dir", "{tox_root}/out/{env_name}", "out", (), id="tmp"),
+        pytest.param("env_dir", "{tox_root}/out/{env_name}", "out", (), id="env"),
+        pytest.param("env_dir", "{tox_root}/out/{env_name}", "out", ("-r",), id="env-recreate"),
+        pytest.param("env_log_dir", "{tox_root}/out/deep/{env_name}", "out", (), id="log-deeper"),
+        pytest.param("env_log_dir", "{work_dir}/../out/{env_name}", "out", (), id="log-parent-of-work-dir"),
+        pytest.param("env_log_dir", "{work_dir}/../out/{env_name}", ".tox", (), id="log-parent-of-linked-work-dir"),
+        pytest.param("env_log_dir", "{work_dir}/out/{env_name}", ".tox/out", (), id="log-in-work-dir"),
+        pytest.param("env_dir", "{work_dir}/out/{env_name}", ".tox/out", ("-r",), id="env-in-work-dir-recreate"),
+    ],
+)
+def test_env_link_above_dir_fails_without_touching_target(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    key: str,
+    location: str,
+    link: str,
+    args: tuple[str, ...],
+) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{key}={location}"})
+    outside: Final[Path] = tmp_path / "outside"
+    kept: Final[list[Path]] = [outside / "py" / "keep", outside / "deep" / "py" / "keep"]
+    for keep in kept:
+        keep.parent.mkdir(parents=True)
+        keep.write_text("keep")
+    # a tagged target passes the work dir link check, leaving the links above the env dirs to refuse
+    ensure_cachedir_tag(outside)
+    (project.path / link).parent.mkdir(exist_ok=True)
+    make_link(project.path / link, outside)
+
+    result: Final[ToxRunOutcome] = project.run("r", *args)
+
+    result.assert_failed()
+    assert f"{project.path / link} is a link where this environment should keep its files" in result.out
+    assert sorted(path.relative_to(outside).as_posix() for path in outside.rglob("*")) == [
+        "CACHEDIR.TAG",
+        "deep",
+        "deep/py",
+        "deep/py/keep",
+        "py",
+        "py/keep",
+    ]
+
+
+def test_env_link_above_log_dir_fails_before_recreate_commands(
+    tox_project: ToxProjectCreator, tmp_path: Path, make_link: Callable[[Path, Path], object]
+) -> None:
+    env: Final[str] = "package=skip\nenv_log_dir={tox_root}/out/{env_name}\nallowlist_externals=python"
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[testenv]\n{env}\nrecreate_commands=python -c ''"})
+    (project.path / ".tox" / "py").mkdir(parents=True)
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    make_link(project.path / "out", outside)
+
+    result: Final[ToxRunOutcome] = project.run("r", "-r")
+
+    result.assert_failed()
+    assert f"{project.path / 'out'} is a link where this environment should keep its files" in result.out
+    assert list(outside.iterdir()) == []
+
+
+def test_env_link_climbed_out_of_into_work_dir_fails(
+    tox_project: ToxProjectCreator, tmp_path: Path, make_link: Callable[[Path, Path], object]
+) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nenv_log_dir={tox_root}/lnk/../.tox/{env_name}/log"
+    })
+    keep: Final[Path] = tmp_path / "outside" / ".tox" / "py" / "log" / "keep"
+    keep.parent.mkdir(parents=True)
+    keep.write_text("keep")
+    (tmp_path / "outside" / "sub").mkdir()
+    make_link(project.path / "lnk", tmp_path / "outside" / "sub")
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_failed()
+    assert f"{project.path / 'lnk'} is a link where this environment should keep its files" in result.out
+    assert keep.read_text() == "keep"
+
+
+@pytest.mark.parametrize(
+    ("work_dir", "env_log_dir", "link"),
+    [
+        pytest.param(".tox", "{work_dir}/{env_name}/log", ".tox", id="work-dir"),
+        pytest.param("out/.tox", "{work_dir}/logs/{env_name}", "out", id="above-work-dir"),
+        pytest.param(".tox", "{tox_root}/../out/{env_name}", "../out", id="outside-project"),
+    ],
+)
+def test_env_link_outside_checked_range_is_followed(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    make_link: Callable[[Path, Path], object],
+    work_dir: str,
+    env_log_dir: str,
+    link: str,
+) -> None:
+    env: Final[str] = f"[testenv]\npackage=skip\nenv_log_dir={env_log_dir}\ncommands=python -c ''"
+    project: Final[ToxProject] = tox_project({"tox.ini": f"[tox]\nwork_dir={work_dir}\n{env}"})
+    outside: Final[Path] = tmp_path / "outside"
+    outside.mkdir()
+    make_link(project.path / link, outside)
+
+    project.run("r").assert_success()
+
+    assert [entry.name for entry in outside.rglob("*.log")] == ["1-commands[0].log"]
 
 
 @pytest.mark.parametrize(

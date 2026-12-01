@@ -182,6 +182,42 @@ def test_meta_dir_link_fails_without_touching_target(
         ),
     ],
 )
+def test_meta_dir_link_above_fails_without_touching_target(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, tmp_path: Path, create_link: LinkCreator
+) -> None:
+    outside: Final[Path] = tmp_path / "outside"
+    (outside / "meta").mkdir(parents=True)
+    (outside / "meta" / "keep").write_text("keep")
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": (
+            f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
+            "[testenv:.pkg]\nmeta_dir={tox_root}/out/meta"
+        ),
+    })
+    link: Final[Path] = project.path / "out"
+    create_link(link, outside)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{link} is a link where this environment should keep its files" in result.out
+    assert [(entry.name, entry.read_text()) for entry in (outside / "meta").iterdir()] == [("keep", "keep")]
+
+
+@pytest.mark.parametrize(
+    "create_link",
+    [
+        pytest.param(
+            _symlink_to,
+            id="symlink",
+            marks=pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows"),
+        ),
+        pytest.param(
+            _junction_to, id="junction", marks=pytest.mark.skipif(os.name != "nt", reason="junctions require Windows")
+        ),
+    ],
+)
 @pytest.mark.parametrize(
     ("package", "pkg_dir", "link"),
     [

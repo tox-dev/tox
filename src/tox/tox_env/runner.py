@@ -233,7 +233,14 @@ class RunToxEnv(ToxEnv, ABC):
     def _clean(self, transitive: bool = False) -> None:
         env_dir: Final[Path] = self.env_dir
         # a link is not an environment tox built: running in it would put the logs into the link's target
-        if not self._run_state["clean"] and not (env_dir.is_symlink() or is_junction(env_dir)) and env_dir.exists():
+        if (
+            not self._run_state["clean"]
+            and not (env_dir.is_symlink() or is_junction(env_dir))
+            and env_dir.exists()
+            and self.conf.get("recreate_commands", list[Command])
+        ):
+            # recreate_commands log into env_log_dir before the base class checks the links above it
+            self._refuse_link_above(self.env_log_dir)
             try:
                 self._run_recreate_commands()
             except Exception:
@@ -246,8 +253,6 @@ class RunToxEnv(ToxEnv, ABC):
                         pkg_env._clean()  # ruff:ignore[private-member-access]  # internal access
 
     def _run_recreate_commands(self) -> None:
-        if not self.conf.get("recreate_commands", list[Command]):
-            return
         # the previous run's logs are about to go anyway, and emptying drops a link planted in place of the log folder
         ensure_empty_dir(self.env_log_dir)
         chdir = self.conf.get("change_dir", Path)
