@@ -273,6 +273,26 @@ def test_factor_unknown_via_env_var_fails(tox_project: ToxProjectCreator, monkey
     assert "provided factors not found in any environment name:\nunknown" in outcome.out
 
 
+@pytest.mark.parametrize(
+    ("factor", "reported"),
+    [
+        pytest.param("py39-", "py39- - did you mean py39?", id="trailing-dash"),
+        pytest.param("py39--django20", "py39--django20 - did you mean py39-django20?", id="double-dash"),
+        pytest.param("-", "-", id="only-dash"),
+        pytest.param("py313-", "py313 - did you mean py310?\npy313-", id="unknown-without-dash"),
+        pytest.param("py39--nothing", "nothing\npy39--nothing", id="partly-unknown-without-dash"),
+    ],
+)
+def test_factor_stray_dash_fails(tox_project: ToxProjectCreator, factor: str, reported: str) -> None:
+    ini = """
+        [tox]
+        env_list = py3{10,9}-{django20,django21}
+        """
+    outcome = tox_project({"tox.ini": ini}).run("l", "--no-desc", "-f", factor, "-f", factor)
+    outcome.assert_failed(code=-2)
+    assert outcome.out.endswith(f"provided factors not found in any environment name:\n{reported}\n")
+
+
 def test_factor_known_but_no_match_selects_nothing(tox_project: ToxProjectCreator) -> None:
     # each factor exists, only their combination does not: that is not an unknown factor
     ini = """

@@ -706,7 +706,7 @@ class EnvSelector:
         if labels or factors:
             for env_info in self._defined_envs_.values():
                 env_info.is_active = False  # if any was selected reset
-            # ignore labels when provisioning will occur
+            # ignore labels and factors when provisioning will occur
             provisioning = self._provision is not None and self._provision[0]
             if labels and not provisioning:
                 self._ensure_labels_valid(labels)
@@ -742,13 +742,22 @@ class EnvSelector:
     def _ensure_factors_valid(self, factors: tuple[set[str], ...]) -> None:
         assert self._defined_envs_ is not None  # ruff:ignore[assert]  # invariant, narrows type
         known = {factor for name in self._defined_envs_ for factor in name.split("-")}
-        if not (unknown := sorted(set().union(*factors) - known)):
+        unknown = sorted(set().union(*factors) - known - {""})
+        # an empty factor (py310-, py310--lint) is a stray dash, so suggest the value without it
+        stray = sorted({
+            value for values in self._state.conf.options.factors for value in values if "" in value.split("-")
+        })
+        if not (unknown or stray):
             return
         msg = "provided factors not found in any environment name:"
         for factor in unknown:
             msg += f"\n{factor}"
             if suggestion := get_close_matches(factor, sorted(known), n=1):
                 msg += f" - did you mean {suggestion[0]}?"
+        for value in stray:
+            msg += f"\n{value}"
+            if (parts := [part for part in value.split("-") if part]) and known.issuperset(parts):
+                msg += f" - did you mean {'-'.join(parts)}?"
         raise HandledError(msg)
 
     def iter(
