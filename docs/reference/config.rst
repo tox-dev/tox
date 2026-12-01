@@ -647,6 +647,13 @@ the top level of ``tox.toml``. Placing these options in an environment section (
         mkdir -m 755 .tox  # before the first run
         chmod o+rx .tox  # or on an existing work directory
 
+    tox stops with an error naming the owner and mode when an account that cannot change the project can change the
+    work directory, or a directory between it and the project (the filesystem root when the work directory is outside
+    the project): another account owns it, or it is group or world writable without the sticky bit while the project
+    is not. A work directory inside the project that you own is made private and emptied instead, as :ref:`temp_dir`
+    describes. A directory such as ``/tmp/tox`` that another account created first fails this check; pick a work
+    directory under your home folder, or delete the existing one and let tox create it.
+
     The work directory, or a directory between it and :ref:`tox_root`, may be a symlink or a Windows junction, for
     example to keep the environments on another disk. A link can also arrive with a checkout, so tox follows it only to
     an empty directory, a new directory under an existing link target, or a directory some tox run already used: one

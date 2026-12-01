@@ -42,7 +42,7 @@ def create_session_view(package: Path, temp_path: Path, trust_root: Path) -> Pat
         temp_path.unlink()
     ensure_private_dir(temp_path)
     if sys.platform != "win32":
-        _ensure_private_staging_path(temp_path, trust_root, os.geteuid())
+        ensure_private_path(temp_path, trust_root, os.geteuid(), "package staging path")
     file_id: Final[int] = max((int(entry.name) for entry in temp_path.iterdir() if entry.name.isnumeric()), default=0)
     session_dir: Final[Path] = temp_path / str(file_id + 1)
     session_dir.mkdir(mode=0o700)
@@ -60,11 +60,21 @@ def create_session_view(package: Path, temp_path: Path, trust_root: Path) -> Pat
     return session_package
 
 
-def _ensure_private_staging_path(temp_path: Path, trust_root: Path, user_id: int) -> None:
+def ensure_private_path(path: Path, trust_root: Path, user_id: int, kind: str) -> None:
+    """Refuse a path that an account which cannot change the trust root can change.
+
+    :param path: the existing path to check, with each of its parents up to the trust root
+    :param trust_root: the directory whose writers may also change the path
+    :param user_id: the account tox runs as
+    :param kind: what the path is, for the error message
+
+    :raises PermissionError: when the path, or one of its parents, can be changed by another account
+
+    """
     trusted_roots: Final[set[Path]] = {trust_root, trust_root.resolve()}
     project: Final[os.stat_result] = trust_root.resolve().stat()
     owners: Final[frozenset[int]] = frozenset({0, user_id, project.st_uid})
-    for candidate in {temp_path, temp_path.resolve()}:
+    for candidate in {path, path.resolve()}:
         for parent in (candidate, *candidate.parents):
             if parent in trusted_roots:
                 break
@@ -72,7 +82,7 @@ def _ensure_private_staging_path(temp_path: Path, trust_root: Path, user_id: int
             if is_foreign_link(parent, owners) or _exceeds_project_writers(metadata, project, owners):
                 mode: int = stat.S_IMODE(metadata.st_mode)
                 msg: str = (
-                    f"package staging path {parent} (owner uid {metadata.st_uid}, mode {mode:04o}) "
+                    f"{kind} {parent} (owner uid {metadata.st_uid}, mode {mode:04o}) "
                     f"can be changed by an account that cannot change {trust_root}"
                 )
                 raise PermissionError(msg)
@@ -275,5 +285,6 @@ def _lock_exposed_directory(  # simplint: ignore[single-caller-helper]  # the st
 __all__ = [
     "PACKAGE_STAGING_DIR",
     "create_session_view",
+    "ensure_private_path",
     "repair_staging_path",
 ]

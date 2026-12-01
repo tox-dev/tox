@@ -103,6 +103,36 @@ def test_package_env_dir_blocked_by_file(tox_project: ToxProjectCreator) -> None
     assert f"cannot create the directory {project.path / '.tox' / '.pkg'}: a file is in the way" in result.out
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+@pytest.mark.parametrize(
+    ("files", "args"),
+    [
+        pytest.param({"tox.ini": "[testenv]\npackage=skip"}, ("r",), id="run"),
+        pytest.param({"tox.ini": "[testenv]\npackage=skip"}, ("r", "-r"), id="recreate"),
+        pytest.param({"tox.ini": "[tox]\nenv_list = py\n", "setup.py": ""}, ("l",), id="package"),
+        pytest.param({"tox.ini": "[tox]\nrequires = tox>=99\n[testenv]\npackage=skip"}, ("r",), id="provision"),
+    ],
+)
+def test_work_dir_changeable_by_other_account(
+    tox_project: ToxProjectCreator, tmp_path: Path, files: dict[str, str], args: tuple[str, ...]
+) -> None:
+    work_dir: Final[Path] = tmp_path / "shared"
+    kept: Final[Path] = work_dir / "py" / "kept"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("")
+    work_dir.chmod(0o777)
+    project: Final[ToxProject] = tox_project(files)
+
+    result: Final[ToxRunOutcome] = project.run("--workdir", str(work_dir), *args)
+
+    result.assert_failed()
+    assert (
+        f"directory {work_dir} (owner uid {work_dir.stat().st_uid}, mode 0777) "
+        f"can be changed by an account that cannot change {project.path}"
+    ) in result.out
+    assert [path for path in work_dir.rglob("*") if path.is_file()] == [kept]
+
+
 @pytest.mark.skipif(os.name == "nt", reason="creating symlinks needs privileges on Windows")
 @pytest.mark.parametrize(
     ("command", "expected_success"),
