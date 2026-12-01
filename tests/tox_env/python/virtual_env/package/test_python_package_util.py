@@ -5,6 +5,8 @@ import re
 import sys
 import tarfile
 from itertools import zip_longest
+from pathlib import Path
+from stat import S_IMODE
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -15,7 +17,7 @@ from tox.tox_env.errors import Fail
 from tox.tox_env.python.virtual_env.package.util import dependencies_with_extras, safe_extractall
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pytest_mock import MockerFixture
 
 from importlib.metadata import Distribution, PathDistribution
 
@@ -262,24 +264,6 @@ def _make_tar(path: Path, members: list[tuple[str, str, str]]) -> Path:
     return path
 
 
-@pytest.fixture(
-    params=[
-        pytest.param(
-            "data_filter",
-            id="data-filter",
-            marks=pytest.mark.skipif(not hasattr(tarfile, "data_filter"), reason="tarfile data filter unavailable"),
-        ),
-        pytest.param("fallback", id="fallback"),
-    ],
-)
-def extract_mode(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
-    if request.param == "fallback":
-        # Exercise the fallback even when tarfile provides its own filter.
-        if hasattr(tarfile.TarFile, "extraction_filter"):
-            monkeypatch.setattr(tarfile.TarFile, "extraction_filter", staticmethod(tarfile.fully_trusted_filter))
-        monkeypatch.delattr(tarfile, "data_filter", raising=False)
-
-
 @pytest.mark.parametrize(
     ("members", "bad"),
     [
@@ -321,16 +305,129 @@ def test_safe_extractall_rejects_link_escape(
     assert (victim.read_text(), (outside / "v.txt").exists()) == ("original", False)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="needs symlink support")
-@pytest.mark.parametrize("extract_mode", [pytest.param("fallback", id="fallback")], indirect=True)
+@pytest.mark.parametrize(
+    "kind",
+    [
+        pytest.param(tarfile.FIFOTYPE, id="fifo"),
+        pytest.param(tarfile.CHRTYPE, id="char-device"),
+        pytest.param(b"Z", id="unknown-type"),
+    ],
+)
 @pytest.mark.usefixtures("extract_mode")
-def test_safe_extractall_fallback_rejects_chained_symlink_escape(tmp_path: Path) -> None:
-    # a/b/y -> ../.. stays inside, but a/b/x -> y/../.. only escapes once y is resolved on disk
+def test_safe_extractall_rejects_special_file(tmp_path: Path, kind: bytes) -> None:
+    archive: Final[Path] = tmp_path / "special.tar"
+    with tarfile.open(archive, "w") as tar:
+        info = tarfile.TarInfo("pkg/node")
+        info.type = kind
+        tar.addfile(info)
+    dest: Final[Path] = tmp_path / "dest"
+    dest.mkdir()
+    with tarfile.open(archive) as tar, pytest.raises(Fail, match="cannot extract tar member 'pkg/node' into"):
+        safe_extractall(tar, dest)
+    assert not (dest / "pkg" / "node").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlink support")
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_rejects_hardlink_to_symlink(tmp_path: Path) -> None:
+    # copied to the hard link's place, the symlink's relative target would point outside
+    archive: Final[Path] = _make_tar(
+        tmp_path / "evil.tar.gz", [("dir", "a/b", ""), ("sym", "a/b/s", "../x"), ("hard", "h", "a/b/s")]
+    )
+    dest: Final[Path] = tmp_path / "dest"
+    dest.mkdir()
+    with tarfile.open(archive) as tar, pytest.raises(Fail, match="cannot extract tar member 'h' into"):
+        safe_extractall(tar, dest)
+    assert not (dest / "h").is_symlink()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlink support")
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_normalizes_symlink_target(tmp_path: Path) -> None:
+    # unnormalized, L -> d/../secret would leave the destination once d -> . exists
+    archive: Final[Path] = _make_tar(tmp_path / "evil.tar.gz", [("sym", "L", "d/../secret"), ("sym", "d", ".")])
+    dest: Final[Path] = tmp_path / "dest"
+    dest.mkdir()
+    with tarfile.open(archive) as tar:
+        safe_extractall(tar, dest)
+    assert (dest / "L").readlink() == Path("secret")
+
+
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_creates_nothing_outside_for_dotdot_name(tmp_path: Path) -> None:
+    archive: Final[Path] = _make_tar(tmp_path / "evil.tar.gz", [("file", "x/../../sibling/../dest/f", "data")])
+    dest: Final[Path] = tmp_path / "dest"
+    dest.mkdir()
+    with tarfile.open(archive) as tar:
+        safe_extractall(tar, dest)
+    assert (sorted(p.name for p in tmp_path.iterdir()), [p.name for p in dest.iterdir()]) == (
+        ["dest", "evil.tar.gz"],
+        ["f"],
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs symlink support")
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_keeps_chained_symlink_inside(tmp_path: Path) -> None:
+    # a/b/x -> y/../.. would escape through a/b/y -> ../.. unless its target is normalized first
     archive: Final[Path] = _make_tar(
         tmp_path / "evil.tar.gz",
         [("dir", "a", ""), ("dir", "a/b", ""), ("sym", "a/b/y", "../.."), ("sym", "a/b/x", "y/../..")],
     )
     dest: Final[Path] = tmp_path / "dest"
     dest.mkdir()
-    with tarfile.open(archive) as tar, pytest.raises(Fail, match="cannot extract tar member 'a/b/x' into"):
+    with tarfile.open(archive) as tar:
         safe_extractall(tar, dest)
+    assert (dest / "a" / "b" / "x").resolve() == dest.resolve() / "a"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes")
+@pytest.mark.parametrize("extract_mode", [pytest.param("fallback", id="fallback")], indirect=True)
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_legacy_link_copy(tmp_path: Path, mocker: MockerFixture) -> None:
+    archive = tmp_path / "link.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        link = tarfile.TarInfo("link")
+        link.type, link.linkname = tarfile.SYMTYPE, "target"
+        tar.addfile(link)
+        target = tarfile.TarInfo("target")
+        target.mode = 0o677  # Execute bits for group and other are ignored if owner cannot execute.
+        target.size = 2
+        tar.addfile(target, io.BytesIO(b"hi"))
+    mocker.patch("tarfile.os.symlink", autospec=True, side_effect=OSError)
+
+    with tarfile.open(archive) as tar:
+        members = tar.getmembers()
+        # a second extraction shows the archive's own members were restored after the first
+        safe_extractall(tar, tmp_path / "first")
+        safe_extractall(tar, tmp_path / "second")
+        assert tar.getmembers() is members
+
+    assert members[1].mode == 0o677
+    assert [
+        (
+            (dest / "link").read_bytes(),
+            S_IMODE((dest / "link").stat().st_mode),
+            S_IMODE((dest / "target").stat().st_mode),
+        )
+        for dest in (tmp_path / "first", tmp_path / "second")
+    ] == [(b"hi", 0o644, 0o644)] * 2
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX ownership")
+@pytest.mark.parametrize("extract_mode", [pytest.param("fallback", id="fallback")], indirect=True)
+@pytest.mark.usefixtures("extract_mode")
+def test_safe_extractall_legacy_ignores_archived_owner(tmp_path: Path, mocker: MockerFixture) -> None:
+    archive = tmp_path / "owned.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        member = tarfile.TarInfo("owned.txt")
+        member.uid, member.gid, member.uname, member.gname = 4242, 4242, "root", "root"
+        tar.addfile(member)
+    # tarfile applies the archived owner only when it runs as root
+    mocker.patch("tarfile.os.geteuid", autospec=True, return_value=0)
+    chown = mocker.patch("tarfile.os.chown", autospec=True)
+
+    with tarfile.open(archive) as tar:
+        safe_extractall(tar, tmp_path / "dest")
+
+    assert chown.call_args_list == [mocker.call(str(tmp_path / "dest" / "owned.txt"), -1, -1)]
