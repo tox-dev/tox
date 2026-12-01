@@ -557,22 +557,37 @@ def test_python_disable_hash_seed(tox_project: ToxProjectCreator) -> None:
     assert result.out.splitlines()[1] == "None"
 
 
-def test_python_set_hash_seed_negative(tox_project: ToxProjectCreator) -> None:
-    result = tox_project({"tox.ini": ""}).run("r", "-e", "py", "--hashseed", "-1")
+@pytest.mark.parametrize(
+    ("seed", "message"),
+    [
+        pytest.param("-1", "must be greater than zero", id="negative"),
+        pytest.param("4294967296", "must be at most 4294967295", id="too-large"),
+        pytest.param("ok", "invalid literal for int() with base 10: 'ok'", id="not-int"),
+    ],
+)
+def test_python_set_hash_seed_invalid(tox_project: ToxProjectCreator, seed: str, message: str) -> None:
+    result = tox_project({"tox.ini": ""}).run("r", "-e", "py", "--hashseed", seed)
     result.assert_failed(2)
-    assert "tox run: error: argument --hashseed: must be greater than zero" in result.err
+    assert f"tox run: error: argument --hashseed: {message}" in result.err
 
 
-def test_python_set_hash_seed_too_large(tox_project: ToxProjectCreator) -> None:
-    result = tox_project({"tox.ini": ""}).run("r", "-e", "py", "--hashseed", "4294967296")
-    result.assert_failed(2)
-    assert "tox run: error: argument --hashseed: must be at most 4294967295" in result.err
+def test_python_hash_seed_default_from_tox_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TOX_HASH_SEED", "4294967295")
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", "setenv")
+    result.assert_success()
+    assert "PYTHONHASHSEED=4294967295" in result.out
 
 
-def test_python_set_hash_seed_incorrect(tox_project: ToxProjectCreator) -> None:
-    result = tox_project({"tox.ini": ""}).run("r", "-e", "py", "--hashseed", "ok")
-    result.assert_failed(2)
-    assert "tox run: error: argument --hashseed: invalid literal for int() with base 10: 'ok'" in result.err
+@pytest.mark.parametrize("seed", [pytest.param("0", id="zero"), pytest.param("4294967296", id="too-large")])
+def test_python_hash_seed_default_out_of_range(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, seed: str
+) -> None:
+    monkeypatch.setenv("PYTHONHASHSEED", "13")
+    monkeypatch.setenv("TOX_HASH_SEED", seed)
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", "setenv")
+    result.assert_success()
+    assert f"ROOT: hash_seed {seed} is outside [1, 4294967295], ignoring it" in result.out
+    assert "PYTHONHASHSEED=13" in result.out
 
 
 def test_python_use_hash_seed_from_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:

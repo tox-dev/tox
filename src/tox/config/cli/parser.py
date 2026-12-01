@@ -169,8 +169,6 @@ def _infer_type(action: Action) -> type | UnionType:
 
 
 ToxParserT = TypeVar("ToxParserT", bound="ToxParser")
-MAX_HASH_SEED: Final[int] = 4294967295
-"""The largest value ``PYTHONHASHSEED`` accepts, the upper bound of the range CPython allows."""
 DEFAULT_VERBOSITY: Final[int] = 2
 """Verbosity used when no verbosity flag is given, an index into the log levels."""
 
@@ -365,12 +363,13 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
             str, Any  # simplint: ignore[imprecise-annotation]  # argparse option values of any type
         ],
     ) -> None:
+        max_hash_seed: Final[int] = 4294967295  # CPython aborts at startup on a larger PYTHONHASHSEED
         # Python treats an empty PYTHONHASHSEED as unset
         if (hashseed := os.environ.get("PYTHONHASHSEED", "")) not in {"", "random"}:
             hashseed_default = int(hashseed)
         else:
             # hash seed needs no cryptographic randomness
-            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else MAX_HASH_SEED)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
+            hashseed_default = random.randint(1, 1024 if sys.platform == "win32" else max_hash_seed)  # ruff:ignore[suspicious-non-cryptographic-random-usage]
 
         if ENV not in sub_parser.inherit:
             defaults.update(
@@ -417,10 +416,18 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
                         result = int(cast("str", values))
                     except ValueError as exc:
                         raise ArgumentError(self, str(exc)) from exc
-                    if not 0 < result <= MAX_HASH_SEED:
-                        msg = "must be greater than zero" if result <= 0 else f"must be at most {MAX_HASH_SEED}"
+                    if not 0 < result <= max_hash_seed:
+                        msg = "must be greater than zero" if result <= 0 else f"must be at most {max_hash_seed}"
                         raise ArgumentError(self, msg)
                 setattr(namespace, self.dest, result)
+
+            @staticmethod
+            def normalize_default(value: int) -> int:
+                if 0 < value <= max_hash_seed:
+                    return value
+                # an unusable environment variable or config file value is ignored, as one that fails conversion
+                logging.warning("hash_seed %d is outside [1, %d], ignoring it", value, max_hash_seed)
+                return hashseed_default
 
         sub_parser.add_argument(
             "--hashseed",
