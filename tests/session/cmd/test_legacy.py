@@ -52,6 +52,38 @@ def test_legacy_show_config_with_env(tox_project: ToxProjectCreator, mocker: Moc
     assert outcome.state.conf.options.output_file is None
 
 
+@pytest.mark.parametrize(
+    ("args", "toxenv", "sections"),
+    [
+        pytest.param(("--showconfig",), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="all-by-default"),
+        pytest.param(("--help-ini",), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="help-ini"),
+        pytest.param(("--showconfig", "-l"), "", ["[testenv:a]"], id="default-list"),
+        pytest.param(("--showconfig", "-a"), "", ["[testenv:a]"], id="list-all-flag"),
+        pytest.param(("--showconfig", "-e", "b"), "", ["[testenv:b]"], id="explicit-env"),
+        pytest.param(("--showconfig", "-e", "ALL"), "", ["[testenv:a]", "[testenv:b]", "[tox]"], id="explicit-all"),
+        pytest.param(("--showconfig", "-l", "-e", "b"), "", ["[testenv:b]"], id="explicit-env-with-list"),
+        pytest.param(("--showconfig",), "b", ["[testenv:b]"], id="toxenv"),
+        pytest.param(("--showconfig", "-e", "a"), "b", ["[testenv:a]"], id="cli-overrides-toxenv"),
+        pytest.param(("--showconfig", "-m", "extra"), "", ["[testenv:b]", "[tox]"], id="label"),
+        pytest.param(("--showconfig", "-f", "b"), "", ["[testenv:b]", "[tox]"], id="factor"),
+        pytest.param(("config",), "", ["[testenv:a]"], id="modern-config"),
+    ],
+)
+def test_legacy_show_config_selection(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    args: tuple[str, ...],
+    toxenv: str,
+    sections: list[str],
+) -> None:
+    if toxenv:
+        monkeypatch.setenv("TOXENV", toxenv)
+    ini = "[tox]\nenv_list = a\nno_package = true\nlabels =\n    extra = b\n[testenv:a]\n[testenv:b]\n"
+    outcome = tox_project({"tox.ini": ini}).run(*args)
+    outcome.assert_success()
+    assert [line for line in outcome.out.splitlines() if line.startswith("[")] == sections
+
+
 @pytest.mark.parametrize("verbose", range(3))
 def test_legacy_list_default(tox_project: ToxProjectCreator, mocker: MockerFixture, verbose: int) -> None:
     list_env = mocker.patch("tox.session.cmd.legacy.list_env", autospec=True)

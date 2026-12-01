@@ -126,6 +126,8 @@ def legacy(state: State) -> int:
         option.show_core = not bool(option.env)
         option.config_format = "ini"
         option.output_file = None
+        if not (option.env or option.list_envs or option.list_envs_all or option.labels or option.factors):
+            option.env = CliEnv(["ALL"])
     if option.list_envs or option.list_envs_all:
         state.envs.on_empty_fallback_py = False
         option.list_no_description = option.verbosity <= DEFAULT_VERBOSITY
