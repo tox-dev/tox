@@ -1,2 +1,0 @@
-Keep a joined ``--conf=<path>``, ``-c<path>`` or ``--root=<path>`` during shell completion instead of loading the
-current directory's project.

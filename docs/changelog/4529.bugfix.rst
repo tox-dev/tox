@@ -1,1 +1,0 @@
-Load a TOML file passed with ``-c`` under another name, such as a copy of ``tox.toml``, instead of reading it as INI.

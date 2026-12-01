@@ -6,6 +6,130 @@
 
 .. towncrier release notes start
 
+.. _release-4-67-18:
+
+**********************
+ 4.67.18 (2026-12-01)
+**********************
+
+.. _release-4-67-18-fixed:
+
+Fixed
+-----
+
+- On Python 3.11.0–3.11.3, extract a source distribution the way the ``data`` tar filter does: ignore archived owners,
+  strip unsafe permissions, normalize paths and refuse special files and hard links to non-regular files (:pr:`4487`) by
+  :user:`xixi-box` and :user:`gaborbernat`. (:issue:`4484`)
+- Keep a joined ``--conf=<path>``, ``-c<path>`` or ``--root=<path>`` during shell completion instead of loading the
+  current directory's project (:pr:`4486`) by :user:`xixi-box` and :user:`gaborbernat`. (:issue:`4485`)
+- Load a TOML file passed with ``-c`` under another name, such as a copy of ``tox.toml``, instead of reading it as INI
+  (:pr:`4530`) by :user:`Harp404` and :user:`gaborbernat`. (:issue:`4529`)
+- Make the legacy ``tox --showconfig -a`` and ``tox --help-ini -a`` show every defined environment, and fix the
+  ``--showconfig`` help, which claimed that was the default; without ``-a`` they show ``env_list`` (:pr:`4540`) by
+  :user:`gaborbernat` and :user:`xixi-box`. (:issue:`4538`)
+- A ``:`` in a host variable no longer starts the default of the ``{[section]key}`` reference it supplies (:pr:`4492`)
+  by :user:`gaborbernat`.
+- Create a recreated environment in its own directory, not in the target of the symlink it replaced (:pr:`4488`) by
+  :user:`gaborbernat`.
+- Create the work directory owner-only on POSIX also when tox creates it before environment setup (:pr:`4526`) by
+  :user:`gaborbernat`.
+- Expand ``${NAME}`` in a :ref:`deps` entry or requirements file line in one pass, so a ``${OTHER}`` inside a variable's
+  value stays literal (:pr:`4497`) by :user:`gaborbernat`.
+- Fail on a ``-r``, ``-c`` or ``constraints`` URL with a scheme other than ``http``, ``https`` or ``file``, instead of
+  printing a secret in the error (:pr:`4520`) by :user:`gaborbernat`.
+- Give a TOML ``set_env`` reference its own copy of the referenced environment's variables, so ``TOX_ENV_NAME`` and
+  multi-line values stay correct (:pr:`4519`) by :user:`gaborbernat`.
+- In INI commands, keep a multi-line substitution that follows another substitution in the same command (:pr:`4491`) by
+  :user:`gaborbernat`.
+- Keep ``#`` text in an ``-x`` override read through an INI ``{[section]key}`` reference; drop any ``\#`` escape added
+  as a workaround (:pr:`4512`) by :user:`gaborbernat`.
+- Keep a substitution inside its quoted argument when that argument continues on the next line of ``install_command``
+  (:pr:`4493`) by :user:`gaborbernat`.
+- Keep positional arguments, ``{glob:...}`` matches and ``TOX_FACTOR_<label>`` values literal when joined with a set
+  host variable (:pr:`4510`) by :user:`gaborbernat`.
+- Keep refusing a work directory whose cleanup was refused or interrupted; delete it if tox 4.67.11 to 4.67.17 said
+  ``tox will not remove it`` (:pr:`4490`) by :user:`gaborbernat`.
+- Limit ``tox -p`` and ``tox --parallel`` without a value to the CPU count, as ``-p auto`` does, instead of running
+  every selected environment at once (:pr:`4480`) by :user:`cansentay`.
+- Mask URL credentials and secret flags in errors about rejected command line arguments (:pr:`4507`) by
+  :user:`gaborbernat`.
+- Mask URL credentials in the warning that explains why tox recreates an environment (:pr:`4518`) by
+  :user:`gaborbernat`.
+- Mask a URL password that an unbalanced quote fuses into a command's program name (:pr:`4508`) by :user:`gaborbernat`.
+- Mask a URL password whose user name or password holds an unencoded ``/``, ``?``, ``#`` or whitespace (:pr:`4509`) by
+  :user:`gaborbernat`.
+- Mask a secret flag that follows a comma, colon, bracket, ``&`` or ``|`` inside another argument (:pr:`4500`) by
+  :user:`gaborbernat`.
+- Mask a secret-named ``${VAR}`` from a requirements file in the install cache and the recreate warning, also when the
+  parser strips or unquotes it (:pr:`4524`) by :user:`gaborbernat`.
+- Mask secrets in configuration error messages, such as a password in a value that fails type conversion (:pr:`4521`) by
+  :user:`gaborbernat`.
+- Name only the environments that form the cycle in the circular ``depends`` error, not the ones that lead into it
+  (:pr:`4479`) by :user:`JROtto5` and :user:`gaborbernat`.
+- On Windows, keep an INI command argument such as ``tests{/}{posargs}`` or ``tests{/}"{env:NAME}"`` as one argument
+  when the value after ``{/}`` contains spaces (:pr:`4503`) by :user:`gaborbernat`.
+- On Windows, look up a bare command name only on ``PATH``, not in the current directory; use ``{tox_root}{/}make.bat``
+  for a script next to the configuration (:pr:`4525`) by :user:`gaborbernat`.
+- Prefix ``./`` when :ref:`args_are_paths` rewrites a path to a bare name, so ``pip install .`` from a subfolder
+  installs that folder (:pr:`4516`) by :user:`gaborbernat`.
+- Read a dotted patch version after an interpreter name, such as ``py3.12.1`` or ``cpython-3.12.1``, from an environment
+  name, and refuse an undeclared ``-e`` environment whose Python version tox cannot read, such as ``py3121``, ``3.12.1``
+  or ``3``, instead of running it on the fallback interpreter (:pr:`4532`) by :user:`ericdelorefice` and
+  :user:`gaborbernat`.
+- Refuse a dependency version that makes pip install a local path, such as ``setuptools=={env:VERSION}`` with
+  ``VERSION=1.0+x.zip`` (:pr:`4523`) by :user:`gaborbernat`.
+- Refuse a line break within a path reference such as ``{change_dir}``, or one entry of a referenced list, in ``deps``
+  or ``constraints``, and replace it with a space in an INI command argument (:pr:`4513`) by :user:`gaborbernat`.
+- Refuse a substituted separator that would close a factor group or add an entry in an INI list, set, dictionary or
+  :ref:`env_list` (:pr:`4506`) by :user:`gaborbernat`.
+- Refuse a symlink or Windows junction at the work directory, or between it and :ref:`tox_root`, that leads to a
+  directory tox did not use; delete the link or point it at an empty directory (:pr:`4502`) by :user:`gaborbernat`.
+- Refuse a work directory that other accounts can change before creating, cleaning or running any environment in it
+  (:pr:`4504`) by :user:`gaborbernat`.
+- Refuse to empty an environment or work directory whose path goes through a link another account can retarget
+  (:pr:`4494`) by :user:`gaborbernat`.
+- Reject a ``--hashseed`` above ``4294967295``, and ignore one from ``TOX_HASH_SEED`` or the user config, instead of
+  letting the interpreter abort (:pr:`4517`) by :user:`qianeric-backup` and :user:`gaborbernat`.
+- Reject a negative ``commands_retry`` with an error, instead of skipping every command and reporting the environment as
+  passed (:pr:`4536`) by :user:`Harp404` and :user:`gaborbernat`.
+- Reject a substitution nested in another's default when it adds pip options or entries, as tox already does without the
+  outer default (:pr:`4499`) by :user:`gaborbernat`.
+- Reject an out-of-range ``--exit-and-dump-after`` (negative, or past the thread timeout limit) with a usage error, and
+  ignore one from ``TOX_EXIT_AND_DUMP_AFTER`` or the user config, instead of crashing in ``faulthandler`` (:pr:`4533`)
+  by :user:`qianeric-backup` and :user:`gaborbernat`.
+- Remove other accounts' write access before emptying an exposed work directory, and stop if anything remains
+  (:pr:`4489`) by :user:`gaborbernat`.
+- Report factors passed to ``-f`` that appear in no environment name, with a close match, instead of selecting nothing
+  without saying why. As with ``-m``, one unknown factor fails the command even when another ``-f`` group selects
+  environments (:pr:`4537`) by :user:`Harp404` and :user:`gaborbernat`.
+- Report the output path and filesystem error when ``tox config -o`` cannot write the requested file (:pr:`4483`) by
+  :user:`qianeric-backup`.
+- Send the user name and password of an HTTP(S) ``-r`` or ``-c`` URL as basic authentication, so the download works and
+  a malformed URL no longer prints the password (:pr:`4515`) by :user:`gaborbernat`.
+- Skip :ref:`recreate_commands` when the environment directory is a symlink or Windows junction, and empty
+  :ref:`env_log_dir` before they run, so their logs stay out of link targets (:pr:`4496`) by :user:`gaborbernat`.
+- Stop with exit code 2 when ``--no-provision``, ``-x``, ``--workdir``, ``--discover``, ``--skip-env-install``,
+  ``--runner`` or an abbreviated, joined or clustered ``-c``, ``--conf`` or ``--root`` follows an unknown option; put
+  them before options of plugins in ``requires`` (:pr:`4514`) by :user:`gaborbernat`.
+- With :ref:`constrain_package_deps`, fail when a generated constraint line would add a pip option or a line break
+  (:pr:`4511`) by :user:`gaborbernat`.
+- With ``constrain_package_deps``, fail the run when the generated ``constraints.txt`` holds ``${NAME}`` and ``NAME`` is
+  set, instead of letting pip expand it (:pr:`4498`) by :user:`gaborbernat`.
+
+.. _release-4-67-18-security:
+
+Security
+--------
+
+- Pass each requirement from an unquoted ``deps``, ``constraints`` or ``requires`` reference in an INI command as one
+  argument, without comments (:pr:`4505`) by :user:`gaborbernat`.
+- Refuse a symlink or junction at or above ``pkg_dir`` instead of building the package into its target (:pr:`4495`) by
+  :user:`gaborbernat`.
+- Refuse a symlink or junction on the path to :ref:`env_dir`, :ref:`env_tmp_dir`, :ref:`env_log_dir` or :ref:`meta_dir`
+  inside the project (:pr:`4501`) by :user:`gaborbernat`.
+- Reject a pip option that a partial ``constraints`` substitution adds inside quotes, after a backslash or after a tab
+  (:pr:`4522`) by :user:`gaborbernat`.
+
 .. _release-4-67-17:
 
 **********************
