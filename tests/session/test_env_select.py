@@ -472,8 +472,6 @@ _MINOR: Final[int] = sys.version_info.minor
     [
         pytest.param(f"3.{_MINOR}", id="f-quote-3-dot-open-underscore-minor-close-quote"),
         pytest.param(f"3.{_MINOR}-cov", id="f-quote-3-dot-open-underscore-minor-close-dash-cov-quote"),
-        pytest.param("3-cov", id="3-dash-cov"),
-        pytest.param("3", id="3"),
         pytest.param(f"py3.{_MINOR}", id="f-quote-py3-dot-open-underscore-minor-close-quote"),
         pytest.param(f"py3{_MINOR}-cov", id="f-quote-py3-open-underscore-minor-close-dash-cov-quote"),
         pytest.param(f"py3.{_MINOR}-cov", id="f-quote-py3-dot-open-underscore-minor-close-dash-cov-quote"),
@@ -508,6 +506,10 @@ def lint_only_project(tox_project: ToxProjectCreator) -> ToxProject:
     [
         pytest.param("cpython313", "cpython313", id="cpython"),
         pytest.param("cpython-3.13", "3.13", id="cpython-dash-version"),
+        pytest.param("py3.12", "py3.12", id="dotted-minor-version"),
+        pytest.param("py3.12.1", "py3.12.1", id="dotted-patch-version"),
+        pytest.param("3.12.0t", "3.12.0t", id="bare-patch-version-free-threaded"),
+        pytest.param("py3.11.4-lint", "py3.11.4", id="patch-version-with-declared-factor"),
         pytest.param("graalpy311", "graalpy311", id="graalpy"),
         pytest.param("jython2.7", "jython2.7", id="jython"),
         pytest.param("rustpython3", "rustpython3", id="rustpython"),
@@ -530,6 +532,27 @@ def test_undeclared_cython_env_rejected(lint_only_project: ToxProject) -> None:
 
     outcome.assert_failed(code=-2)
     assert "provided environments not found in configuration file:\ncython313" in outcome.out
+
+
+@pytest.mark.parametrize(
+    "env_name",
+    [
+        "py3121",
+        "py312.1",
+        "py31234",
+        "py3.123",
+        "312",
+        "4.1",
+        "7",
+        "3",
+        "3-lint",
+    ],
+)
+def test_undeclared_unreadable_version_env_rejected(lint_only_project: ToxProject, env_name: str) -> None:
+    outcome = lint_only_project.run("c", "-e", env_name)
+
+    outcome.assert_failed(code=-2)
+    assert f"provided environments not found in configuration file:\n{env_name}" in outcome.out
 
 
 @pytest.mark.parametrize(

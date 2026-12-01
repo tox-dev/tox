@@ -15,6 +15,7 @@ __lazy_modules__ = [
     "tox.tox_env.api",
     "tox.tox_env.errors",
     "tox.tox_env.package",
+    "tox.tox_env.python.api",
     "tox.tox_env.register",
     "tox.tox_env.runner",
 ]
@@ -39,6 +40,7 @@ from tox.report import HandledError
 from tox.tox_env.api import ToxEnvCreateArgs
 from tox.tox_env.errors import RunnerUnavailable, Skip
 from tox.tox_env.package import PackageToxEnv
+from tox.tox_env.python.api import Python
 from tox.tox_env.register import REGISTER
 from tox.tox_env.runner import RunToxEnv
 from tox.util.typing_compat import override
@@ -232,22 +234,7 @@ def _env_completer(
         return ["ALL", *conf]
 
 
-_DYNAMIC_ENV_FACTORS: Final[re.Pattern[str]] = re.compile(
-    r"""
-    (?: pypy | py | cpython | jython | graalpy | rustpython | ironpython | )  # interpreter prefix (or empty)
-    (?:                                # version group
-        (?:
-            (?: \d                     # major digit
-                (?: \. \d+ (?: \. \d+ )? )?  # optional minor.patch
-            )
-            | \d+                    # or just digits
-        )
-        t?                           # optional free-threaded suffix
-        d?                           # optional debug-build suffix
-    )?
-    """,
-    re.VERBOSE,
-)
+_DEFAULT_ENV: Final[str] = "py"  #: run when no environment is selected
 _PY_PRE_RELEASE_FACTOR: Final[re.Pattern[str]] = re.compile(
     r"""
     alpha       # alpha release
@@ -362,7 +349,7 @@ class EnvSelector:
             and self.on_empty_fallback_py
             and not any(env_name_to_active_map.values())
         ):
-            env_name_to_active_map["py"] = True
+            env_name_to_active_map[_DEFAULT_ENV] = True
         return env_name_to_active_map
 
     def _collect_names(self) -> Iterator[tuple[Iterable[str], bool]]:
@@ -435,7 +422,7 @@ class EnvSelector:
         factors = env_name.split("-")
         normalized_factors = []
         for factor in factors:
-            if _DYNAMIC_ENV_FACTORS.fullmatch(factor):
+            if Python.extract_base_python(factor) is not None:
                 normalized_factors.append(factor.replace(".", ""))
             else:
                 normalized_factors.append(factor)
@@ -800,7 +787,9 @@ class _CombinableFactors(NamedTuple):
     def is_combinable(self, factor: str) -> bool:
         return (
             factor in self.combinable
-            or _DYNAMIC_ENV_FACTORS.fullmatch(factor) is not None
+            or factor == _DEFAULT_ENV
+            # a factor base_python cannot read would silently run on the fallback interpreter
+            or Python.extract_base_python(factor) is not None
             or _PY_PRE_RELEASE_FACTOR.fullmatch(factor) is not None
         )
 
