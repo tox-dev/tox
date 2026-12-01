@@ -54,6 +54,9 @@ Out of box tox supports five configuration locations prioritized in the followin
 4. ``pyproject.toml`` with the ``tool.tox`` table, having ``legacy_tox_ini`` key (containing INI, deprecated),
 5. ``tox.toml`` (TOML).
 
+A file passed with ``-c``/``--conf`` under another name, such as ``tox-local.toml``, is read as TOML when its name ends
+in ``.toml`` and as INI otherwise, in the same order.
+
 Historically, the INI format was created first, and TOML was added in 2024. **The INI format is deprecated** -- it keeps
 working for existing projects, but it is frozen: no new features will be added to it, and it may be removed in a future
 major release. Use TOML instead -- it is more robust, has proper type support, and avoids ambiguities inherent in INI

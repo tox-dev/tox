@@ -550,7 +550,8 @@ Source discovery
 The `discover_source() <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/discover.py>`_ function searches
 for configuration in this order:
 
-1. If ``--conf`` is specified, it uses that file directly.
+1. If ``--conf`` is specified, it uses that file directly. A file with another name than the ones below is read as TOML
+   when it ends in ``.toml``, as INI otherwise.
 2. Otherwise, it walks up from CWD looking for:
 
    - ``tox.toml`` which uses `TomlTox <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_tox.py>`_.
