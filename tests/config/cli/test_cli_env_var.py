@@ -216,7 +216,7 @@ def test_bad_env_var_redacts_secret(raw: str, monkeypatch: MonkeyPatch, capsys: 
 def test_bad_env_var_redacts_secret_in_reason(
     secret: str, mask: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture
 ) -> None:
-    monkeypatch.setenv("TOX_PARALLEL", f"--password={secret}")
+    monkeypatch.setenv("TOX_VERBOSE", f"--password={secret}")
     get_options()
     out, err = capsys.readouterr()
     assert "hun" not in out + err

@@ -170,6 +170,77 @@ def test_legacy_run_parallel(tox_project: ToxProjectCreator, mocker: MockerFixtu
     assert run_parallel.call_count == 1
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        pytest.param("auto", 3, id="auto"),
+        pytest.param("all", None, id="all"),
+        pytest.param("2", 2, id="number"),
+    ],
+)
+def test_legacy_parallel_from_env_var(
+    tox_project: ToxProjectCreator,
+    mocker: MockerFixture,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+    expected: int | None,
+) -> None:
+    mocker.patch("tox.session.cmd.run.parallel.auto_detect_cpus", autospec=True, return_value=3)
+    run_parallel = mocker.patch("tox.session.cmd.legacy.run_parallel", autospec=True, return_value=0)
+    monkeypatch.setenv("TOX_PARALLEL", value)
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    assert (run_parallel.call_count, outcome.state.conf.options.parallel) == (1, expected)
+
+
+def test_legacy_parallel_from_env_var_off(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_sequential = mocker.patch("tox.session.cmd.legacy.run_sequential", autospec=True, return_value=0)
+    monkeypatch.setenv("TOX_PARALLEL", "0")
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    assert (run_sequential.call_count, outcome.state.conf.options.parallel) == (1, 0)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        pytest.param("-2", "value must be positive, is -2", id="negative"),
+        pytest.param("true", "value must be a positive number, is 'true'", id="not-a-number"),
+        pytest.param("--password=hunter2", "value must be a positive number, is '--password=****", id="secret-masked"),
+    ],
+)
+def test_legacy_parallel_from_env_var_rejected(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str, message: str
+) -> None:
+    monkeypatch.setenv("TOX_PARALLEL", value)
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    outcome.assert_failed(code=2)
+    assert (f"argument -p/--parallel: {message}" in outcome.err, "hunter2" in outcome.out + outcome.err) == (
+        True,
+        False,
+    )
+
+
+def test_legacy_parallel_from_user_config(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    mocker.patch("tox.session.cmd.run.parallel.auto_detect_cpus", autospec=True, return_value=3)
+    run_parallel = mocker.patch("tox.session.cmd.legacy.run_parallel", autospec=True, return_value=0)
+    config_file = tmp_path / "user.ini"
+    config_file.write_text("[tox]\nparallel = auto\n", encoding="utf-8")
+    monkeypatch.setenv("TOX_USER_CONFIG_FILE", str(config_file))
+
+    outcome = tox_project({"tox.ini": ""}).run("le", "-e", "py")
+
+    assert (run_parallel.call_count, outcome.state.conf.options.parallel) == (1, 3)
+
+
 def test_legacy_run_sequential(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     run_sequential = mocker.patch("tox.session.cmd.legacy.run_sequential", autospec=True)
 
