@@ -264,16 +264,15 @@ Before loading an inline plugin:
 - Built-in and installed plugins register CLI options without loading ``toxfile.py``.
 - tox parses those options, discovers the configuration source (see :ref:`sys-configuration`), then loads its inline
   plugin (see :ref:`sys-plugins`). An invalid known option, or an unknown option before ``-c``, ``--conf``, or
-  ``--root``, stops the run before inline import, because the config selector could be a value of that unknown option.
-  tox compares parsed values, so abbreviated, joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too.
+  ``--root``, stops the run before inline import, since the config selector could be that option's value. Abbreviated,
+  joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too.
 
 After loading the selected inline plugin:
 
 - All plugins register their arguments via the ``tox_add_option`` hook.
-- tox performs a full ``argparse`` parse over all arguments. An option it does not know may belong to a plugin listed in
-  ``requires`` that tox has yet to provision. ``--no-provision``, ``-x``, ``--workdir``, ``--discover``,
-  ``--skip-env-install`` or ``--runner`` after such an option stops the run with exit code 2, because it could be a
-  value of that unknown option.
+- tox performs a full ``argparse`` parse over all arguments. An unknown option may belong to a plugin in ``requires``
+  not yet provisioned, so ``--no-provision``, ``-x``, ``--workdir``, ``--discover``, ``--skip-env-install`` or
+  ``--runner`` after it stops the run with exit code 2.
 - tox stores subcommand handlers in ``Parsed.cmd_handlers``.
 
 Key classes
@@ -551,7 +550,8 @@ Source discovery
 The `discover_source() <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/discover.py>`_ function searches
 for configuration in this order:
 
-1. If ``--conf`` is specified, it uses that file directly.
+1. If ``--conf`` is specified, it uses that file directly. A file with another name than the ones below is read as TOML
+   when it ends in ``.toml``, as INI otherwise.
 2. Otherwise, it walks up from CWD looking for:
 
    - ``tox.toml`` which uses `TomlTox <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_tox.py>`_.

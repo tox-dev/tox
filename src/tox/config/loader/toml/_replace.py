@@ -45,7 +45,7 @@ from tox.config.loader.stringify import stringify, stringify_reference
 from tox.config.set_env import SetEnvReference
 from tox.config.sets import EnvConfigSet
 from tox.config.types import Command, EnvList
-from tox.tox_env.python.pip.req.file import protect_env_variables
+from tox.tox_env.python.pip.req.file import protect_env_variables, spans_lines
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
 
@@ -223,7 +223,7 @@ class Unroll:
         result: Final[list[TomlTypes] | str] = _replace_glob_toml(self.conf, {**value, **resolved})
         if self.requirement_type is not None:
             for entry in result if isinstance(result, list) else [result]:
-                if isinstance(entry, str) and (entry != "".join(entry.splitlines()) or entry.endswith("\\")):
+                if isinstance(entry, str) and spans_lines(entry):
                     msg = "a globbed requirement path cannot contain a line break or end in a backslash"
                     raise ValueError(msg)
         return result

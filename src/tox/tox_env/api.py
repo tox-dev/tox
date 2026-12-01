@@ -365,6 +365,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         if self._run_state["clean"]:  # pragma: no branch  # other outcome untested
             return  # pragma: no cover  # untested error path
         env_dir: Final[Path] = self.env_dir
+        self._refuse_link_above(env_dir)
         if env_dir.exists() or env_dir.is_symlink() or is_junction(env_dir):
             ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
             _LOGGER.warning("remove tox env folder %s", env_dir)
@@ -381,6 +382,30 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         """The environment folder of the tox environment."""
         return self.conf.get("env_dir", Path)
 
+    def _refuse_link_above(self, directory: Path) -> None:
+        # emptying a directory replaces a link at its last component but follows one above it; the work dir vouches for
+        # what sits below it and may itself be a link, the project root for the rest of the project
+        tox_root: Final[Path] = self.core.get("tox_root", Path)
+        work_dir: Final[Path] = Path(os.path.normpath(self.core.get("work_dir", Path)))
+        plain: Final[Path] = Path(os.path.normpath(directory))
+        base: Final[Path] = work_dir if plain.is_relative_to(work_dir) else tox_root
+        candidates: Final[list[Path]] = [parent for parent in plain.parents if base in parent.parents]
+        # a ``..`` resolves against the target of a link it climbs out of, which the normalized path no longer names
+        parts: Final[tuple[str, ...]] = directory.parts
+        pending = 0
+        for index in range(len(parts) - 1, 0, -1):
+            if parts[index] == "..":
+                pending += 1
+            elif pending:
+                pending -= 1
+                climbed = Path(*parts[: index + 1])
+                if tox_root in Path(os.path.normpath(climbed)).parents:
+                    candidates.append(climbed)
+        for parent in candidates:
+            if parent.is_symlink() or is_junction(parent):
+                msg = f"{parent} is a link where this environment should keep its files; delete it"
+                raise Fail(msg)
+
     @property
     def cache(self) -> Info:
         """The cache of the environment, which stores the state of its last setup."""
@@ -392,6 +417,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         if self.env_dir.is_symlink() or is_junction(self.env_dir):
             link_msg: Final[str] = f"{self.env_dir} is a link where this environment should live; delete it"
             raise Fail(link_msg)
+        for directory in (self.env_dir, self.env_tmp_dir, self.env_log_dir):
+            self._refuse_link_above(directory)
         if self.env_dir.is_file() and not release_venv_redirect(
             self.env_dir, lambda target: target.is_relative_to(self.core.get("work_dir", Path))
         ):
@@ -406,6 +433,16 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         self._handle_core_tmp_dir()
         ensure_empty_dir(self.env_log_dir)
 
+    @property
+    def env_tmp_dir(self) -> Path:
+        """The temp folder of the tox environment."""
+        return self.conf.get("env_tmp_dir", Path)
+
+    @property
+    def env_log_dir(self) -> Path:
+        """The log folder of the tox environment."""
+        return self.conf.get("env_log_dir", Path)
+
     def _handle_env_tmp_dir(self) -> None:
         env_tmp_dir: Final[Path] = self.env_tmp_dir
         if (
@@ -417,11 +454,6 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             ensure_empty_dir(env_tmp_dir)
         env_tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    @property
-    def env_tmp_dir(self) -> Path:
-        """The temp folder of the tox environment."""
-        return self.conf.get("env_tmp_dir", Path)
-
     def _handle_core_tmp_dir(self) -> None:
         temp_dir: Final[Path] = self.core.get("temp_dir", Path)
         if self.core.get("work_dir", Path) in temp_dir.parents and temp_dir.is_symlink():
@@ -429,11 +461,6 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         ensure_private_dir(temp_dir)
         ensure_cachedir_tag(self.core["work_dir"])
         ensure_gitignore(self.core.get("work_dir", Path))
-
-    @property
-    def env_log_dir(self) -> Path:
-        """The log folder of the tox environment."""
-        return self.conf.get("env_log_dir", Path)
 
     def _setup_with_env(self) -> None:  # ruff:ignore[empty-method-without-abstract-decorator] # empty abstract base class
         pass
