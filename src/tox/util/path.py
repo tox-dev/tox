@@ -6,6 +6,7 @@ __lazy_modules__ = [
     "shutil",
 ]
 
+import errno
 import os
 import stat
 import sys
@@ -109,13 +110,28 @@ def ensure_cachedir_tag(work_dir: Path) -> None:
         tag_path.write_text(_CACHEDIR_TAG, encoding="utf-8")
 
 
+def ensure_private_work_dir(file: Path, work_dir: Path) -> None:
+    """Create the work directory with owner-only access when a file about to be written lies within it.
+
+    :param file: the file about to be written
+    :param work_dir: the work directory
+
+    """
+    if file.parent.resolve().is_relative_to(work_dir.resolve()):
+        ensure_private_dir(work_dir)
+
+
 def ensure_empty_dir(path: Path, except_filename: str | None = None) -> None:
     """Make sure a directory exists and is empty, removing its content.
 
     :param path: the directory to make empty
     :param except_filename: the name of a file to keep in the directory, ``None`` to keep none
 
+    :raises ForeignLinkError: when *path* passes through a link another account can retarget
+
     """
+    # O_NOFOLLOW guards only the last component, so a parent link would redirect the emptying anywhere
+    ensure_no_foreign_link(path)
     if path.is_symlink():
         path.unlink()
     elif is_junction(path):  # pragma: win32 cover
@@ -133,6 +149,66 @@ def ensure_empty_dir(path: Path, except_filename: str | None = None) -> None:
             path.mkdir()
     else:
         path.mkdir(parents=True)
+
+
+def ensure_no_foreign_link(path: Path) -> None:
+    """Refuse a path that passes through a link another account can retarget.
+
+    :param path: the path to check, together with each of its parents and every link target met while resolving it
+
+    :raises ForeignLinkError: when resolving the path meets a link that :func:`is_foreign_link` reports
+    :raises OSError: when resolving the path follows more links than the operating system would
+
+    """
+    if sys.platform == "win32":  # pragma: win32 cover
+        return
+    owners: Final[frozenset[int]] = frozenset({0, os.geteuid()})
+    absolute: Final[Path] = path.absolute()
+    current = Path(absolute.anchor)
+    pending: Final[list[str]] = list(reversed(absolute.parts[1:]))
+    # walk one component at a time, since resolving in one go would hide a foreign link behind a trusted one
+    links_left = 40  # the Linux kernel's limit on links followed in one lookup
+    while pending:
+        candidate = current.parent if (part := pending.pop()) == ".." else current / part
+        if not candidate.is_symlink():
+            current = candidate
+            continue
+        if is_foreign_link(candidate, owners):
+            directory: os.stat_result = current.stat()
+            msg = (
+                f"{candidate} is a link another account can retarget (link owner uid {candidate.lstat().st_uid}, "
+                f"directory owner uid {directory.st_uid}, mode {stat.S_IMODE(directory.st_mode):04o})"
+            )
+            raise ForeignLinkError(msg)
+        if (links_left := links_left - 1) < 0:
+            raise OSError(errno.ELOOP, os.strerror(errno.ELOOP), str(path))
+        target = candidate.readlink()
+        if target.is_absolute():
+            current = Path(target.anchor)
+            target = target.relative_to(current)
+        pending.extend(reversed(target.parts))
+
+
+def is_foreign_link(path: Path, owners: frozenset[int]) -> bool:
+    """Check whether a path is a link that an account outside *owners* can retarget.
+
+    :param path: the path to check
+    :param owners: the user ids trusted to create links
+
+    :returns: ``True`` when another account owns the directory holding the link, or owns the link inside a directory
+        others can write
+
+    """
+    if not path.is_symlink():
+        return False
+    directory: Final[os.stat_result] = path.parent.stat()
+    return directory.st_uid not in owners or (
+        bool(directory.st_mode & (stat.S_IWGRP | stat.S_IWOTH)) and path.lstat().st_uid not in owners
+    )
+
+
+class ForeignLinkError(PermissionError):
+    """A directory tox would empty sits below a link that another account can retarget."""
 
 
 def _empty_dir_fd(path: Path, except_filename: str | None, flags: int) -> None:
@@ -203,10 +279,14 @@ def ensure_gitignore(path: Path) -> None:
 
 
 __all__ = [
+    "ForeignLinkError",
     "check_work_dir_link",
     "ensure_cachedir_tag",
     "ensure_empty_dir",
     "ensure_gitignore",
+    "ensure_no_foreign_link",
     "ensure_private_dir",
+    "ensure_private_work_dir",
+    "is_foreign_link",
     "is_junction",
 ]

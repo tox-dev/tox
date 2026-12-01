@@ -133,3 +133,16 @@ def test_replace_glob_relative_pattern_root_with_glob_characters(
     outcome: Final[ToxRunOutcome] = project.run("c", "-k", "commands")
     outcome.assert_success()
     assert outcome.env_conf("py")["commands"] == [Command(args=["python", str(project.path / "dist" / "a.whl")])]
+
+
+def test_replace_glob_match_not_substituted_next_to_host_variable(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOST", "7")
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\nset_env = FILES={glob:*.txt}-{env:HOST}\ndescription = {env:FILES}",
+        "{env_name}.txt": "",
+    })
+    outcome: Final[ToxRunOutcome] = project.run("c", "-k", "description")
+    outcome.assert_success()
+    assert outcome.env_conf("py")["description"] == f"{project.path / '{env_name}.txt'}-7"

@@ -18,6 +18,8 @@ __lazy_modules__ = [
     "tox.tox_env.python.pylock",
     "urllib.error",
     "urllib.parse",
+    f"{__spec__.parent}.req.file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
+    f"{__spec__.parent}.req.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -48,6 +50,8 @@ from tox.tox_env.python.package import EditableLegacyPackage, EditablePackage, S
 from tox.tox_env.python.pylock import Pylock
 from tox.util.typing_compat import override
 
+from .req.file import spans_lines
+from .req.util import reads_as_path
 from .req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
@@ -95,7 +99,8 @@ class PythonInstallerListDependencies(Installer[Python], ABC):
         cmd = self._env.conf.get("list_dependencies_command", Command)
         result = self._env.execute(cmd=cmd.args, stdin=StdinSource.OFF, run_id="freeze", show=False, capture=True)
         result.assert_success()
-        return result.out.splitlines()
+        # str.splitlines() also breaks at characters such as U+2028 that pip freeze keeps inside a line
+        return [line for line in result.out.replace("\r\n", "\n").split("\n") if line]
 
 
 _AS_CONSTRAINT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\[[^\]]*\]$")
@@ -223,9 +228,8 @@ class Pip(PythonInstallerListDependencies):
             "constrain_package_deps": self.constrain_package_deps,
             "use_frozen_constraints": self.use_frozen_constraints,
         }
-        redaction_format: int = 1
         new: Final[dict[str, JsonValue]] = {
-            "redaction_format": redaction_format,
+            "redaction_format": 2,
             "options": new_options,
             "requirements": new_requirements,
             "constraints": new_constraints,
@@ -234,11 +238,8 @@ class Pip(PythonInstallerListDependencies):
         }
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
-            if not eq:  # pragma: no branch  # other outcome untested
+            if not eq and self._payload_changed(old, new):
                 if old is not None:
-                    if old.get("redaction_format") != redaction_format:
-                        msg = "install cache format changed"
-                        raise Recreate(msg)
                     self._recreate_if_diff("install flag(s)", new_options, old["options"], lambda item: item)
                     self._recreate_if_diff(
                         "constraint(s)", new_constraints, old["constraints"], operator.itemgetter(slice(3, None))
@@ -284,6 +285,18 @@ class Pip(PythonInstallerListDependencies):
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
 
     @staticmethod
+    def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
+        if old is None:
+            return True
+        # an old cache that equals the new one but for its format holds no secret in clear, so the env stays
+        if {**old, "redaction_format": new["redaction_format"]} == new:
+            return False
+        if old.get("redaction_format") != new["redaction_format"]:
+            msg = "install cache format changed"
+            raise Recreate(msg)
+        return True
+
+    @staticmethod
     def _recreate_if_diff(of_type: str, new_opts: list[str], old_opts: list[str], fmt: Callable[[str], str]) -> None:
         if old_opts == new_opts:
             return
@@ -310,7 +323,7 @@ class Pip(PythonInstallerListDependencies):
             and self.use_frozen_constraints
             and not self._has_constraints
         ):
-            self.constraints_file().write_text("\n".join(self.installed()))
+            self._write_constraints(self.installed())
 
     @property
     def _has_constraints(self) -> bool:
@@ -358,6 +371,17 @@ class Pip(PythonInstallerListDependencies):
             opts_at = len(install_command)
         return install_command[:opts_at] + list(args) + install_command[opts_at + 1 :]
 
+    def _write_constraints(self, constraints: Sequence[str]) -> None:
+        # pip reads a line starting with a dash as options such as --index-url, and a line feed in a URL that pip freeze
+        # reports splits off such a line; pip freeze writes editables as -e, which pip refuses as a constraint
+        if any(
+            spans_lines(line) or (line.lstrip().startswith("-") and not line.startswith("-e ")) for line in constraints
+        ):
+            msg = "a constraint cannot contain a line break, end in a backslash or start with a pip option"
+            raise Fail(msg)
+        # pip decodes the file as UTF-8, where text written in a locale encoding such as cp1252 can decode to U+2028
+        self.constraints_file().write_text("\n".join(constraints), encoding="utf-8")
+
     def _write_combined_constraints(self, arguments: PythonDeps) -> None:
         if self.constrain_package_deps and not self.use_frozen_constraints and not self._has_constraints:
             combined_constraints: Final[list[str]] = [
@@ -367,7 +391,7 @@ class Pip(PythonInstallerListDependencies):
                 str(req).removeprefix("-c ") for req in arguments.requirements if req.options.get("is_constraint")
             )
             combined_constraints.extend(str(req).removeprefix("-c ") for req in self.constraints.requirements)
-            self.constraints_file().write_text("\n".join(combined_constraints))
+            self._write_constraints(combined_constraints)
 
     @staticmethod
     def _as_constraint(req: ParsedRequirement) -> str | None:
@@ -441,7 +465,7 @@ class Pip(PythonInstallerListDependencies):
         config_settings: dict[str, str] = {}
         for arg in arguments:
             if isinstance(arg, Requirement):
-                groups["req"].append(str(arg))
+                groups["req"].append(_requirement_arg(arg))
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
                 groups["pkg"].append(str(arg.path))
@@ -459,7 +483,7 @@ class Pip(PythonInstallerListDependencies):
         forced: dict[NormalizedName, Requirement] = {
             canonicalize_name(r.name): r for r in getattr(self._env.options, "force_dep", [])
         }
-        return [str(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
+        return [_requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
 
     def _install_new_deps(self, req: list[str], old_req: list[str], req_of_type: str) -> None:
         if miss := sorted(
@@ -485,6 +509,14 @@ class Pip(PythonInstallerListDependencies):
             # we intentionally ignore constraints when installing the package itself
             # https://github.com/tox-dev/tox/issues/3550
             self._execute_installer(install_args, of_type)
+
+
+def _requirement_arg(requirement: Requirement) -> str:
+    arg: Final[str] = str(requirement)
+    if requirement.specifier and reads_as_path(arg):
+        msg: Final[str] = f"pip would install {arg} from a local path instead of a release"
+        raise Fail(msg)
+    return arg
 
 
 __all__ = [

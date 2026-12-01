@@ -28,7 +28,7 @@ class LegacyToml(IniSource):
     FILENAME = "pyproject.toml"
 
     def __init__(self, path: Path) -> None:
-        if path.name != self.FILENAME or not path.exists():
+        if not path.exists():
             raise ValueError
         toml_content = tomllib.loads(path.read_text(encoding="utf-8-sig"))
         try:

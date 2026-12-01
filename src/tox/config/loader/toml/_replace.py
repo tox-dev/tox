@@ -26,6 +26,7 @@ from tox.config.loader.api import apply_overrides_to_raw
 from tox.config.loader.ini.factor import active_factors
 from tox.config.loader.replacer import (
     Arguments,
+    ConfigDefault,
     HostText,
     MatchError,
     MatchExpression,
@@ -44,7 +45,7 @@ from tox.config.loader.stringify import stringify, stringify_reference
 from tox.config.set_env import SetEnvReference
 from tox.config.sets import EnvConfigSet
 from tox.config.types import Command, EnvList
-from tox.tox_env.python.pip.req.file import protect_env_variables
+from tox.tox_env.python.pip.req.file import protect_env_variables, spans_lines
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
 
@@ -222,7 +223,7 @@ class Unroll:
         result: Final[list[TomlTypes] | str] = _replace_glob_toml(self.conf, {**value, **resolved})
         if self.requirement_type is not None:
             for entry in result if isinstance(result, list) else [result]:
-                if isinstance(entry, str) and (entry != "".join(entry.splitlines()) or entry.endswith("\\")):
+                if isinstance(entry, str) and spans_lines(entry):
                     msg = "a globbed requirement path cannot contain a line break or end in a backslash"
                     raise ValueError(msg)
         return result
@@ -232,10 +233,15 @@ class Unroll:
 
     def _replace_ref(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool = False) -> TomlTypes:
         if self.conf is not None and (env := value.get("env")) and (key := value.get("key")):
+            source = self.conf.get_env(cast("str", env))
+            if key in {"set_env", "setenv"}:
+                # the loaded set_env holds resolved values and tox's variables for its own environment, so sharing it
+                # would let an include re-parse a resolved value as new lines
+                return cast("TomlTypes", source.configured_set_env(self.args.chain))
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
-            referenced = self.conf.get_env(cast("str", env))[cast("str", key)]
+            referenced = source[cast("str", key)]
             if (
-                self.requirement_entries
+                self.requirement_type is not None
                 and isinstance(text := stringify_reference(referenced, constant=False), Arguments)
                 and text.entry_has_line_break
             ):
@@ -296,16 +302,23 @@ class TomlReplaceLoader(ReplaceReference):
         self.loader = loader
 
     @override
-    def __call__(self, value: str, conf_args: ConfigLoadArgs) -> str | None:
+    def __call__(self, value: str, conf_args: ConfigLoadArgs) -> str | ConfigDefault | None:
         # Searching inside brace content mistakes JSON fields for references.
         if match := _REFERENCE_PATTERN.match(value):
             settings = match.groupdict()
             try:
                 return self._load_first_source(match, conf_args)
             except KeyError:  # if the lookup failed replace - else keep
-                if (default := settings["default"]) is not None:
-                    return value.fragment(*match.span("default")) if isinstance(value, HostText) else default
-                return None  # keep original text, consistent with ini loader behavior
+                if (default := settings["default"]) is None:
+                    return None  # keep original text, consistent with ini loader behavior
+                start = match.start("default")
+                if isinstance(value, HostText):
+                    # A colon from a host value never starts the default.
+                    if (colon := value.find_config(":", start - 1)) == -1:
+                        return None
+                    start = colon + 1
+                    default = value.fragment(start, match.end("default"))
+                return ConfigDefault(text=default, start=start, start_is_offset=True)
         return None  # not a reference, such as the {} of a format string
 
     def _load_first_source(self, match: re.Match[str], conf_args: ConfigLoadArgs) -> str | None:

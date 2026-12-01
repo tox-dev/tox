@@ -48,6 +48,18 @@ def test_exec_keeps_program_name(tox_project: ToxProjectCreator) -> None:
     assert execute_calls.call_args[0][3].cmd == ["python", f"w{os.sep}a.txt"]
 
 
+def test_exec_keeps_install_path_a_path(tox_project: ToxProjectCreator) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip", "billing": {}})
+    execute_calls: Final[MockType] = project.patch_execute(lambda _: 0)
+
+    result: Final[ToxRunOutcome] = project.run(
+        "e", "-e", "py", "--", "python", "-m", "pip", "install", ".", from_cwd=project.path / "billing"
+    )
+
+    result.assert_success()
+    assert execute_calls.call_args[0][3].cmd == ["python", "-m", "pip", "install", f".{os.sep}billing"]
+
+
 def test_exec_help(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": ""}).run("e", "-h").assert_success()
 

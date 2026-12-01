@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import sys
 import textwrap
@@ -393,6 +394,23 @@ def test_ensure_bootstrap_race_inside_lock(tmp_path: Path, mocker: MockerFixture
     assert result.name == _EXECUTABLE_NAME
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_ensure_bootstrap_creates_private_work_dir(tmp_path: Path, mocker: MockerFixture) -> None:
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter._has_correct_virtualenv",
+        autospec=True,
+        side_effect=[False, True],
+    )
+    work_dir: Final[Path] = tmp_path / "work"
+    previous: Final[int] = os.umask(0o002)
+    try:
+        ensure_bootstrap(work_dir, "virtualenv<20.22.0")
+    finally:
+        os.umask(previous)
+
+    assert stat.S_IMODE(work_dir.stat().st_mode) == 0o700
+
+
 def test_ensure_bootstrap_removes_stale_base(tmp_path: Path, mocker: MockerFixture) -> None:
     base = _bootstrap_path(tmp_path, "virtualenv<20.22.0")
     base.mkdir(parents=True)
@@ -645,6 +663,7 @@ def test_ensure_bootstrap_install_failure(tmp_path: Path, mocker: MockerFixture)
         pytest.param("virtualenv===/tmp/other.whl", id="arbitrary-equality"),
         pytest.param("virtualenv[extra]", id="extra"),
         pytest.param('virtualenv; python_version < "3.15"', id="marker"),
+        pytest.param("virtualenv==20.21.0+x.zip", id="local-version-archive"),
     ],
 )
 def test_ensure_bootstrap_rejects_non_version_requirement(
