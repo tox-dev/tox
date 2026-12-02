@@ -1,0 +1,3 @@
+Reject an ``env_list`` entry with a stray dash (``py310-``, ``py310--lint``) - and a stray-dash name requested via
+``-e`` that is already defined - with a suggestion for the name without it, instead of silently creating and running an
+environment with the typo'd name.

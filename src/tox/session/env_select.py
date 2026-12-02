@@ -361,6 +361,7 @@ class EnvSelector:
                 return
         env_list, everything_active = self._state.conf.core.get("env_list", EnvList), False
         if self._cli_envs is None or self._cli_envs.is_default_list:
+            self._ensure_env_list_has_no_stray_dash(env_list)
             yield env_list, True
         elif self._cli_envs.is_all:
             everything_active = True
@@ -378,14 +379,29 @@ class EnvSelector:
     def _cli_envs(self) -> CliEnv | None:
         return getattr(self._state.conf.options, "env", None)
 
+    @staticmethod
+    def _ensure_env_list_has_no_stray_dash(env_list: EnvList) -> None:
+        # an env_list entry with an empty factor (py310-, py310--lint) has a stray dash: without this check the
+        # environment would be silently created and run under the typo'd name
+        stray = [(env, "-".join(filter(None, env.split("-")))) for env in env_list if env and "" in env.split("-")]
+        if not stray:
+            return
+        msg = "environment names in env_list contain a stray dash:\n"
+        msg += "\n".join(f"{env} - did you mean {stripped}?" if stripped else env for env, stripped in stray)
+        raise HandledError(msg)
+
     def _ensure_envs_valid(self) -> None:
         factors = self._combinable_factors()
         invalid_envs: dict[str, str | None] = {}
         for env in self._cli_envs or []:
-            if env.startswith(".pkg_external") or env in factors.known_envs:
+            if env.startswith(".pkg_external"):
                 continue
             # an empty factor (py310-, py310--lint) is a stray dash, so suggest from the name without it
             stripped = "-".join(filter(None, env.split("-")))
+            if env in factors.known_envs:
+                if "" in env.split("-"):
+                    invalid_envs[env] = stripped or None
+                continue
             if (normalized_env := self._normalize_env_name(stripped)) != env and normalized_env in factors.known_envs:
                 invalid_envs[env] = normalized_env
                 continue

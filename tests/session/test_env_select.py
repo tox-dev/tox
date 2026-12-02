@@ -548,6 +548,56 @@ def test_matches_combined_env(env_name: str, tox_project: ToxProjectCreator) -> 
     assert not outcome.err
 
 
+@pytest.mark.parametrize(
+    ("env_list", "reported"),
+    [
+        pytest.param(f"py3{_MINOR}-", f"py3{_MINOR}- - did you mean py3{_MINOR}?", id="trailing-dash"),
+        pytest.param(f"py3{_MINOR}--lint", f"py3{_MINOR}--lint - did you mean py3{_MINOR}-lint?", id="double-dash"),
+        pytest.param(f"lint-,py3{_MINOR}", "lint- - did you mean lint?", id="stray-not-first"),
+    ],
+)
+def test_stray_dash_in_env_list_fails(tox_project: ToxProjectCreator, env_list: str, reported: str) -> None:
+    ini = f"""
+        [tox]
+        env_list = {env_list}
+        [testenv]
+        package = skip
+        """
+    outcome = tox_project({"tox.ini": ini}).run("r")
+    outcome.assert_failed(code=-2)
+    output = f"ROOT: HandledError| environment names in env_list contain a stray dash:\n{reported}\n"
+    outcome.assert_out_err(output, "")
+
+
+@pytest.mark.parametrize("env_list", [f"py3{_MINOR}", f"py3{_MINOR}-lint"], ids=["plain", "factors"])
+def test_env_list_without_stray_dash_runs(tox_project: ToxProjectCreator, env_list: str) -> None:
+    ini = f"""
+        [tox]
+        env_list = {env_list}
+        [testenv]
+        package = skip
+        commands = python -c 'print("ok")'
+        """
+    outcome = tox_project({"tox.ini": ini}).run("r")
+    outcome.assert_success()
+
+
+def test_stray_dash_env_list_selected_explicitly_fails(tox_project: ToxProjectCreator) -> None:
+    ini = f"""
+        [tox]
+        env_list = py3{_MINOR}-
+        [testenv]
+        package = skip
+        """
+    outcome = tox_project({"tox.ini": ini}).run("r", "-e", f"py3{_MINOR}-")
+    outcome.assert_failed(code=-2)
+    output = (
+        "ROOT: HandledError| provided environments not found in configuration file:\n"
+        f"py3{_MINOR}- - did you mean py3{_MINOR}?\n"
+    )
+    outcome.assert_out_err(output, "")
+
+
 @pytest.fixture
 def lint_only_project(tox_project: ToxProjectCreator) -> ToxProject:
     toml = """
