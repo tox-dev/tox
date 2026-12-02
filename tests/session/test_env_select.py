@@ -578,8 +578,7 @@ def test_env_list_without_stray_dash_runs(tox_project: ToxProjectCreator, env_li
         package = skip
         commands = python -c 'print("ok")'
         """
-    outcome = tox_project({"tox.ini": ini}).run("r")
-    outcome.assert_success()
+    tox_project({"tox.ini": ini}).run("r").assert_success()
 
 
 def test_stray_dash_env_list_selected_explicitly_fails(tox_project: ToxProjectCreator) -> None:
