@@ -49,6 +49,14 @@ def test_quickstart_refuse(tox_project: ToxProjectCreator) -> None:
     assert "tox.ini already exist, refusing to overwrite" in outcome.out
 
 
+def test_quickstart_refuse_other_config(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": 'env_list = ["lint"]\n[env.lint]\nskip_install = true\n'})
+    outcome = project.run("q", str(project.path))
+    outcome.assert_failed(code=1)
+    assert f"tox.toml configures tox, refusing to create {project.path / 'tox.ini'}" in outcome.out
+    assert not (project.path / "tox.ini").exists()
+
+
 def test_quickstart_help(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": ""}).run("q", "-h").assert_success()
 

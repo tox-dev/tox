@@ -4,6 +4,8 @@ __lazy_modules__ = [
     "packaging.version",
     "pathlib",
     "textwrap",
+    "tox.config.source",
+    "tox.report",
     "tox.version",
 ]
 
@@ -14,7 +16,9 @@ from typing import TYPE_CHECKING
 
 from packaging.version import Version
 
+from tox.config.source import discover_source
 from tox.plugin import impl
+from tox.report import HandledError
 from tox.version import version as __version__
 
 if TYPE_CHECKING:
@@ -58,8 +62,13 @@ def quickstart(state: State) -> int:
     """
     root = state.conf.options.quickstart_root.absolute()
     tox_ini = root / "tox.ini"
-    if tox_ini.exists():
-        print(f"{tox_ini} already exist, refusing to overwrite")  # ruff:ignore[print]  # terminal output
+    if (existing := tox_ini if tox_ini.exists() else _find_config(root)) is not None:
+        reason = (
+            "already exist, refusing to overwrite"
+            if existing == tox_ini
+            else f"configures tox, refusing to create {tox_ini}"
+        )
+        print(f"{existing} {reason}")  # ruff:ignore[print]  # terminal output
         return 1
     version = str(Version(__version__.split("+")[0]))
     text = f"""
@@ -85,3 +94,12 @@ def quickstart(state: State) -> int:
     root.mkdir(parents=True, exist_ok=True)
     tox_ini.write_text(content)
     return 0
+
+
+def _find_config(root: Path) -> Path | None:
+    if not root.is_dir():
+        return None
+    try:
+        return discover_source(root, None).path
+    except HandledError:
+        return None
