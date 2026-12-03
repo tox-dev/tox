@@ -569,7 +569,10 @@ def test_stray_dash_in_env_list_fails(tox_project: ToxProjectCreator, env_list: 
     outcome.assert_out_err(output, "")
 
 
-@pytest.mark.parametrize("env_list", [f"py3{_MINOR}", f"py3{_MINOR}-lint"], ids=["plain", "factors"])
+@pytest.mark.parametrize(
+    "env_list",
+    [pytest.param(f"py3{_MINOR}", id="plain"), pytest.param(f"py3{_MINOR}-lint", id="factors")],
+)
 def test_env_list_without_stray_dash_runs(tox_project: ToxProjectCreator, env_list: str) -> None:
     ini = f"""
         [tox]
