@@ -565,8 +565,7 @@ def test_stray_dash_in_env_list_fails(tox_project: ToxProjectCreator, env_list: 
         """
     outcome = tox_project({"tox.ini": ini}).run("r")
     outcome.assert_failed(code=-2)
-    output = f"ROOT: HandledError| environment names in env_list contain a stray dash:\n{reported}\n"
-    outcome.assert_out_err(output, "")
+    outcome.assert_out_err(f"ROOT: HandledError| environment names in env_list contain a stray dash:\n{reported}\n", "")
 
 
 @pytest.mark.parametrize(
