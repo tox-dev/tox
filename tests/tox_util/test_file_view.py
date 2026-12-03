@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 
 import pytest
 
-from tox.util.file_view import create_session_view, repair_staging_path
+from tox.util.file_view import create_session_view, ensure_private_path, repair_staging_path
 from tox.util.path import ensure_empty_dir
 
 if TYPE_CHECKING:
@@ -43,6 +43,14 @@ def test_create_session_view_copies(tmp_path: Path, package: Path) -> None:
     result: Final[Path] = create_session_view(package, tmp_path / "temp", tmp_path)
     assert result.read_bytes() == b"data"
     assert result.parent.parent == tmp_path / "temp"
+
+
+def test_ensure_private_path_accepts_missing_trust_root(tmp_path: Path) -> None:
+    path: Final[Path] = tmp_path / "work"
+    path.mkdir()
+    trust_root: Final[Path] = tmp_path / "missing"
+    ensure_private_path(path, trust_root, 0, "directory")
+    assert not trust_root.exists()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")

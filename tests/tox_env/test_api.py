@@ -83,6 +83,15 @@ def test_work_dir_private_before_env_setup(
     assert stat.S_IMODE((project.path / ".tox").stat().st_mode) == 0o700
 
 
+def test_run_accepts_missing_root_with_outside_work_dir(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    project: Final[ToxProject] = tox_project({"tox.toml": '[env_run_base]\npackage = "skip"\n'})
+    missing_root: Final[Path] = tmp_path / "missing-root"
+    work_dir: Final[Path] = tmp_path / "other-work"
+    project.run("r", "--root", str(missing_root), "--workdir", str(work_dir), "-e", "py", "--notest").assert_success()
+    assert (work_dir / "py").is_dir()
+    assert not missing_root.exists()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_package_staging_keeps_readable_work_dir(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=wheel"}, base=demo_pkg_inline)

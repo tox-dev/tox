@@ -71,6 +71,9 @@ def ensure_private_path(path: Path, trust_root: Path, user_id: int, kind: str) -
     :raises PermissionError: when the path, or one of its parents, can be changed by another account
 
     """
+    if not trust_root.exists():
+        # a root tox has not created yet holds nothing to compare the path against (see repair_staging_path)
+        return
     trusted_roots: Final[set[Path]] = {trust_root, trust_root.resolve()}
     project: Final[os.stat_result] = trust_root.resolve().stat()
     owners: Final[frozenset[int]] = frozenset({0, user_id, project.st_uid})
