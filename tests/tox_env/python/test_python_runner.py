@@ -293,6 +293,46 @@ def test_per_env_skip_missing_interpreters(
     assert tox_project(rendered).run(*args).code == expected_code
 
 
+def test_skip_missing_interpreters_env_var_invalid(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TOX_SKIP_MISSING_INTERPRETERS", "maybe")
+    result = tox_project({"tox.ini": "[tox]\nenvlist=py31\nskip_missing_interpreters=true\n"}).run("r")
+    assert "ROOT: skip_missing_interpreters 'maybe' is neither 'config' nor a boolean, ignoring it" in result.out
+    assert "py31: SKIP" in result.out
+    assert "Traceback" not in result.out
+
+
+def test_skip_missing_interpreters_user_config_invalid(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (config := tmp_path / "config.ini").write_text("[tox]\nskip_missing_interpreters = maybe\n")
+    monkeypatch.setenv("TOX_USER_CONFIG_FILE", str(config))
+    result = tox_project({"tox.ini": "[tox]\nenvlist=py31\nskip_missing_interpreters=true\n"}).run("r")
+    assert "ROOT: skip_missing_interpreters 'maybe' is neither 'config' nor a boolean, ignoring it" in result.out
+    assert "py31: SKIP" in result.out
+    assert "Traceback" not in result.out
+
+
+@pytest.mark.parametrize(
+    ("value", "outcome"),
+    [
+        pytest.param("config", "SKIP", id="config"),
+        pytest.param("true", "SKIP", id="true"),
+        pytest.param("1", "SKIP", id="one"),
+        pytest.param("False", "FAIL", id="false"),
+        pytest.param("", "FAIL", id="empty"),
+    ],
+)
+def test_skip_missing_interpreters_env_var_valid(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str, outcome: str
+) -> None:
+    monkeypatch.setenv("TOX_SKIP_MISSING_INTERPRETERS", value)
+    result = tox_project({"tox.ini": "[tox]\nenvlist=py31\nskip_missing_interpreters=true\n"}).run("r")
+    assert "ignoring it" not in result.out
+    assert f"py31: {outcome}" in result.out
+
+
 @pytest.fixture
 def py_ver() -> str:
     return ".".join(str(i) for i in sys.version_info[0:2])

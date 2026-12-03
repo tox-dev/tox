@@ -10,6 +10,7 @@ __lazy_modules__ = [
     "signal",
     "threading",
     "tox.config.cli.parser",
+    "tox.config.loader.str_convert",
     "tox.config.types",
     "tox.execute",
     "tox.journal",
@@ -40,6 +41,7 @@ from urllib.request import url2pathname
 from colorama import Fore
 
 from tox.config.cli.parser import DEFAULT_VERBOSITY
+from tox.config.loader.str_convert import StrConvert
 from tox.config.types import EnvList
 from tox.execute import Outcome
 from tox.journal import write_journal
@@ -157,6 +159,21 @@ class SkipMissingInterpreterAction(Action):
         if value not in {"config", "true", "false"}:
             raise ArgumentError(self, f"value must be 'config', 'true', or 'false' (got {value!r})")
         setattr(namespace, self.dest, value)
+
+    @staticmethod
+    def normalize_default(value: str) -> str:
+        """Check a default read from the environment variable or the user-level config file.
+
+        :param value: the default read
+
+        :returns: the value when it is ``config`` or a boolean, otherwise ``config``
+
+        """
+        if value == "config" or value.strip().lower() in StrConvert.VALID_BOOL:
+            return value
+        # an unusable environment variable or config file value is ignored, as one that fails conversion
+        logging.warning("skip_missing_interpreters %r is neither 'config' nor a boolean, ignoring it", value)
+        return "config"
 
 
 class InstallPackageAction(Action):
