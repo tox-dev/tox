@@ -82,6 +82,9 @@ def factory_na(obj: object) -> TargetT:  # simplint: ignore[imprecise-annotation
     ("value", "of_type", "msg"),
     [
         pytest.param(1, str, r"1 is not of type 'str'", id="str"),
+        pytest.param(True, int, r"value of type 'bool' is not of type 'int'", id="int_bool"),
+        pytest.param(1.9, int, r"value of type 'float' is not of type 'int'", id="int_float"),
+        pytest.param(True, float, r"value of type 'bool' is not of type 'float'", id="float_bool"),
         pytest.param("true", bool, r"value of type 'str' is not of type 'bool'", id="bool"),
         pytest.param({}, list[str], r"value of type 'dict' is not list", id="list"),
         pytest.param(["a", 2], list[str], r"2 is not of type 'str'", id="list_element"),
