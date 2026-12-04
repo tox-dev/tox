@@ -7,7 +7,6 @@ from textwrap import dedent
 from typing import TYPE_CHECKING, Final
 
 import pytest
-
 from tox.config.cli.parse import get_options
 from tox.session.env_select import CliEnv, EnvSelector
 from tox.session.state import State
@@ -15,7 +14,6 @@ from tox.tox_env.python.virtual_env.package.pyproject import Pep517VenvPackager
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
-
     from tox.config.sets import EnvConfigSet
     from tox.pytest import MonkeyPatch, ToxProject, ToxProjectCreator, ToxRunOutcome
 
@@ -643,15 +641,15 @@ def test_factor_conditional_compound_accepted(tox_project: ToxProjectCreator) ->
 
 
 @pytest.mark.parametrize(
-    ("env_list", "requested", "suggestion"),
+    ("env_list", "cli_args", "suggestion"),
     [
-        pytest.param("py310-", None, "py310", id="env-list-trailing-dash"),
-        pytest.param("py310--lint", None, "py310-lint", id="env-list-double-dash"),
-        pytest.param("py310-", "py310-", "py310", id="known-cli-env-trailing-dash"),
+        pytest.param("py310-", (), "py310", id="env-list-trailing-dash"),
+        pytest.param("py310--lint", (), "py310-lint", id="env-list-double-dash"),
+        pytest.param("py310-", ("-e", "py310-"), "py310", id="known-cli-env-trailing-dash"),
     ],
 )
 def test_env_list_stray_dash_fails(
-    tox_project: ToxProjectCreator, env_list: str, requested: str | None, suggestion: str
+    tox_project: ToxProjectCreator, env_list: str, cli_args: tuple[str, ...], suggestion: str
 ) -> None:
     ini = f"""
         [tox]
@@ -660,8 +658,7 @@ def test_env_list_stray_dash_fails(
         package = skip
         """
     project = tox_project({"tox.ini": ini})
-    args = ("r", "-e", requested) if requested is not None else ("r",)
-    outcome = project.run(*args, "--notest")
+    outcome = project.run("r", *cli_args, "--notest")
     outcome.assert_failed(code=-2)
     assert (
         f"provided environments not found in configuration file:\n{env_list} - did you mean {suggestion}?"
