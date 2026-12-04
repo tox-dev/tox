@@ -38,6 +38,40 @@ def test_skip_missing_interpreter_action_nok() -> None:
         SkipMissingInterpreterAction(option_strings=["-i"], dest="into")(argument_parser, Namespace(), "bad value")
 
 
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        pytest.param("TOX_SKIP_MISSING_INTERPRETERS", "maybe", id="env-var"),
+        pytest.param("TOX_USER_CONFIG_FILE", "{config}", id="user-config"),
+    ],
+)
+def test_skip_missing_interpreters_invalid_default_warns_once(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, variable: str, value: str
+) -> None:
+    (config := tmp_path / "config.ini").write_text("[tox]\nskip_missing_interpreters = perhaps\n")
+    monkeypatch.setenv(variable, value.format(config=config))
+    result = tox_project({"tox.ini": "[tox]\nenvlist=py31\nskip_missing_interpreters=true\n"}).run("r")
+    assert (result.out.count("is neither 'config' nor a boolean, ignoring it"), "py31: SKIP" in result.out) == (1, True)
+
+
+@pytest.mark.parametrize(
+    ("value", "outcome"),
+    [
+        pytest.param("config", "SKIP", id="config"),
+        pytest.param("true", "SKIP", id="true"),
+        pytest.param("1", "SKIP", id="one"),
+        pytest.param("False", "FAIL", id="false"),
+        pytest.param("", "FAIL", id="empty"),
+    ],
+)
+def test_skip_missing_interpreters_valid_default(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str, outcome: str
+) -> None:
+    monkeypatch.setenv("TOX_SKIP_MISSING_INTERPRETERS", value)
+    result = tox_project({"tox.ini": "[tox]\nenvlist=py31\nskip_missing_interpreters=true\n"}).run("r")
+    assert ("ignoring it" in result.out, f"py31: {outcome}" in result.out) == (False, True)
+
+
 def test_install_pkg_ok(tmp_path: Path) -> None:
     argument_parser = ArgumentParser()
     path = tmp_path / "a"
