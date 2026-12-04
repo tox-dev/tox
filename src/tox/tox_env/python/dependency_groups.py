@@ -48,7 +48,11 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
     if not pyproject_file.exists():
         msg = f"no pyproject.toml found at {pyproject_file} to read dependency groups from"
         raise Fail(msg)
-    pyproject = tomllib.loads(pyproject_file.read_text(encoding="utf-8-sig"))
+    try:
+        pyproject = tomllib.loads(pyproject_file.read_text(encoding="utf-8-sig"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        msg = f"invalid pyproject.toml at {pyproject_file}: {exc}"
+        raise Fail(msg) from exc
     if "dependency-groups" not in pyproject:
         msg = f"no dependency groups defined in {pyproject_file}"
         raise Fail(msg)
@@ -88,7 +92,7 @@ def _normalize_group_names(
             errors.append(f"{normed_name} ({', '.join(names)})")
     if errors:
         msg = f"Duplicate dependency group names: {', '.join(errors)}"
-        raise ValueError(msg)
+        raise Fail(msg)
 
     original_names_lookup = {
         normed_name: original_names[0]
@@ -124,8 +128,12 @@ def _resolve_dependency_group(
     for item in raw_group:
         if isinstance(item, str):
             result.add(_parse_requirement(item))
-        elif isinstance(item, dict) and tuple(item.keys()) == ("include-group",):
-            include_group = canonicalize_name(str(next(iter(item.values()))))
+        elif (
+            isinstance(item, dict)
+            and tuple(item.keys()) == ("include-group",)
+            and isinstance(raw_include := item["include-group"], str)
+        ):
+            include_group = canonicalize_name(raw_include)
             result = result.union(
                 _resolve_dependency_group(
                     dependency_groups, include_group, original_names_lookup, (*past_groups, group)
