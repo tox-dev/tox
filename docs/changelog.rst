@@ -6,6 +6,42 @@
 
 .. towncrier release notes start
 
+.. _release-4-67-20:
+
+**********************
+ 4.67.20 (2026-12-04)
+**********************
+
+.. _release-4-67-20-fixed:
+
+Fixed
+-----
+
+- Refuse a configured environment name with a stray dash, such as ``env_list = py310-``, and suggest the name without
+  it, instead of creating an environment with that name (:pr:`4552`) by :user:`Appdev14` and :user:`gaborbernat`.
+  (:issue:`4544`)
+- Accept a ``--root`` directory that does not exist when the work directory lives outside it, instead of failing with
+  ``FileNotFoundError``. Its nearest existing parent stands in for the project when tox checks who can change the work
+  directory (:pr:`4550`) by :user:`waw666waw666` and :user:`gaborbernat`.
+- Ignore a ``skip_missing_interpreters`` value from ``TOX_SKIP_MISSING_INTERPRETERS`` or the user config that is neither
+  ``config`` nor a boolean, with a warning, instead of failing with a traceback when an interpreter is missing
+  (:pr:`4549`) by :user:`vinilpolepalli` and :user:`gaborbernat`.
+- Refuse to run ``tox quickstart`` in a folder whose ``tox.toml``, ``pyproject.toml`` or ``setup.cfg`` already
+  configures tox, as the new ``tox.ini`` would take precedence and hide that configuration (:pr:`4547`) by
+  :user:`phatstraws` and :user:`gaborbernat`.
+- Reject ``true``, ``false`` and a number with a fraction where a TOML setting declares an integer, and ``true`` or
+  ``false`` where it declares a float, instead of silently using them as numbers: the same value in an INI file already
+  fails to load (:pr:`4551`) by :user:`qianeric-backup` and :user:`gaborbernat`.
+- Reject a TOML ``product`` ``exclude`` that is not a list of strings: ``false``, ``0``, an empty string or an empty
+  table used to be ignored, and a non-string entry was ignored or failed with ``unhashable type`` (:pr:`4548`) by
+  :user:`bunnyloop7` and :user:`gaborbernat`.
+- Skip a blank entry between commas in ``-e`` and ``env_list`` (``-e "a, "``, ``env_list = a, , b``), as tox already
+  does for an empty one, instead of failing on an environment with no name (:pr:`4553`) by :user:`Harp404` and
+  :user:`gaborbernat`.
+- ``package = "deps-only"`` now reads static package dependencies from the packaging environment's :ref:`package_root`,
+  like the other package types, instead of the core ``package_root`` (:ref:`tox_root` by default) (:pr:`4554`) by
+  :user:`ericdelorefice`.
+
 .. _release-4-67-19:
 
 **********************
