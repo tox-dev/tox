@@ -50,6 +50,9 @@ _TWO_WHEEL_ENVS_INI: Final[str] = "[tox]\nenv_list = a,b\n[testenv]\npackage = w
             id="comma-comma-a1-comma-comma-comma-b2-comma-comma-a1-b2-false-false",
         ),
         pytest.param(",,", (), False, True, id="comma-comma--false-true"),
+        pytest.param(
+            "a1, ,b2, ", ("a1", "b2"), False, False, id="a1-comma-blank-comma-b2-comma-blank-a1-b2-false-false"
+        ),
         #   Environment names with "invalid" characters are accepted here; the client is expected to deal with this.
         pytest.param(
             "\x01.-@\x02,xxx",
