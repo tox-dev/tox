@@ -382,8 +382,7 @@ class EnvSelector:
     def _ensure_envs_valid(self, envs: Iterable[str] | None = None) -> None:
         factors = self._combinable_factors()
         invalid_envs: dict[str, str | None] = {}
-        selected_envs = (self._cli_envs or []) if envs is None else envs
-        for env in selected_envs:
+        for env in (self._cli_envs or []) if envs is None else envs:
             if env.startswith(".pkg_external"):
                 continue
             # An empty factor (py310-, py310--lint) is always a typo, even when

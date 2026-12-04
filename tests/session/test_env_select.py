@@ -642,8 +642,6 @@ def test_factor_conditional_compound_accepted(tox_project: ToxProjectCreator) ->
     assert f"py3{_MINOR}-np-cov" in outcome.out
 
 
-
-
 @pytest.mark.parametrize(
     ("env_list", "requested", "suggestion"),
     [
@@ -665,7 +663,10 @@ def test_env_list_stray_dash_fails(
     args = ("r", "-e", requested) if requested is not None else ("r",)
     outcome = project.run(*args, "--notest")
     outcome.assert_failed(code=-2)
-    assert f"provided environments not found in configuration file:\n{env_list} - did you mean {suggestion}?" in outcome.out
+    assert (
+        f"provided environments not found in configuration file:\n{env_list} - did you mean {suggestion}?"
+        in outcome.out
+    )
 
 
 def test_suggest_env(tox_project: ToxProjectCreator) -> None:
