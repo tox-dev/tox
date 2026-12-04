@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "contextlib",
     "packaging.version",
     "pathlib",
     "textwrap",
@@ -10,6 +11,7 @@ __lazy_modules__ = [
 ]
 
 import sys
+from contextlib import suppress
 from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING
@@ -62,14 +64,15 @@ def quickstart(state: State) -> int:
     """
     root = state.conf.options.quickstart_root.absolute()
     tox_ini = root / "tox.ini"
-    if (existing := tox_ini if tox_ini.exists() else _find_config(root)) is not None:
-        reason = (
-            "already exist, refusing to overwrite"
-            if existing == tox_ini
-            else f"configures tox, refusing to create {tox_ini}"
-        )
-        print(f"{existing} {reason}")  # ruff:ignore[print]  # terminal output
+    if tox_ini.exists():
+        print(f"{tox_ini} already exist, refusing to overwrite")  # ruff:ignore[print]  # terminal output
         return 1
+    if root.is_dir():
+        with suppress(HandledError):  # raised when root holds no loadable tox configuration
+            print(  # ruff:ignore[print]  # terminal output
+                f"{discover_source(root, None).path} configures tox, refusing to create {tox_ini}",
+            )
+            return 1
     version = str(Version(__version__.split("+")[0]))
     text = f"""
         [tox]
@@ -94,12 +97,3 @@ def quickstart(state: State) -> int:
     root.mkdir(parents=True, exist_ok=True)
     tox_ini.write_text(content)
     return 0
-
-
-def _find_config(root: Path) -> Path | None:
-    if not root.is_dir():
-        return None
-    try:
-        return discover_source(root, None).path
-    except HandledError:
-        return None
