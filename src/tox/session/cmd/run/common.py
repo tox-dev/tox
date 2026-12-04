@@ -34,7 +34,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from signal import SIGINT, Handlers, signal
 from threading import Event, Thread
-from typing import TYPE_CHECKING, Any, Final, Literal, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, cast
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
@@ -147,6 +147,8 @@ def env_run_create_flags(
 class SkipMissingInterpreterAction(Action):
     """Set how missing interpreters are handled, from the value given to ``--skip-missing-interpreters``."""
 
+    _warned: ClassVar[set[str]] = set()  # every sub-command parser holds a copy of this action
+
     @override
     def __call__(
         self,
@@ -160,8 +162,7 @@ class SkipMissingInterpreterAction(Action):
             raise ArgumentError(self, f"value must be 'config', 'true', or 'false' (got {value!r})")
         setattr(namespace, self.dest, value)
 
-    @staticmethod
-    def normalize_default(value: str) -> str:
+    def normalize_default(self, value: str) -> str:
         """Check a default read from the environment variable or the user-level config file.
 
         :param value: the default read
@@ -172,7 +173,9 @@ class SkipMissingInterpreterAction(Action):
         if value == "config" or value.strip().lower() in StrConvert.VALID_BOOL:
             return value
         # an unusable environment variable or config file value is ignored, as one that fails conversion
-        logging.warning("skip_missing_interpreters %r is neither 'config' nor a boolean, ignoring it", value)
+        if value not in self._warned:
+            self._warned.add(value)
+            logging.warning("skip_missing_interpreters %r is neither 'config' nor a boolean, ignoring it", value)
         return "config"
 
 
