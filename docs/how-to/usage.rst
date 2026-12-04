@@ -416,7 +416,8 @@ Tox can also suggest a name when only one factor has a typo. For example, if you
 py310-lnt`` can suggest ``py310-lint``.
 
 A stray dash gets the same treatment: with ``py310-lint`` defined, ``tox -e py310--lint`` suggests ``py310-lint`` and
-``tox -e py310-`` suggests ``py310``.
+``tox -e py310-`` suggests ``py310``. A configured name with a stray dash, such as ``env_list = py310-``, is refused too
+when tox is about to run it, whether through ``env_list``, ``-e``, ``-m`` or ``-f``.
 
 .. _platform-specification:
 

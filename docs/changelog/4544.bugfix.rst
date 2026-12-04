@@ -1,0 +1,2 @@
+Refuse a configured environment name with a stray dash, such as ``env_list = py310-``, and suggest the name without it,
+instead of creating an environment with that name.

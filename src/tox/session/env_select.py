@@ -333,6 +333,7 @@ class EnvSelector:
         self._defined_envs_ = {name: self._defined_envs_[name] for name in order if name in self._defined_envs_}
         self._finalize_config()
         self._mark_active()
+        self._ensure_no_empty_factor(name for name, env_info in self._defined_envs_.items() if env_info.is_active)
         return self._defined_envs_
 
     def _env_name_to_active(self) -> dict[str, bool]:
@@ -751,6 +752,18 @@ class EnvSelector:
             if (parts := [part for part in value.split("-") if part]) and known.issuperset(parts):
                 msg += f" - did you mean {'-'.join(parts)}?"
         raise HandledError(msg)
+
+    @staticmethod
+    def _ensure_no_empty_factor(names: Iterable[str]) -> None:
+        # a stray dash (py310-, py310--lint) is a typo even in a name the configuration defines, where tox would
+        # otherwise create and run an environment under the misspelled name
+        lines = []
+        for name in names:
+            if "" in (factors := name.split("-")):
+                line = f"environment name {name!r} has an empty factor"
+                lines.append(f"{line} - did you mean {fixed}?" if (fixed := "-".join(filter(None, factors))) else line)
+        if lines:
+            raise HandledError("\n".join(lines))
 
     def iter(
         self,
