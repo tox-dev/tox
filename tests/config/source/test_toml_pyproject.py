@@ -1157,6 +1157,24 @@ _CMD: Final[str] = 'commands = [["python", "--version"]]'
             id="cmd-retry-str",
         ),
         pytest.param(
+            f"commands_retry = true\n{_CMD}",
+            "commands_retry",
+            "value of type 'bool' is not of type 'int'",
+            id="cmd-retry-bool",
+        ),
+        pytest.param(
+            f"commands_retry = 1.9\n{_CMD}",
+            "commands_retry",
+            "value of type 'float' is not of type 'int'",
+            id="cmd-retry-float",
+        ),
+        pytest.param(
+            f"suicide_timeout = true\n{_CMD}",
+            "suicide_timeout",
+            "value of type 'bool' is not of type 'float'",
+            id="suicide-bool",
+        ),
+        pytest.param(
             f'suicide_timeout = "bad"\n{_CMD}',
             "suicide_timeout",
             "value of type 'str' is not of type 'float'",
