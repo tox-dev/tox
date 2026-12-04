@@ -142,8 +142,9 @@ def _expand_env_with_negation(value: str) -> Iterator[str]:
         _EXPAND_ENV_WITH_NEGATION_PATTERN.split(value),
         key=bool,
     ):
-        if key:
-            elements = _ELEMENTS_PATTERN.split("".join(group).strip())
+        # a blank entry between commas names no environment, the same as an empty one
+        if key and (joined := "".join(group).strip()):
+            elements = _ELEMENTS_PATTERN.split(joined)
             for variant in product(*[[i.strip() for i in elem.split(",")] for elem in elements]):
                 variant_str = "".join(variant)
                 if not all(_FACTOR_RE.fullmatch(i) for i in variant_str.split("-")):

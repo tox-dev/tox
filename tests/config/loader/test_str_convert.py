@@ -48,6 +48,7 @@ from typing import Literal
         pytest.param(" path ", Path(" path "), Path, id="str_spaced_to_path"),
         pytest.param("a", Command(["a"]), Command, id="str_a_to_command"),
         pytest.param("a,b", EnvList(["a", "b"]), EnvList, id="str_a_b_to_envlist"),
+        pytest.param("a, , b", EnvList(["a", "b"]), EnvList, id="str_a_blank_b_to_envlist"),
         # tests the typing alias form
         pytest.param("", None, Optional[int], id="empty_to_optional_int"),  # ruff:ignore[non-pep604-annotation-optional]
         # tests the typing alias form
