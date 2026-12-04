@@ -4,6 +4,7 @@ import sys
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
+import pytest
 from packaging.version import Version
 
 from tox.version import version as __version__
@@ -47,6 +48,30 @@ def test_quickstart_refuse(tox_project: ToxProjectCreator) -> None:
     outcome = project.run("q", str(project.path))
     outcome.assert_failed(code=1)
     assert "tox.ini already exist, refusing to overwrite" in outcome.out
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        pytest.param("tox.toml", 'env_list = ["lint"]\n', id="tox-toml"),
+        pytest.param("pyproject.toml", '[tool.tox]\nenv_list = ["lint"]\n', id="pyproject-toml"),
+        pytest.param("setup.cfg", "[tox:tox]\nenv_list = lint\n", id="setup-cfg"),
+    ],
+)
+def test_quickstart_refuse_other_config(tox_project: ToxProjectCreator, name: str, content: str) -> None:
+    project = tox_project({name: content})
+    outcome = project.run("q", str(project.path))
+    outcome.assert_failed(code=1)
+    assert (outcome.out, (project.path / "tox.ini").exists()) == (
+        f"{project.path / name} configures tox, refusing to create {project.path / 'tox.ini'}\n",
+        False,
+    )
+
+
+def test_quickstart_pyproject_without_tox_config(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"pyproject.toml": '[project]\nname = "demo"\n'})
+    project.run("q", str(project.path)).assert_success()
+    assert (project.path / "tox.ini").exists()
 
 
 def test_quickstart_help(tox_project: ToxProjectCreator) -> None:
