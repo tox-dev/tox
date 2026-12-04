@@ -45,12 +45,32 @@ def test_create_session_view_copies(tmp_path: Path, package: Path) -> None:
     assert result.parent.parent == tmp_path / "temp"
 
 
-def test_ensure_private_path_accepts_missing_trust_root(tmp_path: Path) -> None:
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_ensure_private_path_missing_trust_root_accepts_private_path(tmp_path: Path) -> None:
     path: Final[Path] = tmp_path / "work"
-    path.mkdir()
-    trust_root: Final[Path] = tmp_path / "missing"
-    ensure_private_path(path, trust_root, 0, "directory")
-    assert not trust_root.exists()
+    path.mkdir(mode=0o700)
+    trust_root: Final[Path] = tmp_path / "missing" / "root"
+
+    ensure_private_path(path, trust_root, os.geteuid(), "directory")
+
+    assert not trust_root.parent.exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
+def test_ensure_private_path_missing_trust_root_rejects_open_parent(tmp_path: Path) -> None:
+    tmp_path.chmod(0o755)
+    shared: Final[Path] = tmp_path / "shared"
+    shared.mkdir()
+    shared.chmod(0o777)
+    (path := shared / "work").mkdir(mode=0o700)
+
+    with pytest.raises(PermissionError) as error:
+        ensure_private_path(path, tmp_path / "missing" / "root", os.geteuid(), "directory")
+
+    assert str(error.value) == (
+        f"directory {shared} (owner uid {shared.stat().st_uid}, mode 0777) "
+        f"can be changed by an account that cannot change {tmp_path}"
+    )
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
