@@ -175,12 +175,11 @@ class TomlLoader(Loader[TomlTypes]):
             try:
                 return super().to(raw, of_type, factory)
             except ValueError:
-                msg: Final[str] = f"value of type 'str' is not of type {of_type.__name__!r}"
+                msg = f"value of type 'str' is not of type {of_type.__name__!r}"
                 raise TypeError(msg) from None
-        # A bool is an int subclass, so the conversion returns it as it is and widens it to a float, and a float would
-        # lose its fraction on the way to an int: none of them is the number the setting declares.
+        # bool is an int subclass, so conversion would keep it as an int or widen it to a float; int() drops a fraction
         if (of_type is int and isinstance(raw, bool | float)) or (of_type is float and isinstance(raw, bool)):
-            msg: Final[str] = f"value of type {type(raw).__name__!r} is not of type {of_type.__name__!r}"
+            msg = f"value of type {type(raw).__name__!r} is not of type {of_type.__name__!r}"
             raise TypeError(msg)
         return super().to(raw, of_type, factory)
 
