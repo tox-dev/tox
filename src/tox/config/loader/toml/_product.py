@@ -98,16 +98,6 @@ def _expand_range(range_dict: dict[str, TomlTypes]) -> list[str]:
     return [f"{prefix}{minor}" for minor in minors]
 
 
-def _require_str_items(items: list[TomlTypes], subject: str) -> list[str]:
-    result: list[str] = []
-    for item in items:
-        if not isinstance(item, str):
-            msg = f"{subject} must be strings, got {type(item).__name__}"
-            raise TypeError(msg)
-        result.append(item)
-    return result
-
-
 def _expand_labeled(label: str, values: TomlTypes) -> list[str]:
     reserved_labels: frozenset[str] = frozenset({"env", "posargs", "tty", "glob", "factor"})
     if label in reserved_labels:
@@ -128,6 +118,16 @@ def _expand_labeled(label: str, values: TomlTypes) -> list[str]:
         msg += f"got {type(values).__name__}"
         raise TypeError(msg)
     return _require_str_items(values, f"labeled factor group '{label}' list items")
+
+
+def _require_str_items(items: list[TomlTypes], subject: str) -> list[str]:
+    result: list[str] = []
+    for item in items:
+        if not isinstance(item, str):
+            msg = f"{subject} must be strings, got {type(item).__name__}"
+            raise TypeError(msg)
+        result.append(item)
+    return result
 
 
 def extract_default(group: TomlTypes, values: list[str]) -> str | None:
