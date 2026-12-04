@@ -63,9 +63,7 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
     original_names_lookup, dependency_groups = _normalize_group_names(dependency_groups_raw)
     result: set[Requirement] = set()
     for group in groups:
-        result = result.union(
-            _resolve_dependency_group(dependency_groups, canonicalize_name(group), original_names_lookup)
-        )
+        result = result.union(_resolve_dependency_group(dependency_groups, group, original_names_lookup))
 
     project: Final[_ProjectMetadata] = pyproject.get("project", {})
     if not (project_name := project.get("name")):

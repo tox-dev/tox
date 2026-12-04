@@ -704,11 +704,6 @@ def test_dependency_groups_invalid_pyproject(tmp_path: Path, content: bytes) -> 
         resolve(tmp_path, {"test"})
 
 
-def test_dependency_groups_resolve_normalizes_requested_group(tmp_path: Path) -> None:
-    (tmp_path / "pyproject.toml").write_text('[dependency-groups]\ndev-tools = ["six"]\n', encoding="utf-8")
-    assert {str(req) for req in resolve(tmp_path, {"Dev_Tools"})} == {"six"}
-
-
 def test_dependency_groups_no_pyproject_file(failed_output: Callable[[dict[str, str]], str]) -> None:
     files = {"tox.toml": '[env_run_base]\nskip_install = true\ndependency_groups = ["test"]\n'}
     assert "no pyproject.toml found at" in failed_output(files)

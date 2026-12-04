@@ -1,3 +1,3 @@
-Report invalid ``pyproject.toml`` files, duplicate normalized dependency group names, and non-string ``include-group``
-entries as ``Fail`` errors when resolving PEP 735 dependency groups, and normalize group names passed directly to
-``dependency_groups.resolve``.
+Report an invalid ``pyproject.toml``, duplicate normalized dependency group names and non-string ``include-group``
+entries as environment failures instead of tracebacks or silently coerced values when resolving PEP 735 dependency
+groups.
