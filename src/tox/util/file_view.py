@@ -71,8 +71,10 @@ def ensure_private_path(path: Path, trust_root: Path, user_id: int, kind: str) -
     :raises PermissionError: when the path, or one of its parents, can be changed by another account
 
     """
-    trusted_roots: Final[set[Path]] = {trust_root, trust_root.resolve()}
-    project: Final[os.stat_result] = trust_root.resolve().stat()
+    # a --root that does not exist yet can be created by whoever can change its nearest existing parent
+    anchor: Final[Path] = next(parent for parent in (trust_root, *trust_root.parents) if parent.exists())
+    trusted_roots: Final[set[Path]] = {anchor, anchor.resolve()}
+    project: Final[os.stat_result] = anchor.resolve().stat()
     owners: Final[frozenset[int]] = frozenset({0, user_id, project.st_uid})
     for candidate in {path, path.resolve()}:
         for parent in (candidate, *candidate.parents):
@@ -83,7 +85,7 @@ def ensure_private_path(path: Path, trust_root: Path, user_id: int, kind: str) -
                 mode: int = stat.S_IMODE(metadata.st_mode)
                 msg: str = (
                     f"{kind} {parent} (owner uid {metadata.st_uid}, mode {mode:04o}) "
-                    f"can be changed by an account that cannot change {trust_root}"
+                    f"can be changed by an account that cannot change {anchor}"
                 )
                 raise PermissionError(msg)
 
