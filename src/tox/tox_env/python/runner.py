@@ -171,9 +171,10 @@ class PythonRun(Python, RunToxEnv, ABC):
 
     def _install_package_deps_only(self) -> None:
         extras = self.conf.get("extras", set[str])
-        if (deps := resolve_extras_static(self.core.get("package_root", Path), extras)) is None:
-            package_env = self.package_env
-            assert package_env is not None  # ruff:ignore[assert]  # invariant, narrows type
+        package_env = self.package_env
+        assert package_env is not None  # ruff:ignore[assert]  # invariant, narrows type
+        # the packaging environment can set its own package_root, read the dependencies declared there
+        if (deps := resolve_extras_static(package_env.conf.get("package_root", Path), extras)) is None:
             with package_env.display_context(self._has_display_suspended):
                 deps = package_env.load_deps_for_env(self.conf)
         if deps and not self.options.package_only:
