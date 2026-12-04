@@ -659,6 +659,26 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
             "py: failed with Cyclic dependency group include: 'teSt' -> ('teSt', 'tyPe')\n",
             id="cyclic-include",
         ),
+        pytest.param(
+            ["dev-tools"],
+            """
+            [dependency-groups]
+            dev_tools = ["six"]
+            dev-tools = ["seven"]
+            """,
+            "py: failed with Duplicate dependency group names: dev-tools (dev_tools, dev-tools)\n",
+            id="duplicate-group-names",
+        ),
+        pytest.param(
+            ["test"],
+            """
+            [dependency-groups]
+            test = [ { include-group = 123 } ]
+            123 = ["six"]
+            """,
+            "py: failed with invalid dependency group item: {'include-group': 123}\n",
+            id="non-str-include-group",
+        ),
     ],
 )
 def test_dependency_groups_errors(
@@ -669,6 +689,24 @@ def test_dependency_groups_errors(
         "pyproject.toml": pyproject,
     }
     assert message in failed_output(files)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(b"[dependency-groups\n", id="invalid-toml"),
+        pytest.param(b"\xff\xfe[dependency-groups]\ntest = ['six']\n", id="invalid-utf8"),
+    ],
+)
+def test_dependency_groups_invalid_pyproject(tmp_path: Path, content: bytes) -> None:
+    (tmp_path / "pyproject.toml").write_bytes(content)
+    with pytest.raises(Fail, match=r"invalid pyproject\.toml at"):
+        resolve(tmp_path, {"test"})
+
+
+def test_dependency_groups_resolve_normalizes_requested_group(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[dependency-groups]\ndev-tools = ["six"]\n', encoding="utf-8")
+    assert {str(req) for req in resolve(tmp_path, {"Dev_Tools"})} == {"six"}
 
 
 def test_dependency_groups_no_pyproject_file(failed_output: Callable[[dict[str, str]], str]) -> None:
