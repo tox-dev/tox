@@ -793,6 +793,21 @@ def test_deps_only_install(
     assert install_calls(files) == [("py", run_id, [*pip_install, *packages]) for run_id, packages in installs]
 
 
+def test_deps_only_uses_pkg_env_package_root(tox_project: ToxProjectCreator, pip_install: list[str]) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=deps-only\n[testenv:.pkg]\npackage_root={tox_root}/service",
+        "pyproject.toml": '[project]\nname = "workspace"\nversion = "9.9"\ndependencies = ["workspace-dep"]\n',
+        "service": {
+            "pyproject.toml": '[project]\nname = "service"\nversion = "1.0"\ndependencies = ["service-dep"]\n',
+        },
+    })
+    execute_calls = project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+
+    calls = [(i[0][0].conf.name, i[0][3].run_id, i[0][3].cmd) for i in execute_calls.call_args_list]
+    assert calls == [("py", "install_package_deps", [*pip_install, "service-dep"])]
+
+
 def test_deps_only_unknown_extra(tox_project: ToxProjectCreator) -> None:
     project = tox_project(
         {
