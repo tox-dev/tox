@@ -79,7 +79,10 @@ def expand_factor_group(group: TomlTypes) -> list[str]:
 
 
 def _expand_range(range_dict: dict[str, TomlTypes]) -> list[str]:
-    prefix: str = str(range_dict["prefix"])
+    prefix = range_dict["prefix"]
+    if not isinstance(prefix, str):
+        msg = f"range 'prefix' must be a string, got {type(prefix).__name__}"
+        raise TypeError(msg)
     start = range_dict.get("start")
     stop = range_dict.get("stop")
     if start is None and stop is None:
@@ -107,14 +110,24 @@ def _expand_labeled(label: str, values: TomlTypes) -> list[str]:
             if not isinstance(listed, list):
                 msg = f"labeled factor group '{label}' 'values' must be a list, got {type(listed).__name__}"
                 raise TypeError(msg)
-            return [str(v) for v in listed]
+            return _require_str_items(listed, f"labeled factor group '{label}' 'values' items")
         msg = f"labeled factor group '{label}' maps to a dict with neither a 'prefix' nor a 'values' key"
         raise TypeError(msg)
     if not isinstance(values, list):
         msg = f"labeled factor group '{label}' must map to a list, a range dict, or a values dict, "
         msg += f"got {type(values).__name__}"
         raise TypeError(msg)
-    return [str(v) for v in values]
+    return _require_str_items(values, f"labeled factor group '{label}' list items")
+
+
+def _require_str_items(items: list[TomlTypes], subject: str) -> list[str]:
+    result: list[str] = []
+    for item in items:
+        if not isinstance(item, str):
+            msg = f"{subject} must be strings, got {type(item).__name__}"
+            raise TypeError(msg)
+        result.append(item)
+    return result
 
 
 def extract_default(group: TomlTypes, values: list[str]) -> str | None:

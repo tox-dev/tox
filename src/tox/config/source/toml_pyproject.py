@@ -175,13 +175,16 @@ class TomlPyProject(Source):
         if not isinstance(env_base, dict):
             msg = f"{self._Section.ENV_BASE} must be a table"
             raise HandledError(msg)
-        self._env_base_generated, self._env_base_labels = _build_env_base_map(env_base)
-        self._factor_labels: Final[dict[str, FactorGroup]] = {
-            name: group for labels in self._env_base_labels.values() for name, group in labels.items()
-        }
-        self._env_list_labels: Final[dict[str, FactorGroup]] = _extract_env_list_labels(
-            self._our_content.get("env_list")
-        )
+        try:
+            self._env_base_generated, self._env_base_labels = _build_env_base_map(env_base)
+            self._factor_labels: Final[dict[str, FactorGroup]] = {
+                name: group for labels in self._env_base_labels.values() for name, group in labels.items()
+            }
+            self._env_list_labels: Final[dict[str, FactorGroup]] = _extract_env_list_labels(
+                self._our_content.get("env_list")
+            )
+        except TypeError as exc:
+            raise HandledError(str(exc)) from exc
         self._factor_labels.update(self._env_list_labels)
         super().__init__(path)
 

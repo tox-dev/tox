@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import textwrap
 from typing import TYPE_CHECKING
 
@@ -137,6 +138,86 @@ def test_expand_factor_group_keyed_values_not_a_list() -> None:
 def test_expand_factor_group_keyed_dict_without_prefix_or_values() -> None:
     with pytest.raises(TypeError, match="labeled factor group 'py_version' maps to a dict with neither a 'prefix'"):
         expand_factor_group({"py_version": {"start": 12, "stop": 14}})
+
+
+@pytest.mark.parametrize(
+    ("group", "message"),
+    [
+        pytest.param(
+            {"django": ["dj42", 42]}, "labeled factor group 'django' list items must be strings, got int", id="list-int"
+        ),
+        pytest.param(
+            {"django": ["dj42", True]},
+            "labeled factor group 'django' list items must be strings, got bool",
+            id="list-bool",
+        ),
+        pytest.param(
+            {"django": ["dj42", {"prefix": "dj", "start": 1, "stop": 2}]},
+            "labeled factor group 'django' list items must be strings, got dict",
+            id="list-dict",
+        ),
+        pytest.param(
+            {"django": {"values": ["dj42", 42]}},
+            "labeled factor group 'django' 'values' items must be strings, got int",
+            id="values-int",
+        ),
+        pytest.param(
+            {"django": {"values": ["dj42", False]}},
+            "labeled factor group 'django' 'values' items must be strings, got bool",
+            id="values-bool",
+        ),
+        pytest.param(
+            {"django": {"values": ["dj42", {"a": "b"}]}},
+            "labeled factor group 'django' 'values' items must be strings, got dict",
+            id="values-dict",
+        ),
+        pytest.param(
+            {"prefix": 3, "start": 12, "stop": 13}, "range 'prefix' must be a string, got int", id="prefix-int"
+        ),
+        pytest.param(
+            {"prefix": True, "start": 12, "stop": 13}, "range 'prefix' must be a string, got bool", id="prefix-bool"
+        ),
+        pytest.param(
+            {"prefix": ["py"], "start": 12, "stop": 13}, "range 'prefix' must be a string, got list", id="prefix-list"
+        ),
+    ],
+)
+def test_expand_factor_group_rejects_non_string_value(group: TomlTypes, message: str) -> None:
+    with pytest.raises(TypeError, match=re.escape(message)):
+        expand_factor_group(group)
+
+
+@pytest.mark.parametrize(
+    ("tox_toml", "expected"),
+    [
+        pytest.param(
+            'env_list = [{ django = [42] }]\n[env_run_base]\npackage = "skip"\n',
+            "labeled factor group 'django' list items must be strings, got int",
+            id="labeled-list",
+        ),
+        pytest.param(
+            'env_list = [{ django = { values = [true] } }]\n[env_run_base]\npackage = "skip"\n',
+            "labeled factor group 'django' 'values' items must be strings, got bool",
+            id="labeled-values",
+        ),
+        pytest.param(
+            'env_list = [{ prefix = 3, start = 12, stop = 13 }]\n[env_run_base]\npackage = "skip"\n',
+            "failed to load core.env_list: range 'prefix' must be a string, got int",
+            id="range-prefix",
+        ),
+        pytest.param(
+            '[env_base.task]\nfactors = [{ django = [42] }]\npackage = "skip"\n',
+            "labeled factor group 'django' list items must be strings, got int",
+            id="env-base-labeled",
+        ),
+    ],
+)
+def test_toml_invalid_factor_group_reports_handled_error(
+    tox_project: ToxProjectCreator, tox_toml: str, expected: str
+) -> None:
+    outcome = tox_project({"tox.toml": tox_toml}).run("l")
+    outcome.assert_failed(code=-2)
+    outcome.assert_out_err(f"ROOT: HandledError| {expected}\n", "")
 
 
 @pytest.mark.parametrize(
