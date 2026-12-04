@@ -52,14 +52,10 @@ def test_expand_product_not_list() -> None:
         expand_product({"product": "bad"})
 
 
-def test_expand_product_exclude_not_list() -> None:
-    with pytest.raises(TypeError, match="product exclude must be a list, got str"):
-        expand_product({"product": [["a"]], "exclude": "a"})
-
-
 @pytest.mark.parametrize(
     ("exclude", "message"),
     [
+        pytest.param("a", "product exclude must be a list, got str", id="str"),
         pytest.param("", "product exclude must be a list, got str", id="empty-str"),
         pytest.param(False, "product exclude must be a list, got bool", id="false"),
         pytest.param(0, "product exclude must be a list, got int", id="zero"),
@@ -68,9 +64,10 @@ def test_expand_product_exclude_not_list() -> None:
         pytest.param([{"a": "b"}], "product exclude items must be strings, got dict", id="dict-item"),
     ],
 )
-def test_expand_product_exclude_invalid(exclude: TomlTypes, message: str) -> None:
+@pytest.mark.parametrize("groups", [pytest.param([["a"]], id="groups"), pytest.param([], id="no-groups")])
+def test_expand_product_exclude_invalid(exclude: TomlTypes, message: str, groups: TomlTypes) -> None:
     with pytest.raises(TypeError, match=message):
-        expand_product({"product": [["a"]], "exclude": exclude})
+        expand_product({"product": groups, "exclude": exclude})
 
 
 def test_expand_factor_group_list() -> None:
