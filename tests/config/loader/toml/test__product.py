@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import textwrap
 from typing import TYPE_CHECKING
 
@@ -140,44 +141,50 @@ def test_expand_factor_group_keyed_dict_without_prefix_or_values() -> None:
 
 
 @pytest.mark.parametrize(
-    ("item", "type_name"),
+    ("group", "message"),
     [
-        pytest.param(42, "int", id="int"),
-        pytest.param(True, "bool", id="bool"),
-        pytest.param({"prefix": "dj", "start": 1, "stop": 2}, "dict", id="dict"),
+        pytest.param(
+            {"django": ["dj42", 42]}, "labeled factor group 'django' list items must be strings, got int", id="list-int"
+        ),
+        pytest.param(
+            {"django": ["dj42", True]},
+            "labeled factor group 'django' list items must be strings, got bool",
+            id="list-bool",
+        ),
+        pytest.param(
+            {"django": ["dj42", {"prefix": "dj", "start": 1, "stop": 2}]},
+            "labeled factor group 'django' list items must be strings, got dict",
+            id="list-dict",
+        ),
+        pytest.param(
+            {"django": {"values": ["dj42", 42]}},
+            "labeled factor group 'django' 'values' items must be strings, got int",
+            id="values-int",
+        ),
+        pytest.param(
+            {"django": {"values": ["dj42", False]}},
+            "labeled factor group 'django' 'values' items must be strings, got bool",
+            id="values-bool",
+        ),
+        pytest.param(
+            {"django": {"values": ["dj42", {"a": "b"}]}},
+            "labeled factor group 'django' 'values' items must be strings, got dict",
+            id="values-dict",
+        ),
+        pytest.param(
+            {"prefix": 3, "start": 12, "stop": 13}, "range 'prefix' must be a string, got int", id="prefix-int"
+        ),
+        pytest.param(
+            {"prefix": True, "start": 12, "stop": 13}, "range 'prefix' must be a string, got bool", id="prefix-bool"
+        ),
+        pytest.param(
+            {"prefix": ["py"], "start": 12, "stop": 13}, "range 'prefix' must be a string, got list", id="prefix-list"
+        ),
     ],
 )
-def test_expand_factor_group_keyed_list_item_not_str(item: TomlTypes, type_name: str) -> None:
-    with pytest.raises(TypeError, match=f"labeled factor group 'django' list items must be strings, got {type_name}"):
-        expand_factor_group({"django": ["dj42", item]})
-
-
-@pytest.mark.parametrize(
-    ("item", "type_name"),
-    [
-        pytest.param(42, "int", id="int"),
-        pytest.param(False, "bool", id="bool"),
-        pytest.param({"a": "b"}, "dict", id="dict"),
-    ],
-)
-def test_expand_factor_group_keyed_values_item_not_str(item: TomlTypes, type_name: str) -> None:
-    with pytest.raises(
-        TypeError, match=f"labeled factor group 'django' 'values' items must be strings, got {type_name}"
-    ):
-        expand_factor_group({"django": {"values": ["dj42", item]}})
-
-
-@pytest.mark.parametrize(
-    ("prefix", "type_name"),
-    [
-        pytest.param(3, "int", id="int"),
-        pytest.param(True, "bool", id="bool"),
-        pytest.param(["py"], "list", id="list"),
-    ],
-)
-def test_expand_range_prefix_not_str(prefix: TomlTypes, type_name: str) -> None:
-    with pytest.raises(TypeError, match=f"range 'prefix' must be a string, got {type_name}"):
-        expand_factor_group({"prefix": prefix, "start": 12, "stop": 13})
+def test_expand_factor_group_rejects_non_string_value(group: TomlTypes, message: str) -> None:
+    with pytest.raises(TypeError, match=re.escape(message)):
+        expand_factor_group(group)
 
 
 @pytest.mark.parametrize(

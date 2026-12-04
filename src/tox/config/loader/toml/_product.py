@@ -95,7 +95,7 @@ def _expand_range(range_dict: dict[str, TomlTypes]) -> list[str]:
         msg = f"range 'stop' must be an integer, got {type(stop).__name__}"
         raise TypeError(msg)
     minors = open_minor_range(start, stop) if start is None or stop is None else range(start, stop + 1)
-    return [f"{prefix}{minor}" for minor in minors]
+    return [f"{prefix}{i}" for i in minors]
 
 
 def _expand_labeled(label: str, values: TomlTypes) -> list[str]:
