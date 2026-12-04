@@ -7,6 +7,7 @@ from textwrap import dedent
 from typing import TYPE_CHECKING, Final
 
 import pytest
+
 from tox.config.cli.parse import get_options
 from tox.session.env_select import CliEnv, EnvSelector
 from tox.session.state import State
@@ -14,6 +15,7 @@ from tox.tox_env.python.virtual_env.package.pyproject import Pep517VenvPackager
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
+
     from tox.config.sets import EnvConfigSet
     from tox.pytest import MonkeyPatch, ToxProject, ToxProjectCreator, ToxRunOutcome
 
@@ -657,8 +659,7 @@ def test_env_list_stray_dash_fails(
         [testenv:py310-lint]
         package = skip
         """
-    project = tox_project({"tox.ini": ini})
-    outcome = project.run("r", *cli_args, "--notest")
+    outcome = tox_project({"tox.ini": ini}).run("r", *cli_args, "--notest")
     outcome.assert_failed(code=-2)
     assert (
         f"provided environments not found in configuration file:\n{env_list} - did you mean {suggestion}?"
