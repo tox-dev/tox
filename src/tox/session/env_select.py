@@ -361,6 +361,7 @@ class EnvSelector:
                 return
         env_list, everything_active = self._state.conf.core.get("env_list", EnvList), False
         if self._cli_envs is None or self._cli_envs.is_default_list:
+            self._ensure_envs_valid(env_list)
             yield env_list, True
         elif self._cli_envs.is_all:
             everything_active = True
@@ -378,14 +379,21 @@ class EnvSelector:
     def _cli_envs(self) -> CliEnv | None:
         return getattr(self._state.conf.options, "env", None)
 
-    def _ensure_envs_valid(self) -> None:
+    def _ensure_envs_valid(self, envs: Iterable[str] | None = None) -> None:
         factors = self._combinable_factors()
         invalid_envs: dict[str, str | None] = {}
-        for env in self._cli_envs or []:
-            if env.startswith(".pkg_external") or env in factors.known_envs:
+        selected_envs = (self._cli_envs or []) if envs is None else envs
+        for env in selected_envs:
+            if env.startswith(".pkg_external"):
                 continue
-            # an empty factor (py310-, py310--lint) is a stray dash, so suggest from the name without it
+            # An empty factor (py310-, py310--lint) is always a typo, even when
+            # the malformed name is already present in env_list or a section.
             stripped = "-".join(filter(None, env.split("-")))
+            if stripped != env:
+                invalid_envs[env] = self._normalize_env_name(stripped) or None
+                continue
+            if env in factors.known_envs:
+                continue
             if (normalized_env := self._normalize_env_name(stripped)) != env and normalized_env in factors.known_envs:
                 invalid_envs[env] = normalized_env
                 continue

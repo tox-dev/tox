@@ -642,6 +642,32 @@ def test_factor_conditional_compound_accepted(tox_project: ToxProjectCreator) ->
     assert f"py3{_MINOR}-np-cov" in outcome.out
 
 
+
+
+@pytest.mark.parametrize(
+    ("env_list", "requested", "suggestion"),
+    [
+        pytest.param("py310-", None, "py310", id="env-list-trailing-dash"),
+        pytest.param("py310--lint", None, "py310-lint", id="env-list-double-dash"),
+        pytest.param("py310-", "py310-", "py310", id="known-cli-env-trailing-dash"),
+    ],
+)
+def test_env_list_stray_dash_fails(
+    tox_project: ToxProjectCreator, env_list: str, requested: str | None, suggestion: str
+) -> None:
+    ini = f"""
+        [tox]
+        env_list = {env_list}
+        [testenv:py310-lint]
+        package = skip
+        """
+    project = tox_project({"tox.ini": ini})
+    args = ("r", "-e", requested) if requested is not None else ("r",)
+    outcome = project.run(*args, "--notest")
+    outcome.assert_failed(code=-2)
+    assert f"provided environments not found in configuration file:\n{env_list} - did you mean {suggestion}?" in outcome.out
+
+
 def test_suggest_env(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": f"[testenv:release]\n[testenv:py3{_MINOR}]\n[testenv:alpha-py3{_MINOR}]\n"})
     outcome = proj.run("r", "-e", f"releas,p3{_MINOR},magic,alph-p{_MINOR}")
