@@ -333,6 +333,7 @@ class EnvSelector:
         self._defined_envs_ = {name: self._defined_envs_[name] for name in order if name in self._defined_envs_}
         self._finalize_config()
         self._mark_active()
+        self._ensure_no_empty_factor(name for name, env_info in self._defined_envs_.items() if env_info.is_active)
         return self._defined_envs_
 
     def _env_name_to_active(self) -> dict[str, bool]:
@@ -361,7 +362,6 @@ class EnvSelector:
                 return
         env_list, everything_active = self._state.conf.core.get("env_list", EnvList), False
         if self._cli_envs is None or self._cli_envs.is_default_list:
-            self._ensure_envs_valid(env_list)
             yield env_list, True
         elif self._cli_envs.is_all:
             everything_active = True
@@ -379,20 +379,14 @@ class EnvSelector:
     def _cli_envs(self) -> CliEnv | None:
         return getattr(self._state.conf.options, "env", None)
 
-    def _ensure_envs_valid(self, envs: Iterable[str] | None = None) -> None:
+    def _ensure_envs_valid(self) -> None:
         factors = self._combinable_factors()
         invalid_envs: dict[str, str | None] = {}
-        for env in (self._cli_envs or []) if envs is None else envs:
-            if env.startswith(".pkg_external"):
+        for env in self._cli_envs or []:
+            if env.startswith(".pkg_external") or env in factors.known_envs:
                 continue
-            # An empty factor (py310-, py310--lint) is always a typo, even when
-            # the malformed name is already present in env_list or a section.
+            # an empty factor (py310-, py310--lint) is a stray dash, so suggest from the name without it
             stripped = "-".join(filter(None, env.split("-")))
-            if stripped != env:
-                invalid_envs[env] = self._normalize_env_name(stripped) or None
-                continue
-            if env in factors.known_envs:
-                continue
             if (normalized_env := self._normalize_env_name(stripped)) != env and normalized_env in factors.known_envs:
                 invalid_envs[env] = normalized_env
                 continue
@@ -758,6 +752,18 @@ class EnvSelector:
             if (parts := [part for part in value.split("-") if part]) and known.issuperset(parts):
                 msg += f" - did you mean {'-'.join(parts)}?"
         raise HandledError(msg)
+
+    @staticmethod
+    def _ensure_no_empty_factor(names: Iterable[str]) -> None:
+        # a stray dash (py310-, py310--lint) is a typo even in a name the configuration defines, where tox would
+        # otherwise create and run an environment under the misspelled name
+        lines = []
+        for name in names:
+            if "" in (factors := name.split("-")):
+                line = f"environment name {name!r} has an empty factor"
+                lines.append(f"{line} - did you mean {fixed}?" if (fixed := "-".join(filter(None, factors))) else line)
+        if lines:
+            raise HandledError("\n".join(lines))
 
     def iter(
         self,

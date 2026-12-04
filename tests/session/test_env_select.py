@@ -643,28 +643,48 @@ def test_factor_conditional_compound_accepted(tox_project: ToxProjectCreator) ->
 
 
 @pytest.mark.parametrize(
-    ("env_list", "cli_args", "suggestion"),
+    ("env_list", "args", "message"),
     [
-        pytest.param("py310-", (), "py310", id="env-list-trailing-dash"),
-        pytest.param("py310--lint", (), "py310-lint", id="env-list-double-dash"),
-        pytest.param("py310-", ("-e", "py310-"), "py310", id="known-cli-env-trailing-dash"),
+        pytest.param(
+            "py310-", ("r",), "'py310-' has an empty factor - did you mean py310?", id="env-list-trailing-dash"
+        ),
+        pytest.param(
+            "py310--lint",
+            ("r",),
+            "'py310--lint' has an empty factor - did you mean py310-lint?",
+            id="env-list-double-dash",
+        ),
+        pytest.param("-", ("r",), "'-' has an empty factor\n", id="only-dash"),
+        pytest.param("py310-", ("r", "-e", "py310-"), "'py310-' has an empty factor", id="configured-cli-env"),
+        pytest.param("py310-", ("r", "-e", "ALL"), "'py310-' has an empty factor", id="all-envs"),
+        pytest.param("py310-", ("r", "-m", "typo"), "'py310-' has an empty factor", id="label"),
     ],
 )
-def test_env_list_stray_dash_fails(
-    tox_project: ToxProjectCreator, env_list: str, cli_args: tuple[str, ...], suggestion: str
+def test_selected_env_with_stray_dash_fails(
+    tox_project: ToxProjectCreator, env_list: str, args: tuple[str, ...], message: str
 ) -> None:
-    ini = f"""
-        [tox]
-        env_list = {env_list}
-        [testenv:py310-lint]
-        package = skip
-        """
-    outcome = tox_project({"tox.ini": ini}).run("r", *cli_args, "--notest")
+    ini = f"[tox]\nenv_list = {env_list}\nlabels = typo = {env_list}\n[testenv]\npackage = skip\n"
+    project = tox_project({"tox.ini": ini})
+
+    outcome = project.run(*args, "--notest")
+
     outcome.assert_failed(code=-2)
-    assert (
-        f"provided environments not found in configuration file:\n{env_list} - did you mean {suggestion}?"
-        in outcome.out
-    )
+    assert (f"environment name {message}" in outcome.out, (project.path / ".tox" / env_list).exists()) == (True, False)
+
+
+@pytest.mark.parametrize(
+    "ini",
+    [
+        pytest.param("[tox]\nenv_list = py310-, lint\n", id="env-list"),
+        pytest.param("[tox]\nlabels = typo = py310-\n", id="label"),
+        pytest.param("[testenv:other]\ndeps =\n    py310-: pytest\n", id="factor-condition"),
+        pytest.param("[testenv:py310-]\n", id="section"),
+    ],
+)
+def test_unselected_env_with_stray_dash_is_ignored(tox_project: ToxProjectCreator, ini: str) -> None:
+    project = tox_project({"tox.ini": f"{ini}[testenv]\npackage = skip\n[testenv:lint]\n"})
+
+    project.run("r", "-e", "lint", "--notest").assert_success()
 
 
 def test_suggest_env(tox_project: ToxProjectCreator) -> None:
