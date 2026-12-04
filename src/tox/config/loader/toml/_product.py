@@ -30,14 +30,19 @@ def expand_product(value: dict[str, TomlTypes]) -> list[str]:
     if not isinstance(raw_groups, list):
         msg = f"product value must be a list of factor groups, got {type(raw_groups).__name__}"
         raise TypeError(msg)
-    if not raw_groups:
-        return []
-    expanded = [expand_factor_group(g) for g in raw_groups]
-    exclude_raw = value.get("exclude") or []
+    exclude_raw = value.get("exclude", [])
     if not isinstance(exclude_raw, list):
         msg = f"product exclude must be a list, got {type(exclude_raw).__name__}"
         raise TypeError(msg)
-    exclude = set(exclude_raw)
+    exclude: set[str] = set()
+    for item in exclude_raw:
+        if not isinstance(item, str):
+            msg = f"product exclude items must be strings, got {type(item).__name__}"
+            raise TypeError(msg)
+        exclude.add(item)
+    if not raw_groups:
+        return []
+    expanded = [expand_factor_group(g) for g in raw_groups]
     return [name for combo in product(*expanded) if (name := "-".join(combo)) not in exclude]
 
 
