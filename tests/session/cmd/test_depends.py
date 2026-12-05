@@ -240,6 +240,26 @@ def test_depends_help(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": ""}).run("de", "-h").assert_success()
 
 
+def test_depends_environment_named_all(tox_project: ToxProjectCreator) -> None:
+    ini = """
+    [tox]
+    env_list = ALL, lint
+    [testenv]
+    package = skip
+    [testenv:ALL]
+    depends = lint
+    """
+    outcome = tox_project({"tox.ini": ini}).run("depends")
+    outcome.assert_success()
+    assert outcome.out == dedent("""\
+        Execution order: lint, ALL
+        ALL
+           ALL
+              lint
+           lint
+        """)
+
+
 @pytest.mark.parametrize(
     ("envs", "expected"),
     [
