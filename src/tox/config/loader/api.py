@@ -404,7 +404,7 @@ def _append_override(converted: V, override: V) -> V:
     elif (isinstance(converted, PythonDeps) and isinstance(override, PythonDeps)) or (
         isinstance(converted, PythonConstraints) and isinstance(override, PythonConstraints)
     ):
-        converted += override
+        converted = cast("V", converted + override)
     else:
         msg = "Only able to append to lists, sets and dicts"
         raise TypeError(msg)
