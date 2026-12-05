@@ -124,6 +124,25 @@ def test_toml_loader_command_empty_nok() -> None:
         perform_load([], Command)
 
 
+def test_toml_loader_single_command_ok() -> None:
+    assert perform_load(["a", "b"], Command) == Command(["a", "b"])
+
+
+@pytest.mark.parametrize(
+    ("value", "msg"),
+    [
+        pytest.param("pip install", r"value of type 'str' is not list", id="str"),
+        pytest.param("", r"value of type 'str' is not list", id="empty_str"),
+        pytest.param(["pip", 1], r"1 is not of type 'str'", id="non_str_item"),
+        pytest.param({"a": "b"}, r"value of type 'dict' is not list", id="dict"),
+        pytest.param(1, r"1 is not list", id="int"),
+    ],
+)
+def test_toml_loader_single_command_nok(value: TomlTypes, msg: str) -> None:
+    with pytest.raises(HandledError, match=_PREFIX + msg):
+        perform_load(value, Command)
+
+
 def test_toml_loader_env_list_ok() -> None:
     res = perform_load(["a", "b"], EnvList)
     assert isinstance(res, EnvList)
