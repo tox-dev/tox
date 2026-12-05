@@ -6,6 +6,35 @@
 
 .. towncrier release notes start
 
+.. _release-4-67-21:
+
+**********************
+ 4.67.21 (2026-12-05)
+**********************
+
+.. _release-4-67-21-fixed:
+
+Fixed
+-----
+
+- A single ``Command`` value in TOML configuration (for example ``install_command``) is now validated as a list of
+  strings, so a bare string or a non-string item raises an error instead of being passed through (:pr:`4559`) by
+  :user:`bunnyloop7` and :user:`gaborbernat`.
+- Append to :ref:`constraints` with a ``+=`` override (``-x testenv.constraints+=c.txt`` or ``TOX_OVERRIDE``), as for
+  :ref:`deps`, instead of failing with "Only able to append to lists, sets and dicts" when the configuration sets it
+  (:pr:`4558`) by :user:`Harp404` and :user:`gaborbernat`.
+- Reject an environment name made only of whitespace, such as ``" "`` in a TOML ``env_list``, as tox already does for an
+  empty one, instead of creating and running an environment whose name is a run of spaces (:pr:`4557`) by
+  :user:`Harp404`.
+- Reject non-string ``prefix`` values in TOML range factor groups and non-string items in labeled TOML factor groups,
+  and report TOML factor-group validation errors as handled configuration errors instead of tracebacks (:pr:`4555`) by
+  :user:`TranHoaiPhu` and :user:`gaborbernat`.
+- Report an invalid ``pyproject.toml``, duplicate normalized dependency group names and non-string ``include-group``
+  entries as environment failures instead of tracebacks or silently coerced values when resolving PEP 735 dependency
+  groups (:pr:`4556`) by :user:`TranHoaiPhu` and :user:`gaborbernat`.
+- ``tox depends`` no longer fails with ``RecursionError`` when the configuration defines an environment named ``ALL``
+  (:pr:`4560`) by :user:`aslanmuradov` and :user:`gaborbernat`.
+
 .. _release-4-67-20:
 
 **********************
