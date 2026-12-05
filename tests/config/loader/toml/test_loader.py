@@ -125,9 +125,7 @@ def test_toml_loader_command_empty_nok() -> None:
 
 
 def test_toml_loader_single_command_ok() -> None:
-    command = perform_load(["a", "b"], Command)
-    assert isinstance(command, Command)
-    assert command.args == ["a", "b"]
+    assert perform_load(["a", "b"], Command) == Command(["a", "b"])
 
 
 @pytest.mark.parametrize(
