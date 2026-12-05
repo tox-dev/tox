@@ -1172,6 +1172,7 @@ def test_pkg_env_in_env_list_fails(tox_project: ToxProjectCreator, files: dict[s
         pytest.param({"tox.toml": 'env_list = ["{env:TOX_ENVS}"]'}, "/outside", id="absolute"),
         pytest.param({"tox.toml": 'env_list = ["{env:TOX_ENVS}"]'}, f"..{os.sep}outside", id="relative"),
         pytest.param({"tox.toml": 'env_list = ["{env:TOX_ENVS}"]'}, "", id="empty"),
+        pytest.param({"tox.toml": 'env_list = ["{env:TOX_ENVS}"]'}, " ", id="blank"),
         pytest.param({"tox.ini": "[tox]\nenv_list = {env:TOX_ENVS}"}, "..", id="parent"),
     ],
 )
