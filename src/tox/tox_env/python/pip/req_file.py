@@ -316,7 +316,7 @@ class PythonDeps(_PythonRequirementsFile):
     _CONSTRAINT = False
     _FIELD = "deps"
 
-    def __add__(self, other: PythonDeps) -> Self:
+    def __add__(self, other: _PythonRequirementsFile) -> Self:
         # a new instance, so nothing parsed from the earlier text outlives it
         return type(self)(f"{self._raw}\n{other._raw}", self._path.parent, self._environment_provider)
 
@@ -351,6 +351,13 @@ class PythonConstraints(_PythonRequirementsFile):
 
     _CONSTRAINT = True
     _FIELD = "constraints"
+
+    def __add__(self, other: _PythonRequirementsFile) -> Self:
+        # the text holds each entry behind -c, which a constraints entry cannot start with, so join the bare entries
+        lines: Final[list[str]] = [*self._raw.splitlines(), *other._raw.splitlines()]
+        return type(self)(
+            "\n".join(line.removeprefix("-c ") for line in lines), self._path.parent, self._environment_provider
+        )
 
     @classmethod
     @override

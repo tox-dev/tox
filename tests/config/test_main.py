@@ -13,7 +13,7 @@ from tox.config.loader.api import Override
 from tox.config.loader.memory import MemoryLoader
 from tox.config.sets import ConfigSet
 from tox.report import HandledError
-from tox.tox_env.python.pip.req_file import PythonDeps
+from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -234,6 +234,27 @@ def test_config_override_appends_to_pythondeps(tox_ini_conf: ToxIniCreator, tmp_
         desc="desc",
     )
     assert conf["deps"].lines() == ["foo", "bar"]
+
+
+@pytest.mark.parametrize(
+    ("example", "expected"),
+    [
+        pytest.param("[testenv]\nconstraints = a.txt\n", ["a.txt", "b.txt"], id="set"),
+        pytest.param("[testenv]\n", ["b.txt"], id="unset"),
+    ],
+)
+def test_config_override_appends_to_constraints(
+    tox_ini_conf: ToxIniCreator, tmp_path: Path, example: str, expected: list[str]
+) -> None:
+    conf = tox_ini_conf(example, override=[Override("testenv.constraints+=b.txt")]).get_env("testenv")
+    conf.add_config(
+        "constraints",
+        of_type=PythonConstraints,
+        factory=partial(PythonConstraints.factory, tmp_path),
+        default=PythonConstraints("", root=tmp_path),
+        desc="desc",
+    )
+    assert conf["constraints"].lines() == expected
 
 
 def test_config_multiple_overrides(tox_ini_conf: ToxIniCreator, tmp_path: Path) -> None:
