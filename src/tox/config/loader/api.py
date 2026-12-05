@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 from tox.plugin import impl
 from tox.report import HandledError
 from tox.tox_env.errors import Skip
-from tox.tox_env.python.pip.req_file import PythonDeps
+from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.redact import redact_argv, redact_text
 from tox.util.typing_compat import override
 
@@ -401,7 +401,9 @@ def _append_override(converted: V, override: V) -> V:
         converted.update(override)
     elif isinstance(converted, SetEnv) and isinstance(override, SetEnv):
         converted.extend(override)
-    elif isinstance(converted, PythonDeps) and isinstance(override, PythonDeps):
+    elif (isinstance(converted, PythonDeps) and isinstance(override, PythonDeps)) or (
+        isinstance(converted, PythonConstraints) and isinstance(override, PythonConstraints)
+    ):
         converted += override
     else:
         msg = "Only able to append to lists, sets and dicts"
