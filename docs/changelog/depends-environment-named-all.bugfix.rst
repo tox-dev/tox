@@ -1,1 +1,1 @@
-Show the dependency tree correctly when an environment named ``ALL`` is defined.
+``tox depends`` no longer fails with ``RecursionError`` when the configuration defines an environment named ``ALL``.
