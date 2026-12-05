@@ -502,8 +502,8 @@ class EnvSelector:
 
     @staticmethod
     def _ensure_env_name_is_path_safe(name: str) -> None:
-        # A traversal name can make recreation remove paths outside work_dir.
-        if not name or name in {".", ".."} or PurePath(name).name != name:
+        # A traversal name can make recreation remove paths outside work_dir; a blank one names no environment.
+        if not name.strip() or name in {".", ".."} or PurePath(name).name != name:
             msg = f"environment name {name!r} is not a valid single path component"
             raise HandledError(msg)
 
