@@ -1487,6 +1487,43 @@ def test_override_propagates_through_replace_ref_of(
 
 
 @pytest.mark.parametrize(
+    ("override", "expected"),
+    [
+        pytest.param(
+            "tool.tox.env_run_base.commands=python -c 'print(2)'",
+            "[testenv:test]\ncommands =\n  python -c 'print(2)'\n  python -c 'print(3)'\n",
+            id="base-replace",
+        ),
+        pytest.param(
+            "tool.tox.env_run_base.commands+=- python -c 'print(2)'",
+            "[testenv:test]\ncommands =\n  python -c 'print(1)'\n  - python -c 'print(2)'\n  python -c 'print(3)'\n",
+            id="base-append",
+        ),
+    ],
+)
+def test_override_of_commands_propagates_through_replace_ref_of(
+    tox_project: ToxProjectCreator, override: str, expected: str
+) -> None:
+    project = tox_project({
+        "pyproject.toml": dedent("""
+        [tool.tox.env_run_base]
+        package = "skip"
+        commands = [["python", "-c", "print(1)"]]
+
+        [tool.tox.env.test]
+        commands = [
+          { replace = "ref", of = ["tool", "tox", "env_run_base", "commands"], extend = true },
+          ["python", "-c", "print(3)"],
+        ]
+        """),
+    })
+
+    outcome = project.run("c", "-e", "test", "-k", "commands", "-x", override)
+    outcome.assert_success()
+    outcome.assert_out_err(expected, "")
+
+
+@pytest.mark.parametrize(
     "other_isa",
     [
         pytest.param(
