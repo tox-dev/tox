@@ -68,9 +68,8 @@ def _validate_list(val: TomlTypes, type_args: tuple[type, ...]) -> str:
     if not isinstance(val, list):
         return f"{_describe(val)} is not list"
     if type_args:
-        entry_type = type_args[0]
         for va in val:
-            validate(va, entry_type)
+            validate(va, type_args[0])
     return ""
 
 
@@ -78,11 +77,10 @@ def _validate_dict(val: TomlTypes, type_args: tuple[type, ...]) -> str:
     if not isinstance(val, dict):
         return f"{_describe(val)} is not dictionary"
     if type_args:
-        key_type, value_type = type_args
         for key in val:
-            validate(key, key_type)
+            validate(key, type_args[0])
         for item in val.values():
-            validate(item, value_type)
+            validate(item, type_args[1])
     return ""
 
 
