@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -39,6 +40,17 @@ def test_verbosity_guess_miss_match(capsys: CaptureFixture) -> None:
 
     out, _err = capsys.readouterr()
     assert out == "ROOT: E\nROOT: W\nROOT: I\n"
+
+
+def test_verbosity_guess_keeps_warn_once_warning(monkeypatch: pytest.MonkeyPatch, capsys: CaptureFixture) -> None:
+    monkeypatch.setattr("tox.config.cli.parser._DumpAfterAction._warned", set())
+    monkeypatch.setenv("TOX_EXIT_AND_DUMP_AFTER", "-1")
+    result: Final[Options] = get_options("l")
+    out, _err = capsys.readouterr()
+    assert (result.parsed.exit_and_dump_after, out.splitlines()) == (
+        0,
+        [f"ROOT: exit_and_dump_after -1 is outside [0, {int(threading.TIMEOUT_MAX)}], ignoring it"],
+    )
 
 
 @pytest.mark.parametrize("arg", ["-av", "-va"])
