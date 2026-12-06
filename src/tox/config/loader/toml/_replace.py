@@ -392,7 +392,10 @@ def _replace_glob_toml(conf: Config | None, value: dict[str, TomlTypes]) -> list
     default = value.get("default")
     if default is None:
         return [] if extending else ""
-    return validate(default, list) if extending else validate(default, str)
+    if not extending:
+        return validate(default, str)
+    # a string default is one argument, as in the INI {glob:PATTERN:DEFAULT} form
+    return [default] if isinstance(default, str) else validate(default, list)
 
 
 def _replace_if_toml(

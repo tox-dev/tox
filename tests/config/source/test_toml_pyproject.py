@@ -1639,11 +1639,6 @@ def test_config_in_toml_replace_glob_root_with_glob_characters(tox_project: ToxP
             id="posargs-int-default",
         ),
         pytest.param(
-            '{ replace = "glob", pattern = "missing/*.whl", default = "fallback.whl", extend = true }',
-            "value of type 'str' is not list",
-            id="glob-str-default",
-        ),
-        pytest.param(
             '{ replace = "glob", pattern = "missing/*.whl", default = { a = 1 }, extend = true }',
             "value of type 'dict' is not list",
             id="glob-dict-default",
@@ -1661,3 +1656,15 @@ def test_config_in_toml_replace_invalid_list_default(
     })
     outcome = project.run("c", "-e", "A", "-k", "commands")
     assert f"failed to load A.commands: {expected_error}" in outcome.out
+
+
+def test_config_in_toml_replace_glob_extend_str_default(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "pyproject.toml": """
+        [tool.tox.env.A]
+        commands = [["python", { replace = "glob", pattern = "none/*.whl", default = "fallback.whl", extend = true }]]
+        """
+    })
+    outcome = project.run("c", "-e", "A", "-k", "commands")
+    outcome.assert_success()
+    assert outcome.env_conf("A")["commands"] == [Command(args=["python", "fallback.whl"])]
