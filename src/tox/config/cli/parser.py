@@ -267,12 +267,6 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
             description="create and set up environments to run command(s) in them",
         )
 
-    def forget_warnings(self) -> None:
-        """Let later parsers show again the warnings this parser showed only once, for when its output is discarded."""
-        for action in self._actions:
-            if callable(forget := getattr(action, "forget_warnings", None)):
-                forget()
-
     def add_command(
         self,
         cmd: str,
@@ -690,9 +684,6 @@ class _DumpAfterAction(Action):
             logging.warning("%s %d is outside [0, %d], ignoring it", self.dest, value, self._MAXIMUM)
         return 0
 
-    def forget_warnings(self) -> None:
-        self._warned.clear()
-
 
 class HelpFormatter(ArgumentDefaultsHelpFormatter):
     """A help formatter that provides the default value and the source it comes from.
@@ -889,6 +880,11 @@ class _RecordingMutuallyExclusiveGroup(  # internal access
         return action
 
 
+def forget_warnings() -> None:
+    """Let the next parser show again the warnings already shown once, for when their output was discarded."""
+    _DumpAfterAction._warned.clear()  # ruff:ignore[private-member-access]  # the warn-once set this module owns
+
+
 __all__ = [
     "CORE",
     "DEFAULT_VERBOSITY",
@@ -896,4 +892,5 @@ __all__ = [
     "HelpFormatter",
     "Parsed",
     "ToxParser",
+    "forget_warnings",
 ]

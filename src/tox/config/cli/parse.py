@@ -22,7 +22,7 @@ from tox.config.source import Source, discover_source
 from tox.report import HandledError, ToxHandler, setup_report
 from tox.util.redact import redact_argv
 
-from .parser import Parsed, ToxParser
+from .parser import Parsed, ToxParser, forget_warnings
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -81,9 +81,8 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
         Path(os.devnull).open("w", encoding=locale.getpreferredencoding(do_setlocale=False)) as file_handler,
         redirect_stderr(file_handler),
     ):
-        guess_parser: Final[ToxParser] = ToxParser.base()
-        guess_parser.forget_warnings()  # its warnings go to devnull, so the parsers below must show them
-        guess_parser.parse_known_args(args, namespace=parsed)
+        ToxParser.base().parse_known_args(args, namespace=parsed)
+    forget_warnings()  # building the guess parser warned into devnull, so the parsers below must warn again
     guess_verbosity: Final[int] = parsed.verbosity
     handler: Final[ToxHandler] = setup_report(guess_verbosity, parsed.is_colored)
     from tox.plugin.manager import MANAGER, Plugin  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
