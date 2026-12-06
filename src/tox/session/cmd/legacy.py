@@ -79,7 +79,7 @@ def tox_add_option(parser: ToxParser) -> None:
     )
     our.add_argument(
         "--devenv",
-        help="sets up a development environment at ENVDIR based on the env's tox configuration specified by"
+        help="sets up a development environment at ENVDIR based on the env's tox configuration specified by "
         "`-e` (-e defaults to py)",
         dest="devenv_path",
         metavar="ENVDIR",
@@ -93,7 +93,7 @@ def tox_add_option(parser: ToxParser) -> None:
     our.add_argument(
         "--pre",
         action="store_true",
-        help="deprecated use PIP_PRE in set_env instead - install pre-releases and development versions of"
+        help="deprecated use PIP_PRE in set_env instead - install pre-releases and development versions of "
         "dependencies; this will set PIP_PRE=1 environment variable",
     )
     our.add_argument(
