@@ -274,6 +274,22 @@ def test_config_override_appends_to_env_list(
     assert conf["foo"].envs == expected
 
 
+@pytest.mark.parametrize(
+    ("filename", "config", "override"),
+    [
+        pytest.param("tox.ini", "[tox]\nenv_list = a, b\n[testenv:c]\n", "tox.env_list+=c", id="ini"),
+        pytest.param("tox.toml", 'env_list = ["a", "b"]\n[env.c]\n', "env_list+=c", id="toml"),
+    ],
+)
+def test_config_override_appends_to_core_env_list(
+    tox_project: ToxProjectCreator, filename: str, config: str, override: str
+) -> None:
+    result = tox_project({filename: config}).run("l", "-d", "--no-desc", "-x", override)
+
+    result.assert_success()
+    assert result.out == "a\nb\nc\n"
+
+
 def test_config_multiple_overrides(tox_ini_conf: ToxIniCreator, tmp_path: Path) -> None:
     overrides = [Override("testenv.deps+=bar"), Override("testenv.deps+=baz")]
     example = """
