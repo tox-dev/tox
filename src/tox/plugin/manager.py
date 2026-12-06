@@ -207,7 +207,8 @@ class Plugin:
 
     def _load_external_plugins(self) -> None:
         for name in os.environ.get("TOX_DISABLED_EXTERNAL_PLUGINS", "").split(","):
-            self.manager.set_blocked(name)
+            if name := name.strip():
+                self.manager.set_blocked(name)
         self.manager.load_setuptools_entrypoints(NAME)
 
 
