@@ -432,10 +432,10 @@ def apply_overrides_to_raw(overrides: Iterable[Override], key: str, value: T) ->
 
 
 def _apply_override_to_raw(value: T, override: Override) -> T:
-    converted: T | list[str | list[str]] | dict[str, str] | str
+    converted: T | list[str] | dict[str, str] | str
     if override.append:
         if isinstance(value, list):
-            converted = [*value, *_override_entries(value, override.value)]
+            converted = [*value, *_STR_CONVERT.to_list(override.value, str)]
         elif isinstance(value, dict):
             converted = {**value, **dict(_STR_CONVERT.to_dict(override.value, (str, str)))}
         elif isinstance(value, str):
@@ -444,21 +444,12 @@ def _apply_override_to_raw(value: T, override: Override) -> T:
             msg = "Only able to append to lists, dicts and strings"
             raise ValueError(msg)
     elif isinstance(value, list):
-        converted = _override_entries(value, override.value)
+        converted = list(_STR_CONVERT.to_list(override.value, str))
     elif isinstance(value, dict):
         converted = dict(_STR_CONVERT.to_dict(override.value, (str, str)))
     else:
         converted = override.value
     return cast("T", converted)
-
-
-def _override_entries(
-    value: list[object],  # simplint: ignore[imprecise-annotation]  # a raw value can hold entries of any shape
-    text: str,
-) -> list[str | list[str]]:
-    if any(isinstance(entry, list) for entry in value):  # a TOML list of commands, each one a list of arguments
-        return [_STR_CONVERT.to_command(line).raw_args for line in text.splitlines() if line.strip()]
-    return list(_STR_CONVERT.to_list(text, str))
 
 
 @impl

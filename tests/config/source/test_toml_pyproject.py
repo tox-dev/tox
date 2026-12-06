@@ -1486,41 +1486,101 @@ def test_override_propagates_through_replace_ref_of(
     outcome.assert_out_err(expected, "")
 
 
+_EXTEND_BASE_COMMANDS: Final[str] = """[
+  { replace = "ref", of = ["tool", "tox", "env_run_base", "commands"], extend = true },
+  ["python", "-c", "print(3)"],
+]"""
+
+
 @pytest.mark.parametrize(
-    ("override", "expected"),
+    ("base", "commands", "overrides", "expected"),
     [
         pytest.param(
-            "tool.tox.env_run_base.commands=python -c 'print(2)'",
-            "[testenv:test]\ncommands =\n  python -c 'print(2)'\n  python -c 'print(3)'\n",
+            '[["python", "-c", "print(1)"]]',
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands=python -c 'print(2)'"],
+            "python -c 'print(2)'\n  python -c 'print(3)'",
             id="base-replace",
         ),
         pytest.param(
-            "tool.tox.env_run_base.commands+=- python -c 'print(2)'",
-            "[testenv:test]\ncommands =\n  python -c 'print(1)'\n  - python -c 'print(2)'\n  python -c 'print(3)'\n",
+            '[["python", "-c", "print(1)"]]',
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands+=- python -c 'print(2)'"],
+            "python -c 'print(1)'\n  - python -c 'print(2)'\n  python -c 'print(3)'",
             id="base-append",
+        ),
+        pytest.param(
+            "[]",
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands+=python -c 'print(2)'"],
+            "python -c 'print(2)'\n  python -c 'print(3)'",
+            id="empty-base-append",
+        ),
+        pytest.param(
+            '[["python", "-c", "print(1)"]]',
+            _EXTEND_BASE_COMMANDS,
+            ["tool.tox.env_run_base.commands=python -c 'print(2)' {posargs:a b}"],
+            "python -c 'print(2)' a b\n  python -c 'print(3)'",
+            id="posargs-split",
+        ),
+        pytest.param(
+            '[["python", "-c", "print(1)"]]',
+            '{ replace = "ref", of = ["tool", "tox", "env_run_base", "commands"] }',
+            ["tool.tox.env_run_base.commands+=python -c 'print(2)'"],
+            "python -c 'print(1)'\n  python -c 'print(2)'",
+            id="whole-value-append",
+        ),
+        pytest.param(
+            '[["python", "-c", "print(1)"]]',
+            _EXTEND_BASE_COMMANDS,
+            [
+                "tool.tox.env_run_base.commands=python -c 'print(2)'",
+                "tool.tox.env_run_base.commands+=python -c 'print(4)'",
+            ],
+            "python -c 'print(2)'\n  python -c 'print(4)'\n  python -c 'print(3)'",
+            id="replace-then-append",
+        ),
+        pytest.param(
+            '[["python", "-c", "print(1)"]]',
+            _EXTEND_BASE_COMMANDS,
+            [
+                "tool.tox.env_run_base.commands+=python -c 'print(4)'",
+                "tool.tox.env_run_base.commands=python -c 'print(2)'",
+            ],
+            "python -c 'print(2)'\n  python -c 'print(3)'",
+            id="append-then-replace",
+        ),
+        pytest.param(
+            '[["python", "-c", "print(1)"]]',
+            _EXTEND_BASE_COMMANDS,
+            [
+                "tool.tox.env_run_base.commands=python -c 'print(2)'",
+                "tool.tox.env_run_base.commands=python -c 'print(5)'",
+                "tool.tox.env_run_base.commands+=python -c 'print(4)'",
+            ],
+            "python -c 'print(5)'\n  python -c 'print(4)'\n  python -c 'print(3)'",
+            id="last-replace-wins",
         ),
     ],
 )
 def test_override_of_commands_propagates_through_replace_ref_of(
-    tox_project: ToxProjectCreator, override: str, expected: str
+    tox_project: ToxProjectCreator, base: str, commands: str, overrides: list[str], expected: str
 ) -> None:
     project = tox_project({
-        "pyproject.toml": dedent("""
-        [tool.tox.env_run_base]
-        package = "skip"
-        commands = [["python", "-c", "print(1)"]]
+        "pyproject.toml": f"""
+[tool.tox.env_run_base]
+package = "skip"
+commands = {base}
 
-        [tool.tox.env.test]
-        commands = [
-          { replace = "ref", of = ["tool", "tox", "env_run_base", "commands"], extend = true },
-          ["python", "-c", "print(3)"],
-        ]
-        """),
+[tool.tox.env.test]
+commands = {commands}
+""",
     })
 
-    outcome = project.run("c", "-e", "test", "-k", "commands", "-x", override)
+    flags = [flag for override in overrides for flag in ("-x", override)]
+    outcome = project.run("c", "-e", "test", "-k", "commands", *flags)
     outcome.assert_success()
-    outcome.assert_out_err(expected, "")
+    outcome.assert_out_err(f"[testenv:test]\ncommands =\n  {expected}\n", "")
 
 
 @pytest.mark.parametrize(

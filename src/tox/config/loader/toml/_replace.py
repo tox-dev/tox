@@ -6,6 +6,7 @@ __lazy_modules__ = [
     "pathlib",
     "tox.config.loader.api",
     "tox.config.loader.ini.factor",
+    "tox.config.loader.str_convert",
     "tox.config.loader.stringify",
     "tox.config.set_env",
     "tox.config.sets",
@@ -41,6 +42,7 @@ from tox.config.loader.replacer import (
     replace_program,
     replace_requirement_lines,
 )
+from tox.config.loader.str_convert import StrConvert
 from tox.config.loader.stringify import stringify, stringify_reference
 from tox.config.set_env import SetEnvReference
 from tox.config.sets import EnvConfigSet
@@ -54,7 +56,7 @@ from ._validate import validate
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from tox.config.loader.api import ConfigLoadArgs
+    from tox.config.loader.api import ConfigLoadArgs, Override
     from tox.config.loader.replacer import MatchArg
     from tox.config.main import Config
     from tox.config.sets import ConfigSet
@@ -249,27 +251,7 @@ class Unroll:
                 raise ValueError(msg)
             return self._to_raw(referenced)
         if of := value.get("of"):
-            validated_of = validate(of, list[str])
-            if (path := self.loader.section.SEP.join(validated_of)) in self._refs:
-                msg = f"circular reference {' -> '.join([*self._refs, path])}"
-                raise MatchRecursionError(msg)
-            loaded: TomlTypes = self.loader.load_raw_from_root(path)
-            if self.conf is not None:
-                *namespace_parts, ref_key = validated_of
-                namespace = self.loader.section.SEP.join(namespace_parts)
-                keys = {"set_env", "setenv"} if ref_key in {"set_env", "setenv"} else {ref_key}
-                overrides = [entry for entry in self.conf.overrides.get(namespace, []) if entry.key in keys]
-                if skip_str and ref_key in {"set_env", "setenv"} and overrides:
-                    args = self.args.copy()
-                    args.chain.append(path)
-                    loaded = self.loader.set_env_reference(loaded, overrides, self.conf, args)
-                else:
-                    loaded = apply_overrides_to_raw(overrides, ref_key, loaded)
-            self._refs.append(path)
-            try:
-                return self(loaded, depth, skip_str=skip_str)
-            finally:
-                self._refs.pop()
+            return self._replace_ref_of(validate(of, list[str]), depth, skip_str=skip_str)
         return value
 
     @staticmethod
@@ -287,6 +269,48 @@ class Unroll:
         elif isinstance(value, set):  # sort it like stringify does, so the order is stable
             value = sorted(value)
         return cast("TomlTypes", value)
+
+    def _replace_ref_of(self, of: list[str], depth: int, *, skip_str: bool) -> TomlTypes:
+        if (path := self.loader.section.SEP.join(of)) in self._refs:
+            msg = f"circular reference {' -> '.join([*self._refs, path])}"
+            raise MatchRecursionError(msg)
+        loaded: TomlTypes = self.loader.load_raw_from_root(path)
+        if self.conf is not None:
+            *namespace_parts, ref_key = of
+            namespace = self.loader.section.SEP.join(namespace_parts)
+            keys = {"set_env", "setenv"} if ref_key in {"set_env", "setenv"} else {ref_key}
+            overrides = [entry for entry in self.conf.overrides.get(namespace, []) if entry.key in keys]
+            if skip_str and ref_key in {"set_env", "setenv"} and overrides:
+                args = self.args.copy()
+                args.chain.append(path)
+                loaded = self.loader.set_env_reference(loaded, overrides, self.conf, args)
+            # only a list of commands puts its program word below two lists: the command list, then its arguments
+            elif overrides and (self._program_depth or 0) > 1:
+                return self._override_commands(self.conf, path, loaded, overrides, depth)
+            else:
+                loaded = apply_overrides_to_raw(overrides, ref_key, loaded)
+        return self._resolve_ref(path, loaded, depth, skip_str=skip_str)
+
+    def _override_commands(
+        self, conf: Config, path: str, loaded: TomlTypes, overrides: list[Override], depth: int
+    ) -> list[TomlTypes]:
+        # Substitute each override as one command line before splitting it, as a direct override of the key does, so
+        # a {posargs} or {env:...} expanding to several words gives several arguments; the arguments are then final.
+        last_replace = max((index for index, entry in enumerate(overrides) if not entry.append), default=None)
+        commands: list[TomlTypes] = (
+            validate(self._resolve_ref(path, loaded, depth, skip_str=False), list) if last_replace is None else []
+        )
+        for entry in overrides[last_replace or 0 :]:
+            lines = self.loader.substitute(entry.value, conf, self.args, of_type=list[Command])
+            commands.extend(validate(self._to_raw(StrConvert().to(lines, list[Command], None)), list))
+        return commands
+
+    def _resolve_ref(self, path: str, loaded: TomlTypes, depth: int, *, skip_str: bool) -> TomlTypes:
+        self._refs.append(path)
+        try:
+            return self(loaded, depth, skip_str=skip_str)
+        finally:
+            self._refs.pop()
 
 
 class TomlReplaceLoader(ReplaceReference):
