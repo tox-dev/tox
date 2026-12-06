@@ -284,18 +284,27 @@ def test_package_build_fails(tox_project: ToxProjectCreator) -> None:
     assert "has no attribute 'build_wheel'" in result.out, result.out
 
 
-def test_package_backend_invalid_response_fails(tox_project: ToxProjectCreator) -> None:
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        pytest.param("return 1", "returned 1 but expected type 'list of string'", id="invalid-response"),
+        pytest.param("raise SystemExit(0)", "packaging backend failed (code=0)", id="exit-zero"),
+    ],
+)
+def test_package_backend_failure_without_error_code_fails(
+    tox_project: ToxProjectCreator, body: str, message: str
+) -> None:
     proj = tox_project(
         {
             "tox.ini": "[testenv]\ncommands=python -c pass",
             "pyproject.toml": '[build-system]\nrequires=[]\nbuild-backend="build"\nbackend-path=["."]',
-            "build.py": "def get_requires_for_build_sdist(config_settings=None):\n    return 1\n",
+            "build.py": f"def get_requires_for_build_sdist(config_settings=None):\n    {body}\n",
         },
     )
 
     result = proj.run("r", "-e", "py")
     result.assert_failed(code=1)
-    assert "returned 1 but expected type 'list of string'" in result.out, result.out
+    assert message in result.out, result.out
     assert "py: FAIL code 1" in result.out, result.out
 
 
