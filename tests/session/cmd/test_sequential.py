@@ -284,6 +284,21 @@ def test_package_build_fails(tox_project: ToxProjectCreator) -> None:
     assert "has no attribute 'build_wheel'" in result.out, result.out
 
 
+def test_package_backend_invalid_response_fails(tox_project: ToxProjectCreator) -> None:
+    proj = tox_project(
+        {
+            "tox.ini": "[testenv]\ncommands=python -c pass",
+            "pyproject.toml": '[build-system]\nrequires=[]\nbuild-backend="build"\nbackend-path=["."]',
+            "build.py": "def get_requires_for_build_sdist(config_settings=None):\n    return 1\n",
+        },
+    )
+
+    result = proj.run("r", "-e", "py")
+    result.assert_failed(code=1)
+    assert "returned 1 but expected type 'list of string'" in result.out, result.out
+    assert "py: FAIL code 1" in result.out, result.out
+
+
 def test_backend_not_found(tox_project: ToxProjectCreator) -> None:
     proj = tox_project(
         {
