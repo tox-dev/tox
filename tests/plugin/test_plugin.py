@@ -350,6 +350,7 @@ def test_plugin_config_frozen_past_add_env(tox_project: ToxProjectCreator, mocke
     [
         pytest.param("", True, True, id="none_disabled"),
         pytest.param("dummy_plugin_a,dummy_plugin_b", False, False, id="both_disabled"),
+        pytest.param("dummy_plugin_a, dummy_plugin_b", False, False, id="both_disabled_with_space"),
         pytest.param("dummy_plugin_a", False, True, id="only_a_disabled"),
         pytest.param("dummy_plugin_b", True, False, id="only_b_disabled"),
     ],
