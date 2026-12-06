@@ -43,13 +43,12 @@ def test_verbosity_guess_miss_match(capsys: CaptureFixture) -> None:
 
 
 def test_verbosity_guess_keeps_warn_once_warning(monkeypatch: pytest.MonkeyPatch, capsys: CaptureFixture) -> None:
-    monkeypatch.setattr("tox.config.cli.parser._DumpAfterAction._warned", set())
-    monkeypatch.setenv("TOX_EXIT_AND_DUMP_AFTER", "-1")
+    monkeypatch.setenv("TOX_EXIT_AND_DUMP_AFTER", "-2")
     result: Final[Options] = get_options("l")
     out, _err = capsys.readouterr()
     assert (result.parsed.exit_and_dump_after, out.splitlines()) == (
         0,
-        [f"ROOT: exit_and_dump_after -1 is outside [0, {int(threading.TIMEOUT_MAX)}], ignoring it"],
+        [f"ROOT: exit_and_dump_after -2 is outside [0, {int(threading.TIMEOUT_MAX)}], ignoring it"],
     )
 
 
