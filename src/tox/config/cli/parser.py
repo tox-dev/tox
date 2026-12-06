@@ -267,6 +267,12 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
             description="create and set up environments to run command(s) in them",
         )
 
+    def forget_warnings(self) -> None:
+        """Let later parsers show again the warnings this parser showed only once, for when its output is discarded."""
+        for action in self._actions:
+            if callable(forget := getattr(action, "forget_warnings", None)):
+                forget()
+
     def add_command(
         self,
         cmd: str,
@@ -683,6 +689,9 @@ class _DumpAfterAction(Action):
             self._warned.add(value)
             logging.warning("%s %d is outside [0, %d], ignoring it", self.dest, value, self._MAXIMUM)
         return 0
+
+    def forget_warnings(self) -> None:
+        self._warned.clear()
 
 
 class HelpFormatter(ArgumentDefaultsHelpFormatter):

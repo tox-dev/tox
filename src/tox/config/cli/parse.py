@@ -81,7 +81,9 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
         Path(os.devnull).open("w", encoding=locale.getpreferredencoding(do_setlocale=False)) as file_handler,
         redirect_stderr(file_handler),
     ):
-        ToxParser.base().parse_known_args(args, namespace=parsed)
+        guess_parser: Final[ToxParser] = ToxParser.base()
+        guess_parser.forget_warnings()  # its warnings go to devnull, so the parsers below must show them
+        guess_parser.parse_known_args(args, namespace=parsed)
     guess_verbosity: Final[int] = parsed.verbosity
     handler: Final[ToxHandler] = setup_report(guess_verbosity, parsed.is_colored)
     from tox.plugin.manager import MANAGER, Plugin  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
