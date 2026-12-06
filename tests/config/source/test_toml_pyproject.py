@@ -1623,3 +1623,41 @@ def test_config_in_toml_replace_glob_root_with_glob_characters(tox_project: ToxP
     outcome: Final[ToxRunOutcome] = project.run("c", "-e", "A", "-k", "commands")
     outcome.assert_success()
     assert outcome.env_conf("A")["commands"] == [Command(args=["echo", str(project.path / "dist" / "a.whl")])]
+
+
+@pytest.mark.parametrize(
+    ("replace_expr", "expected_error"),
+    [
+        pytest.param(
+            '{ replace = "posargs", default = "tests", extend = true }',
+            "value of type 'str' is not list",
+            id="posargs-str-default",
+        ),
+        pytest.param(
+            '{ replace = "posargs", default = 1, extend = true }',
+            "1 is not list",
+            id="posargs-int-default",
+        ),
+        pytest.param(
+            '{ replace = "glob", pattern = "missing/*.whl", default = "fallback.whl", extend = true }',
+            "value of type 'str' is not list",
+            id="glob-str-default",
+        ),
+        pytest.param(
+            '{ replace = "glob", pattern = "missing/*.whl", default = { a = 1 }, extend = true }',
+            "value of type 'dict' is not list",
+            id="glob-dict-default",
+        ),
+    ],
+)
+def test_config_in_toml_replace_invalid_list_default(
+    tox_project: ToxProjectCreator, replace_expr: str, expected_error: str
+) -> None:
+    project = tox_project({
+        "pyproject.toml": f"""
+        [tool.tox.env.A]
+        commands = [["python", {replace_expr}]]
+        """
+    })
+    outcome = project.run("c", "-e", "A", "-k", "commands")
+    assert f"failed to load A.commands: {expected_error}" in outcome.out

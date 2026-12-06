@@ -195,7 +195,7 @@ class Unroll:
     def _replace_posargs(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
         got_posargs = load_posargs(cast("Config", self.conf), self.args, program_first=self._program_depth == 1)
         if got_posargs is None:
-            return [self(v, depth, skip_str=skip_str) for v in cast("list[str]", value.get("default", []))]
+            return [self(v, depth, skip_str=skip_str) for v in validate(value.get("default", []), list)]
         if validate(value.get("substitute", False), bool):
             return [self(arg, depth, skip_str=skip_str) for arg in got_posargs]
         return [*got_posargs]

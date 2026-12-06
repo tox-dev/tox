@@ -8,6 +8,9 @@ import pytest
 from tox.config.loader.api import ConfigLoadArgs
 from tox.config.loader.toml import HandledError as TomlHandledError
 from tox.config.loader.toml import TomlLoader
+from tox.config.loader.toml._validate import (  # ruff:ignore[import-private-name]  # unit tests target validate directly
+    validate,
+)
 from tox.config.source.toml_pyproject import TomlPyProjectSection
 from tox.config.types import Command, EnvList
 from tox.report import HandledError
@@ -255,3 +258,29 @@ def test_toml_loader_list_of_env_list_ok() -> None:
 def test_toml_loader_list_of_env_list_nok() -> None:
     with pytest.raises(HandledError, match=rf"{_PREFIX}env_list must be a list, got str"):
         perform_load(["a"], list[EnvList])
+
+
+@pytest.mark.parametrize(
+    ("value", "of_type"),
+    [
+        pytest.param(["a", 1], list, id="bare-list"),
+        pytest.param({"a": 1}, dict, id="bare-dict"),
+    ],
+)
+def test_validate_bare_containers_ok(value: TomlTypes, of_type: type[list[TomlTypes] | dict[str, TomlTypes]]) -> None:
+    assert validate(value, of_type) == value
+
+
+@pytest.mark.parametrize(
+    ("value", "of_type", "msg"),
+    [
+        pytest.param("foo", list, r"value of type 'str' is not list", id="str-as-list"),
+        pytest.param({"a": 1}, list, r"value of type 'dict' is not list", id="dict-as-list"),
+        pytest.param([["a", "b"]], dict, r"value of type 'list' is not dictionary", id="list-as-dict"),
+    ],
+)
+def test_validate_bare_containers_nok(
+    value: TomlTypes, of_type: type[list[TomlTypes] | dict[str, TomlTypes]], msg: str
+) -> None:
+    with pytest.raises(TypeError, match=msg):
+        validate(value, of_type)
