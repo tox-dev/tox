@@ -38,6 +38,22 @@ def test_exec(tox_project: ToxProjectCreator, exit_code: int) -> None:
     assert sys.version in outcome.out
 
 
+@pytest.mark.parametrize(
+    "setting",
+    [
+        pytest.param("commands_retry = 2", id="commands_retry"),
+        pytest.param("ignore_outcome = true", id="ignore_outcome"),
+    ],
+)
+def test_exec_runs_command_once_and_reports_its_exit_code(tox_project: ToxProjectCreator, setting: str) -> None:
+    prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{setting}"})
+
+    outcome = prj.run("e", "-e", "py", "--", "python", "-c", "print('exec' + ' ran'); raise SystemExit(3)")
+
+    assert outcome.code == 3
+    assert outcome.out.count("exec ran") == 1
+
+
 def test_exec_keeps_program_name(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip", "w": {"python": "", "a.txt": ""}})
     execute_calls: Final[MockType] = project.patch_execute(lambda _: 0)
