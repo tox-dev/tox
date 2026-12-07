@@ -3,34 +3,35 @@ from __future__ import annotations
 __lazy_modules__ = [
     "collections",
     "packaging.markers",
-    "packaging.requirements",
     "packaging.utils",
-    "tomllib",
     "tox.tox_env.errors",
+    f"{__spec__.parent}._pyproject",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
-import tomllib
 from collections import defaultdict
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 
 from packaging.markers import Marker
-from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
+
+from ._pyproject import (
+    load_optional_dependencies,
+    load_pyproject,
+    parse_requirement,
+    require_str,
+    require_table,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
+    from packaging.requirements import Requirement
     from packaging.utils import NormalizedName
 
-    _ProjectMetadata = TypedDict(
-        "_ProjectMetadata", {"name": str, "optional-dependencies": dict[str, list[str]]}, total=False
-    )
-
-
-_IncludeGroup = TypedDict("_IncludeGroup", {"include-group": str})
+    from ._pyproject import TomlValue
 
 
 def resolve(root: Path, groups: set[str]) -> set[Requirement]:
@@ -48,11 +49,7 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
     if not pyproject_file.exists():
         msg = f"no pyproject.toml found at {pyproject_file} to read dependency groups from"
         raise Fail(msg)
-    try:
-        pyproject = tomllib.loads(pyproject_file.read_text(encoding="utf-8-sig"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        msg = f"invalid pyproject.toml at {pyproject_file}: {exc}"
-        raise Fail(msg) from exc
+    pyproject = load_pyproject(pyproject_file)
     if "dependency-groups" not in pyproject:
         msg = f"no dependency groups defined in {pyproject_file}"
         raise Fail(msg)
@@ -65,21 +62,26 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
     for group in groups:
         result = result.union(_resolve_dependency_group(dependency_groups, group, original_names_lookup))
 
-    project: Final[_ProjectMetadata] = pyproject.get("project", {})
-    if not (project_name := project.get("name")):
+    if "project" not in pyproject:
+        return result
+    project = require_table(pyproject["project"], "project", pyproject_file)
+    if "name" not in project:
+        return result
+    project_name = require_str(project["name"], "project.name", pyproject_file)
+    if not project_name:
         return result
     optional_dependencies: Final[dict[str, list[str]]] = {
-        canonicalize_name(name): deps for name, deps in project.get("optional-dependencies", {}).items()
+        canonicalize_name(name): deps for name, deps in load_optional_dependencies(project, pyproject_file).items()
     }
 
     return _unwrap_nested_extras(optional_dependencies, canonicalize_name(project_name), result)
 
 
 def _normalize_group_names(
-    dependency_groups: dict[str, list[str | _IncludeGroup]],
-) -> tuple[dict[str, str], dict[str, list[str | _IncludeGroup]]]:
+    dependency_groups: dict[str, TomlValue],
+) -> tuple[dict[str, str], dict[str, TomlValue]]:
     original_names: defaultdict[str, list[str]] = defaultdict(list)
-    normalized_groups: dict[str, list[str | _IncludeGroup]] = {}
+    normalized_groups: dict[str, TomlValue] = {}
 
     for group_name, value in dependency_groups.items():
         normed_group_name: str = canonicalize_name(group_name)
@@ -104,7 +106,7 @@ def _normalize_group_names(
 
 
 def _resolve_dependency_group(
-    dependency_groups: dict[str, list[str | _IncludeGroup]],
+    dependency_groups: dict[str, TomlValue],
     group: str,
     original_names_lookup: dict[str, str],
     past_groups: tuple[str, ...] = (),
@@ -127,7 +129,7 @@ def _resolve_dependency_group(
     result = set()
     for item in raw_group:
         if isinstance(item, str):
-            result.add(_parse_requirement(item))
+            result.add(parse_requirement(item))
         elif (
             isinstance(item, dict)
             and tuple(item.keys()) == ("include-group",)
@@ -143,14 +145,6 @@ def _resolve_dependency_group(
             msg = f"invalid dependency group item: {item!r}"
             raise Fail(msg)
     return result
-
-
-def _parse_requirement(requirement: str) -> Requirement:
-    try:
-        return Requirement(requirement)
-    except InvalidRequirement as exc:
-        msg = f"{requirement!r} is not valid requirement due to {exc}"
-        raise Fail(msg) from exc
 
 
 def _unwrap_nested_extras(
@@ -191,9 +185,7 @@ def _add_extra_to_deps(
     if normalized_extra not in optional_dependencies:
         msg = f"extra {extra!r} not found in dependency groups"
         raise Fail(msg)
-    pending.extend(
-        (_parse_requirement(requirement), markers) for requirement in optional_dependencies[normalized_extra]
-    )
+    pending.extend((parse_requirement(requirement), markers) for requirement in optional_dependencies[normalized_extra])
 
 
 __all__ = [

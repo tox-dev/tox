@@ -904,6 +904,138 @@ def test_resolve_extras_static_cannot_resolve(tmp_path: Path, pyproject: str, ex
     assert resolve_extras_static(tmp_path, extras) is None
 
 
+@pytest.mark.parametrize(
+    ("content", "extras", "match"),
+    [
+        pytest.param(b"[project\n", set(), r"invalid pyproject\.toml at", id="invalid-toml"),
+        pytest.param(b"\xff\xfe[project]\nname = 'demo'\n", set(), r"invalid pyproject\.toml at", id="invalid-utf8"),
+        pytest.param(b'project = "demo"\n', set(), r"project in .* must be a table, got str", id="project-not-table"),
+        pytest.param(
+            b'[project]\nname = "demo"\ndynamic = "dependencies"\n',
+            set(),
+            r"project\.dynamic in .* must be a list, got str",
+            id="dynamic-not-list",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndynamic = [1]\n',
+            set(),
+            r"project\.dynamic items in .* must be strings, got int",
+            id="dynamic-non-str-item",
+        ),
+        pytest.param(
+            b"[project]\nname = 123\n",
+            set(),
+            r"project\.name in .* must be a string, got int",
+            id="name-not-str",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndependencies = "requests"\n',
+            set(),
+            r"project\.dependencies in .* must be a list, got str",
+            id="deps-not-list",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndependencies = [123]\n',
+            set(),
+            r"project\.dependencies items in .* must be strings, got int",
+            id="deps-non-str-item",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndependencies = ["not a valid ==="]\n',
+            set(),
+            r"'not a valid ===' is not valid requirement due to",
+            id="deps-invalid-req",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\noptional-dependencies = "docs"\n',
+            {"docs"},
+            r"project\.optional-dependencies in .* must be a table, got str",
+            id="opt-deps-not-table",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = "sphinx"\n',
+            {"docs"},
+            r"project\.optional-dependencies\.docs in .* must be a list, got str",
+            id="opt-deps-extra-not-list",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = [1]\n',
+            {"docs"},
+            r"project\.optional-dependencies\.docs items in .* must be strings, got int",
+            id="opt-deps-extra-non-str-item",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = ["bad ==="]\n',
+            {"docs"},
+            r"'bad ===' is not valid requirement due to",
+            id="opt-deps-invalid-req",
+        ),
+    ],
+)
+def test_resolve_extras_static_invalid_pyproject(tmp_path: Path, content: bytes, extras: set[str], match: str) -> None:
+    (tmp_path / "pyproject.toml").write_bytes(content)
+    with pytest.raises(Fail, match=match):
+        resolve_extras_static(tmp_path, extras)
+
+
+@pytest.mark.parametrize(
+    ("pyproject", "match"),
+    [
+        pytest.param(
+            'project = 123\n[dependency-groups]\ntest = ["six"]\n',
+            r"project in .* must be a table, got int",
+            id="project-not-table",
+        ),
+        pytest.param(
+            '[project]\nname = 123\n[dependency-groups]\ntest = ["six"]\n',
+            r"project\.name in .* must be a string, got int",
+            id="project-name-not-str",
+        ),
+        pytest.param(
+            '[project]\nname = "demo"\noptional-dependencies = "docs"\n[dependency-groups]\ntest = ["six"]\n',
+            r"project\.optional-dependencies in .* must be a table, got str",
+            id="project-opt-deps-not-table",
+        ),
+        pytest.param(
+            '[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = [1]\n'
+            '[dependency-groups]\ntest = ["six"]\n',
+            r"project\.optional-dependencies\.docs items in .* must be strings, got int",
+            id="project-opt-deps-non-str-item",
+        ),
+    ],
+)
+def test_dependency_groups_invalid_project_table(tmp_path: Path, pyproject: str, match: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(pyproject, encoding="utf-8")
+    with pytest.raises(Fail, match=match):
+        resolve(tmp_path, {"test"})
+
+
+@pytest.mark.parametrize(
+    "project_section",
+    [
+        pytest.param("[project]\n", id="missing-name"),
+        pytest.param('[project]\nname = ""\n', id="empty-name"),
+    ],
+)
+def test_dependency_groups_without_project_name(tmp_path: Path, project_section: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        f'{project_section}[dependency-groups]\ntest = ["six"]\n', encoding="utf-8"
+    )
+    assert resolve(tmp_path, {"test"}) == {Requirement("six")}
+
+
+def test_deps_only_invalid_pyproject(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": '[env_run_base]\npackage = "deps-only"\n',
+        "pyproject.toml": '[project]\nname = "demo"\nversion = "1.0"\ndependencies = "requests"\n',
+    })
+    result = project.run("r", "-e", "py")
+
+    result.assert_failed()
+    assert "failed with project.dependencies in" in result.out
+    assert "must be a list, got str" in result.out
+
+
 # kept after test-pruning defense (do not re-nominate): making VenvCmdBuilder.load_deps_for_env return []
 # fails only this test across the whole suite, nothing end-to-end covers the sdist-metadata delegation
 def test_cmd_builder_load_deps_for_env(mocker: MockerFixture) -> None:

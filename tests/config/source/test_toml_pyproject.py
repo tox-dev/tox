@@ -1623,3 +1623,110 @@ def test_config_in_toml_replace_glob_root_with_glob_characters(tox_project: ToxP
     outcome: Final[ToxRunOutcome] = project.run("c", "-e", "A", "-k", "commands")
     outcome.assert_success()
     assert outcome.env_conf("A")["commands"] == [Command(args=["echo", str(project.path / "dist" / "a.whl")])]
+
+
+@pytest.mark.parametrize(
+    ("toml_body", "expected"),
+    [
+        pytest.param("[tool.tox]\nenv = 123\n", "ROOT: HandledError| env must be a table, is 'int'\n", id="env-int"),
+        pytest.param('[tool.tox]\nenv = "foo"\n', "ROOT: HandledError| env must be a table, is 'str'\n", id="env-str"),
+        pytest.param(
+            "[tool.tox.env_base.unit]\nfactors = [1, true]\n",
+            "ROOT: HandledError| 1 is not of type 'str'\n",
+            id="env-base-flat-non-str-factor",
+        ),
+    ],
+)
+def test_config_in_toml_source_validation(tox_project: ToxProjectCreator, toml_body: str, expected: str) -> None:
+    outcome = tox_project({"pyproject.toml": toml_body}).run("l")
+    outcome.assert_failed()
+    outcome.assert_out_err(expected, "")
+
+
+@pytest.mark.parametrize(
+    ("key", "toml_body", "expected"),
+    [
+        pytest.param(
+            "commands",
+            '[tool.tox.env.A]\ncommands = [["python", { replace = "posargs", default = "abc", extend = true }]]\n',
+            "failed to load A.commands: value of type 'str' is not list",
+            id="posargs-default-str",
+        ),
+        pytest.param(
+            "commands",
+            "[tool.tox.env.A]\n"
+            'commands = [["python", { replace = "posargs", default = { a = "1" }, extend = true }]]\n',
+            "failed to load A.commands: value of type 'dict' is not list",
+            id="posargs-default-dict",
+        ),
+        pytest.param(
+            "commands",
+            "[tool.tox.env.A]\n"
+            'commands = [["echo", '
+            '{ replace = "glob", pattern = "missing/*", default = { a = "1" }, extend = true }]]\n',
+            "failed to load A.commands: value of type 'dict' is not list",
+            id="glob-extend-default-dict",
+        ),
+        pytest.param(
+            "commands",
+            '[tool.tox.env.A]\ncommands = [["echo", { replace = "glob", pattern = "missing/*", extend = "false" }]]\n',
+            "failed to load A.commands: value of type 'str' is not of type 'bool'",
+            id="glob-extend-non-bool",
+        ),
+        pytest.param(
+            "commands",
+            '[tool.tox.env.A]\ncommands = [["echo", { replace = "posargs", extend = "false" }]]\n',
+            "failed to load A.commands: value of type 'str' is not of type 'bool'",
+            id="list-extend-non-bool",
+        ),
+        pytest.param(
+            "commands",
+            '[tool.tox.shared]\nval = { k = "v" }\n[tool.tox.env.A]\n'
+            'commands = [["echo", { replace = "ref", of = ["tool", "tox", "shared", "val"], extend = true }]]\n',
+            "failed to load A.commands: value of type 'dict' is not list",
+            id="list-extend-dict-ref",
+        ),
+        pytest.param(
+            "commands",
+            '[tool.tox.env.A]\ncommands = [["echo", { replace = "env", default = "x" }]]\n',
+            "failed to load A.commands: None is not of type 'str'",
+            id="env-missing-name",
+        ),
+        pytest.param(
+            "deps",
+            '[tool.tox.env.A]\ndeps = [{ replace = "env", name = "PKG", default = "six", marker = 123 }]\n',
+            "failed to load A.deps: 123 is not of type 'str'",
+            id="replace-marker-non-str",
+        ),
+        pytest.param(
+            "commands",
+            '[tool.tox.env.A]\ncommands = [["echo", { replace = "ref", env = 123, key = "description" }]]\n',
+            "failed to load A.commands: 123 is not of type 'str'",
+            id="ref-env-non-str",
+        ),
+        pytest.param(
+            "commands",
+            '[tool.tox.env.A]\ncommands = [["echo", { replace = "ref", env = "A", key = 123 }]]\n',
+            "failed to load A.commands: 123 is not of type 'str'",
+            id="ref-key-non-str",
+        ),
+    ],
+)
+def test_config_in_toml_replace_validation(
+    tox_project: ToxProjectCreator, key: str, toml_body: str, expected: str
+) -> None:
+    outcome = tox_project({"pyproject.toml": toml_body}).run("c", "-e", "A", "-k", key)
+    outcome.assert_failed()
+    assert expected in outcome.out
+
+
+def test_config_in_toml_replace_glob_extend_string_default(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "pyproject.toml": """
+        [tool.tox.env.A]
+        commands = [["echo", { replace = "glob", pattern = "missing/*", default = "fallback", extend = true }]]
+        """
+    })
+    outcome = project.run("c", "-e", "A", "-k", "commands")
+    outcome.assert_success()
+    assert outcome.env_conf("A")["commands"] == [Command(args=["echo", "fallback"])]

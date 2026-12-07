@@ -20,6 +20,7 @@ from tox.config.loader.toml import (
     expand_factor_group,
     extract_default,
     extract_label,
+    validate,
 )
 from tox.config.types import EnvList, FactorGroup, MissingRequiredConfigKeyError
 from tox.report import HandledError
@@ -247,8 +248,12 @@ class TomlPyProject(Source):
 
     @override
     def sections(self) -> Iterator[Section]:
-        # iterating a table gives its keys, but a list of names is tolerated too, hence the Iterable cast
-        for env_name in cast("Iterable[object]", self._our_content.get(self._Section.ENV, {})):
+        env_raw = self._our_content.get(self._Section.ENV, {})
+        if not isinstance(env_raw, (dict, list)):
+            msg = f"{self._Section.ENV} must be a table, is {env_raw.__class__.__name__!r}"
+            raise HandledError(msg)
+        # iterating a table gives its keys, but a list of names is tolerated too
+        for env_name in env_raw:
             if not isinstance(env_name, str):
                 msg = f"Environment key must be string, got {env_name!r}"
                 raise HandledError(msg)
@@ -311,7 +316,7 @@ def _build_env_base_map(
                     base_labels[label] = group
             names = [_record_combo(groups, combo, prefix=base_name) for combo in product(*(g.values for g in groups))]
         else:
-            names = [f"{base_name}-{f}" for f in factors_raw]
+            names = [f"{base_name}-{f}" for f in validate(factors_raw, list[str])]
         for name in names:
             result[name] = base_name
     return result, all_labels
