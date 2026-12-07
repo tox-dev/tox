@@ -904,6 +904,100 @@ def test_resolve_extras_static_cannot_resolve(tmp_path: Path, pyproject: str, ex
     assert resolve_extras_static(tmp_path, extras) is None
 
 
+@pytest.mark.parametrize(
+    ("content", "extras", "match"),
+    [
+        pytest.param(b"\xff\xfe[project]\n", set(), r"invalid pyproject\.toml at", id="invalid-utf8"),
+        pytest.param(b"[project\n", set(), r"invalid pyproject\.toml at", id="invalid-toml"),
+        pytest.param(b'project = "demo"\n', set(), r"project in .* is str instead of table", id="project-not-table"),
+        pytest.param(
+            b'[project]\nname = "demo"\ndynamic = "dependencies"\n',
+            set(),
+            r"project\.dynamic in .* must be a list",
+            id="dynamic-not-list",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndynamic = [123]\n',
+            set(),
+            r"project\.dynamic items in .* must be strings",
+            id="dynamic-item-not-str",
+        ),
+        pytest.param(
+            b"[project]\nname = 123\n",
+            set(),
+            r"project\.name in .* must be a string",
+            id="name-not-str",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndependencies = "requests"\n',
+            set(),
+            r"project\.dependencies in .* must be a list",
+            id="dependencies-not-list",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndependencies = [123]\n',
+            set(),
+            r"project\.dependencies items in .* must be strings",
+            id="dependencies-item-not-str",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\ndependencies = ["bad ==="]\n',
+            set(),
+            r"'bad ===' is not valid requirement due to",
+            id="dependencies-bad-req",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\noptional-dependencies = []\n',
+            {"docs"},
+            r"project\.optional-dependencies in .* must be a table",
+            id="optional-deps-not-table",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = "sphinx"\n',
+            {"docs"},
+            r"project\.optional-dependencies\.docs in .* must be a list",
+            id="optional-deps-extra-not-list",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = [123]\n',
+            {"docs"},
+            r"project\.optional-dependencies\.docs items in .* must be strings",
+            id="optional-deps-item-not-str",
+        ),
+        pytest.param(
+            b'[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = ["bad ==="]\n',
+            {"docs"},
+            r"'bad ===' is not valid requirement due to",
+            id="optional-deps-bad-req",
+        ),
+    ],
+)
+def test_resolve_extras_static_invalid(tmp_path: Path, content: bytes, extras: set[str], match: str) -> None:
+    (tmp_path / "pyproject.toml").write_bytes(content)
+    with pytest.raises(Fail, match=match):
+        resolve_extras_static(tmp_path, extras)
+
+
+def test_deps_only_invalid_pyproject(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": '[env_run_base]\npackage = "deps-only"\n',
+        "pyproject.toml": '[project]\nname = "demo"\nversion = "1.0"\ndependencies = "requests"\n',
+    })
+    result = project.run("r", "-e", "py")
+
+    result.assert_failed()
+    assert "failed with project.dependencies in" in result.out
+    assert "must be a list, got str" in result.out
+
+
+def test_resolve_extras_static_dynamic_optional_deps_without_extras(tmp_path: Path) -> None:
+    content = (
+        '[project]\nname = "demo"\nversion = "1.0"\ndynamic = ["optional-dependencies"]\ndependencies = ["first>=1"]\n'
+    )
+    (tmp_path / "pyproject.toml").write_text(content)
+    assert resolve_extras_static(tmp_path, set()) == [Requirement("first>=1")]
+
+
 # kept after test-pruning defense (do not re-nominate): making VenvCmdBuilder.load_deps_for_env return []
 # fails only this test across the whole suite, nothing end-to-end covers the sdist-metadata delegation
 def test_cmd_builder_load_deps_for_env(mocker: MockerFixture) -> None:
