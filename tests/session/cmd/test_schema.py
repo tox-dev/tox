@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 
 class LintWorkspace(Protocol):
-    def __call__(self, filename: str, content: str, tombi_cfg: str = ...) -> None: ...
+    def __call__(self, filename: str, content: str, tombi_cfg: str = ..., *, error: str | None = None) -> None: ...
 
 
 @pytest.fixture(scope="session")
@@ -90,6 +90,7 @@ def replace_form_content() -> dict[str, str]:
         """),
         "if": dedent("""\
             [env_run_base]
+            runner = { replace = "if", condition = "factor.pre", then = "uv-venv-runner", else = "uv-venv-lock-runner" }
             commands = [
               { replace = "if", condition = "env.CI", then = [["ruff", "check"]], extend = true },
               ["pytest"],
@@ -108,8 +109,8 @@ def tombi_bin() -> str:
 
 @pytest.fixture
 def lint_workspace(tmp_path: Path, tombi_bin: str, schema_path: Path, default_tombi_cfg: str) -> LintWorkspace:
-    # Stage a tox config + the committed schema and assert `tombi lint` succeeds.
-    def _run(filename: str, content: str, tombi_cfg: str = default_tombi_cfg) -> None:
+    # Stage a tox config + the committed schema and check the result of `tombi lint`.
+    def _run(filename: str, content: str, tombi_cfg: str = default_tombi_cfg, *, error: str | None = None) -> None:
         shutil.copy2(schema_path, tmp_path / "tox.schema.json")
         (tmp_path / filename).write_text(content)
         (tmp_path / "tombi.toml").write_text(tombi_cfg)
@@ -120,7 +121,11 @@ def lint_workspace(tmp_path: Path, tombi_bin: str, schema_path: Path, default_to
             text=True,
             check=False,
         )
-        assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+        if error is None:
+            assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+        else:
+            assert result.returncode == 1, f"{result.stdout}\n{result.stderr}"
+            assert error in result.stderr
 
     return _run
 
@@ -209,6 +214,7 @@ def project_lint_case(request: pytest.FixtureRequest, repo_root: Path, default_t
             deps = ['pytest', '-r requirements.txt']
 
             [tool.tox.env.lint]
+            runner = "virtualenv"
             commands = [['ruff', 'check', '.']]
         """)
         return _LintCase("pyproject.toml", content, cfg)
@@ -269,3 +275,16 @@ def test_schema_tombi_lint_replace_forms(
     lint_workspace: LintWorkspace, replace_form_content: dict[str, str], replace_form: str
 ) -> None:
     lint_workspace("tox.toml", replace_form_content[replace_form])
+
+
+@pytest.mark.parametrize(
+    ("fields", "error"),
+    [
+        ("then = []", "found Array"),
+        ('then = "virtualenv", else = 7', "found Integer"),
+        ('then = "virtualenv", marker = "sys_platform"', "matches no values"),
+    ],
+)
+def test_schema_tombi_lint_invalid_runner(lint_workspace: LintWorkspace, fields: str, error: str) -> None:
+    content = f'[env_run_base]\nrunner = {{ replace = "if", condition = "factor.pre", {fields} }}\n'
+    lint_workspace("tox.toml", content, error=error)

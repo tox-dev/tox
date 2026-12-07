@@ -305,9 +305,19 @@ def _get_schema(conf: ConfigSet, path: str) -> dict[str, dict[str, JsonValue]]:
             continue
         desc = getattr(definition, "desc", None)
         try:
-            properties[name] = {**_process_type(of_type), "description": desc}
+            schema = _process_type(of_type)
         except ValueError:
             print(name, "has unrecoginsed type:", of_type, file=sys.stderr)  # ruff:ignore[print]  # terminal output
+        else:
+            if name == "runner" and of_type is str and path == "#/properties/env_run_base/properties":
+                # A marker wraps the result in a table, but a runner must resolve to a string.
+                constraints = {
+                    "type": "object",
+                    "properties": {"then": schema, "else": schema, "marker": False},
+                    "additionalProperties": True,  # replace_if checks the remaining keys
+                }
+                schema = {"anyOf": [schema, {"allOf": [{"$ref": "#/definitions/replace_if"}, constraints]}]}
+            properties[name] = {**schema, "description": desc}
         for alias in aliases:
             properties[alias] = {
                 "$ref": f"{path}/{name}",

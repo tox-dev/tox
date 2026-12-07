@@ -158,7 +158,31 @@
           "description": "inherit missing keys from these sections"
         },
         "runner": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "then": {
+                      "type": "string"
+                    },
+                    "else": {
+                      "type": "string"
+                    },
+                    "marker": false
+                  },
+                  "additionalProperties": true
+                }
+              ]
+            }
+          ],
           "description": "the tox execute used to evaluate this environment"
         },
         "description": {
