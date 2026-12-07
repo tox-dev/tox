@@ -112,8 +112,7 @@ def test_env_tmp_dir_holding_a_file_is_reset(tox_project: ToxProjectCreator) -> 
     result: Final[ToxRunOutcome] = project.run("r")
 
     result.assert_success()
-    assert tmp_dir.is_dir()
-    assert list(tmp_dir.iterdir()) == []
+    assert (tmp_dir.is_dir(), list(tmp_dir.iterdir())) == (True, [])
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")

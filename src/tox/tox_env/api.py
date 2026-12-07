@@ -448,8 +448,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         if (
             env_tmp_dir.is_symlink()
             or is_junction(env_tmp_dir)
-            or env_tmp_dir.is_file()
-            or (env_tmp_dir.is_dir() and next(env_tmp_dir.iterdir(), None) is not None)
+            or (env_tmp_dir.exists() and (not env_tmp_dir.is_dir() or next(env_tmp_dir.iterdir(), None) is not None))
         ):
             _LOGGER.debug("clear env temp folder %s", env_tmp_dir)
             ensure_empty_dir(env_tmp_dir)

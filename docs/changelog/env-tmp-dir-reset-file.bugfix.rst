@@ -1,2 +1,2 @@
-A file where the environment temp folder goes no longer raises ``NotADirectoryError``: ``env_tmp_dir`` is reset like
-``env_log_dir``, so the folder tox needs replaces the file.
+tox now replaces a file that sits where ``env_tmp_dir`` goes with an empty folder, as it does for ``env_log_dir``,
+instead of failing with ``NotADirectoryError``.
