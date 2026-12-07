@@ -4,6 +4,7 @@ __lazy_modules__ = [
     "packaging.requirements",
     "packaging.utils",
     "tomllib",
+    "tox.tox_env.errors",
     f"{__spec__.parent}.virtual_env.package.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -12,6 +13,8 @@ from typing import TYPE_CHECKING, Any
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
+
+from tox.tox_env.errors import Fail
 
 from .virtual_env.package.util import dependencies_with_extras_from_markers
 
@@ -28,11 +31,17 @@ def resolve_extras_static(root: Path, extras: set[str]) -> list[Requirement] | N
     :returns: the requirements, or ``None`` when they cannot be read statically, including when a dependency field has
         the wrong type or holds an invalid requirement
 
+    :raises tox.tox_env.errors.Fail: when ``pyproject.toml`` is not valid TOML
+
     """
     pyproject_file = root / "pyproject.toml"
     if not pyproject_file.exists():
         return None
-    pyproject = tomllib.loads(pyproject_file.read_text(encoding="utf-8-sig"))
+    try:
+        pyproject = tomllib.loads(pyproject_file.read_text(encoding="utf-8-sig"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        msg = f"invalid pyproject.toml at {pyproject_file}: {exc}"
+        raise Fail(msg) from exc
     # the build backend reports a dependency field of the wrong type, so leave such a file to it
     if not isinstance(project := pyproject.get("project"), dict) or not _typed_as_specified(project):
         return None
