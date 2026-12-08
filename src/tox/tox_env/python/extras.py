@@ -4,15 +4,17 @@ __lazy_modules__ = [
     "packaging.requirements",
     "packaging.utils",
     "tomllib",
+    f"{__spec__.parent}._pyproject",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.virtual_env.package.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import tomllib
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
+from ._pyproject import mistyped_project_field
 from .virtual_env.package.util import dependencies_with_extras_from_markers
 
 if TYPE_CHECKING:
@@ -25,17 +27,19 @@ def resolve_extras_static(root: Path, extras: set[str]) -> list[Requirement] | N
     :param root: the directory with the ``pyproject.toml`` file
     :param extras: the names of the extras
 
-    :returns: the requirements, or ``None`` when they cannot be read statically, including when a dependency field has
-        the wrong type or holds an invalid requirement
+    :returns: the requirements, or ``None`` when they cannot be read statically, including when a ``[project]`` field
+        does not have the shape the ``pyproject.toml`` specification gives it or holds an invalid requirement
 
     """
     pyproject_file = root / "pyproject.toml"
     if not pyproject_file.exists():
         return None
     pyproject = tomllib.loads(pyproject_file.read_text(encoding="utf-8-sig"))
-    # the build backend reports a dependency field of the wrong type, so leave such a file to it
-    if not isinstance(project := pyproject.get("project"), dict) or not _typed_as_specified(project):
+    # the build backend reports a field of the wrong shape, so leave such a file to it
+    fields = ("name", "dynamic", "dependencies", "optional-dependencies")
+    if "project" not in pyproject or any(mistyped_project_field(pyproject, field) for field in fields):
         return None
+    project = pyproject["project"]
     for dynamic in project.get("dynamic", []):
         if dynamic == "dependencies" or (extras and dynamic == "optional-dependencies"):
             return None
@@ -54,20 +58,6 @@ def resolve_extras_static(root: Path, extras: set[str]) -> list[Requirement] | N
         package_name=project.get("name", "."),
         available_extras=set(optional_deps.keys()),
     )
-
-
-def _typed_as_specified(project: dict[str, Any]) -> bool:  # simplint: ignore[imprecise-annotation]  # parsed TOML
-    optional_deps = project.get("optional-dependencies", {})
-    return (
-        isinstance(project.get("name", "."), str)
-        and all(_is_string_list(project.get(key, [])) for key in ("dynamic", "dependencies"))
-        and isinstance(optional_deps, dict)
-        and all(_is_string_list(reqs) for reqs in optional_deps.values())
-    )
-
-
-def _is_string_list(value: Any) -> bool:  # simplint: ignore[imprecise-annotation]  # parsed TOML
-    return isinstance(value, list) and all(isinstance(item, str) for item in value)
 
 
 __all__ = [
