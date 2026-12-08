@@ -103,6 +103,18 @@ def test_package_env_dir_blocked_by_file(tox_project: ToxProjectCreator) -> None
     assert f"cannot create the directory {project.path / '.tox' / '.pkg'}: a file is in the way" in result.out
 
 
+def test_env_tmp_dir_holding_a_file_is_reset(tox_project: ToxProjectCreator) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    tmp_dir: Final[Path] = project.path / ".tox" / "py" / "tmp"
+    tmp_dir.parent.mkdir(parents=True)
+    tmp_dir.write_text("a file where the temp folder goes")
+
+    result: Final[ToxRunOutcome] = project.run("r")
+
+    result.assert_success()
+    assert (tmp_dir.is_dir(), list(tmp_dir.iterdir())) == (True, [])
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 @pytest.mark.parametrize(
     ("files", "args"),
