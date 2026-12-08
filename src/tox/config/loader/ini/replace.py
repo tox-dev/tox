@@ -147,8 +147,7 @@ class ReplaceReferenceIni(ReplaceReference):
         return self.loader.set_env_reference(processed, overrides, self.conf, args).config.lines()
 
     def _key_names(self, section: str, key: str, env_name: str | None) -> tuple[str, ...]:
-        # an environment reads its settings under any name its type defines, such as set_env and setenv, so a reference
-        # from it does too; a [tox] reference gets the core aliases from the core set, tried before the raw section
+        # match any name the referencing environment's type defines (set_env, setenv); [tox] aliases resolve earlier
         if section.partition(":")[0] not in {TEST_ENV_PREFIX, PKG_ENV_PREFIX}:
             return (key,)
         # get_env would create a set of the wrong type while a package environment's base is still loading
