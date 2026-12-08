@@ -1397,7 +1397,7 @@ _INCLUDE_ENV: Final[list[pytest.ParameterSet]] = [
             NAME = {env_name}
             ESCAPED = a\\;b
             NEVER = 1; sys_platform == 'nonexistent'
-            other: FACTOR = other
+            FACTOR = other
         [testenv:py]
         set_env = {[testenv:other]set_env}
         """,
