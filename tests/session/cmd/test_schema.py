@@ -80,6 +80,32 @@ def replace_form_content() -> dict[str, str]:
             description = { replace = "env", name = "DESCRIPTION", extend = true }
             env_dir = { replace = "env", name = "ENV_DIR", default = { replace = "env", name = "FALLBACK_DIR" } }
             set_env.WIN = { value = { replace = "env", name = "WIN_VALUE" }, marker = "os_name == 'nt'" }
+
+            [env_run_base.set_env.FILES]
+            replace = "env"
+            name = "FILES"
+            default = { replace = "glob", pattern = "*.txt", extend = true }
+
+            [env_run_base.set_env.NESTED]
+            replace = "env"
+            name = "NESTED"
+            default = { replace = "env", name = "FILES", default = { replace = "glob", pattern = "*", extend = true } }
+
+            [env_run_base.set_env.PICKED]
+            replace = "if"
+            condition = "env.CI"
+            then = { value = "ci", marker = "os_name == 'nt'" }
+            else = { replace = "env", name = "PICKED", marker = "os_name == 'posix'" }
+
+            [env_run_base.set_env.ONLY_POSIX]
+            replace = "if"
+            condition = "env.CI"
+            marker = "os_name == 'posix'"
+            then = { replace = "env", name = "ONLY_POSIX", default = "ci" }
+
+            [env_run_base.set_env.HOME_ON_POSIX]
+            value = { replace = "env", name = "HOME", marker = "" }
+            marker = "os_name == 'posix'"
         """),
         "ref": dedent("""\
             labels = { ci = { replace = "ref", of = ["env_list"] } }
@@ -122,6 +148,16 @@ def replace_form_content() -> dict[str, str]:
             replace = "glob"
             pattern = "*.env"
             default = { replace = "glob", pattern = "fallback/*.env", extend = true }
+
+            [env_run_base.set_env.FALLBACK]
+            replace = "glob"
+            pattern = { replace = "glob", pattern = "patterns/*", extend = true }
+            default = { replace = "env", name = "FB", default = { replace = "glob", pattern = "*", extend = true } }
+
+            [env_run_base.set_env.CHOSEN]
+            replace = "env"
+            name = "CHOSEN"
+            default = { replace = "if", condition = "env.CI", then = "ci.env" }
         """),
         "if": dedent("""\
             labels = { ci = { replace = "if", condition = "env.CI", then = ["py"], else = [] } }
@@ -519,6 +555,77 @@ def test_schema_tombi_lint_replace_forms(
                 condition = "env.CI"
                 then = { replace = "if", condition = "env.X", then = [], extend = true }"""),
             id="nested-if-extend-ignored-in-set-env-list",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.FILES]
+                replace = "env"
+                name = "FILES"
+                default = { replace = "posargs" }"""),
+            id="posargs-env-default-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.FILES]
+                replace = "env"
+                name = "FILES"
+                default = { replace = "glob", pattern = "*.txt", marker = "os_name == 'nt'" }"""),
+            id="marked-glob-env-default-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.FILES]
+                replace = "env"
+                name = "FILES"
+                default = { replace = "glob", pattern = "*.txt", extend = true, default = ["a.txt"] }"""),
+            id="list-default-glob-env-default-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.FILES]
+                replace = "glob"
+                pattern = "*.txt"
+                default = { replace = "glob", pattern = "*.in", default = { replace = "posargs" } }"""),
+            id="posargs-default-glob-glob-default-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.FILES]
+                replace = "glob"
+                pattern = { replace = "posargs", default = ["*.txt"] }"""),
+            id="posargs-glob-pattern-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.FILES]
+                replace = "env"
+                name = "FILES"
+                default = { replace = "if", condition = "env.CI", then = ["a.txt"] }"""),
+            id="list-if-env-default-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.PICKED]
+                replace = "if"
+                condition = "env.CI"
+                then = ["a"]"""),
+            id="list-if-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.PICKED]
+                marker = "os_name == 'nt'"
+                value = { replace = "env", name = "PICKED", marker = "os_name == 'nt'" }"""),
+            id="marker-in-marked-set-env-value",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.ONLY_POSIX]
+                replace = "if"
+                condition = "env.CI"
+                marker = "os_name == 'posix'"
+                then = { value = "ci", marker = "os_name == 'posix'" }"""),
+            id="marked-branch-in-marked-set-env-if",
         ),
         pytest.param(
             dedent("""\

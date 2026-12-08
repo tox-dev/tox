@@ -2653,64 +2653,169 @@
       ]
     },
     "set_env_value": {
-      "description": "text, or a replacement that set_env resolves when read",
+      "description": "a set_env variable: text, a replacement resolved when read, or a marked value",
       "anyOf": [
         {
           "type": "string"
         },
         {
-          "$ref": "#/definitions/replace_env"
+          "$ref": "#/definitions/set_env_replace_env"
         },
         {
           "$ref": "#/definitions/replace_ref"
         },
         {
+          "$ref": "#/definitions/set_env_replace_glob"
+        },
+        {
           "type": "object",
           "allOf": [
             {
-              "$ref": "#/definitions/replace_glob"
+              "$ref": "#/definitions/replace_if"
             }
           ],
           "properties": {
-            "default": {
-              "anyOf": [
-                {
-                  "$ref": "#/definitions/text_value"
-                },
-                {
-                  "$ref": "#/definitions/replace_glob"
-                }
-              ]
+            "then": {
+              "$ref": "#/definitions/set_env_value"
+            },
+            "else": {
+              "$ref": "#/definitions/set_env_value"
+            },
+            "marker": {
+              "const": ""
             }
           }
         },
         {
-          "$ref": "#/definitions/replace_if"
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/definitions/set_env_text"
+            },
+            "else": {
+              "$ref": "#/definitions/set_env_text"
+            },
+            "marker": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["marker"]
+        },
+        {
+          "type": "object",
+          "description": "a value set only where the marker holds",
+          "properties": {
+            "value": {
+              "$ref": "#/definitions/set_env_text"
+            },
+            "marker": {
+              "type": "string"
+            }
+          },
+          "required": ["value"],
+          "additionalProperties": false
         }
       ]
+    },
+    "set_env_replace_env": {
+      "type": "object",
+      "description": "substitute the value of an environment variable",
+      "properties": {
+        "replace": {
+          "const": "env"
+        },
+        "name": {
+          "type": "string"
+        },
+        "default": {
+          "$ref": "#/definitions/set_env_text"
+        },
+        "extend": {
+          "type": "boolean"
+        },
+        "marker": {
+          "type": "string"
+        }
+      },
+      "required": ["replace", "name"],
+      "additionalProperties": false
+    },
+    "set_env_text": {
+      "description": "unmarked text in set_env",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/set_env_replace_env"
+            },
+            {
+              "$ref": "#/definitions/replace_ref"
+            },
+            {
+              "$ref": "#/definitions/set_env_replace_glob"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/definitions/set_env_text"
+                },
+                "else": {
+                  "$ref": "#/definitions/set_env_text"
+                }
+              }
+            }
+          ],
+          "properties": {
+            "marker": {
+              "const": ""
+            }
+          }
+        }
+      ]
+    },
+    "set_env_replace_glob": {
+      "type": "object",
+      "description": "substitute matches of a filesystem glob pattern",
+      "properties": {
+        "replace": {
+          "const": "glob"
+        },
+        "pattern": {
+          "$ref": "#/definitions/set_env_text"
+        },
+        "default": {
+          "$ref": "#/definitions/set_env_text"
+        },
+        "extend": {
+          "type": "boolean"
+        },
+        "marker": {
+          "type": "string"
+        }
+      },
+      "required": ["replace", "pattern"],
+      "additionalProperties": false
     },
     "set_env_table": {
       "type": "object",
       "additionalProperties": {
-        "anyOf": [
-          {
-            "$ref": "#/definitions/set_env_value"
-          },
-          {
-            "type": "object",
-            "description": "a value set only where the marker holds",
-            "properties": {
-              "value": {
-                "$ref": "#/definitions/set_env_value"
-              },
-              "marker": {
-                "type": "string"
-              }
-            },
-            "required": ["value"],
-            "additionalProperties": false
-          }
-        ]
+        "$ref": "#/definitions/set_env_value"
       },
       "not": {
         "type": "object",

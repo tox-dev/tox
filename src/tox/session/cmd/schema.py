@@ -130,19 +130,7 @@ def gen_schema(state: State) -> int:
                     {"$ref": "#/definitions/replace_if"},
                 ],
             },
-            "replace_env": {
-                "type": "object",
-                "description": "substitute the value of an environment variable",
-                "properties": {
-                    "replace": {"const": "env"},
-                    "name": {"type": "string"},
-                    "default": {"$ref": "#/definitions/text_value"},
-                    "extend": {"type": "boolean"},
-                    "marker": {"type": "string"},
-                },
-                "required": ["replace", "name"],
-                "additionalProperties": False,
-            },
+            "replace_env": _replace_env({"$ref": "#/definitions/text_value"}),
             "replace_ref": {
                 "type": "object",
                 "description": "substitute the value of another configuration key",
@@ -176,25 +164,16 @@ def gen_schema(state: State) -> int:
                 "required": ["replace"],
                 "additionalProperties": False,
             },
-            "replace_glob": {
-                "type": "object",
-                "description": "substitute matches of a filesystem glob pattern",
-                "properties": {
-                    "replace": {"const": "glob"},
-                    "pattern": {"$ref": "#/definitions/text_value"},
-                    "default": {
-                        "anyOf": [
-                            {"$ref": "#/definitions/text_value"},
-                            {"type": "array", "items": {"$ref": "#/definitions/subs"}},
-                            {"$ref": "#/definitions/list_replacement"},
-                        ]
-                    },
-                    "extend": {"type": "boolean"},
-                    "marker": {"type": "string"},
+            "replace_glob": _replace_glob(
+                pattern={"$ref": "#/definitions/text_value"},
+                default={
+                    "anyOf": [
+                        {"$ref": "#/definitions/text_value"},
+                        {"type": "array", "items": {"$ref": "#/definitions/subs"}},
+                        {"$ref": "#/definitions/list_replacement"},
+                    ]
                 },
-                "required": ["replace", "pattern"],
-                "additionalProperties": False,
-            },
+            ),
             "replace_if": {
                 "type": "object",
                 "description": "conditional substitution based on env vars, factors, or env_name",
@@ -263,41 +242,75 @@ def gen_schema(state: State) -> int:
                 ],
             },
             "set_env_value": {
-                "description": "text, or a replacement that set_env resolves when read",
+                "description": "a set_env variable: text, a replacement resolved when read, or a marked value",
                 "anyOf": [
                     {"type": "string"},
-                    {"$ref": "#/definitions/replace_env"},
+                    {"$ref": "#/definitions/set_env_replace_env"},
                     {"$ref": "#/definitions/replace_ref"},
+                    {"$ref": "#/definitions/set_env_replace_glob"},
                     {
-                        # set_env reads a glob default as text, though an extend glob there still resolves to text
                         "type": "object",
-                        "allOf": [{"$ref": "#/definitions/replace_glob"}],
+                        "allOf": [{"$ref": "#/definitions/replace_if"}],
                         "properties": {
-                            "default": {
-                                "anyOf": [{"$ref": "#/definitions/text_value"}, {"$ref": "#/definitions/replace_glob"}]
-                            }
+                            "then": {"$ref": "#/definitions/set_env_value"},
+                            "else": {"$ref": "#/definitions/set_env_value"},
+                            "marker": {"const": ""},
                         },
                     },
-                    {"$ref": "#/definitions/replace_if"},
+                    {
+                        # a marked if wraps its branch in a marked value, which cannot hold another marked value
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_if"}],
+                        "properties": {
+                            "then": {"$ref": "#/definitions/set_env_text"},
+                            "else": {"$ref": "#/definitions/set_env_text"},
+                            "marker": {"type": "string", "minLength": 1},
+                        },
+                        "required": ["marker"],
+                    },
+                    {
+                        "type": "object",
+                        "description": "a value set only where the marker holds",
+                        "properties": {
+                            "value": {"$ref": "#/definitions/set_env_text"},
+                            "marker": {"type": "string"},
+                        },
+                        "required": ["value"],
+                        "additionalProperties": False,
+                    },
                 ],
             },
+            "set_env_replace_env": _replace_env({"$ref": "#/definitions/set_env_text"}),
+            "set_env_text": {
+                # set_env resolves these when read and needs text, which an extend glob yields there too
+                "description": "unmarked text in set_env",
+                "anyOf": [
+                    {"type": "string"},
+                    {
+                        "type": "object",
+                        "anyOf": [
+                            {"$ref": "#/definitions/set_env_replace_env"},
+                            {"$ref": "#/definitions/replace_ref"},
+                            {"$ref": "#/definitions/set_env_replace_glob"},
+                            {
+                                "type": "object",
+                                "allOf": [{"$ref": "#/definitions/replace_if"}],
+                                "properties": {
+                                    "then": {"$ref": "#/definitions/set_env_text"},
+                                    "else": {"$ref": "#/definitions/set_env_text"},
+                                },
+                            },
+                        ],
+                        "properties": {"marker": {"const": ""}},
+                    },
+                ],
+            },
+            "set_env_replace_glob": _replace_glob(
+                pattern={"$ref": "#/definitions/set_env_text"}, default={"$ref": "#/definitions/set_env_text"}
+            ),
             "set_env_table": {
                 "type": "object",
-                "additionalProperties": {
-                    "anyOf": [
-                        {"$ref": "#/definitions/set_env_value"},
-                        {
-                            "type": "object",
-                            "description": "a value set only where the marker holds",
-                            "properties": {
-                                "value": {"$ref": "#/definitions/set_env_value"},
-                                "marker": {"type": "string"},
-                            },
-                            "required": ["value"],
-                            "additionalProperties": False,
-                        },
-                    ]
-                },
+                "additionalProperties": {"$ref": "#/definitions/set_env_value"},
                 # a table whose replace key names a replacement is that replacement, not a variable called replace
                 "not": {
                     "type": "object",
@@ -573,3 +586,35 @@ def _replacements(schema: dict[str, JsonValue], ref: str, *, text: bool) -> list
     if any(member.get("items") in string_items for member in members):
         forms.append({"$ref": "#/definitions/list_replacement"})
     return forms
+
+
+def _replace_env(default: JsonValue) -> dict[str, JsonValue]:
+    return {
+        "type": "object",
+        "description": "substitute the value of an environment variable",
+        "properties": {
+            "replace": {"const": "env"},
+            "name": {"type": "string"},
+            "default": default,
+            "extend": {"type": "boolean"},
+            "marker": {"type": "string"},
+        },
+        "required": ["replace", "name"],
+        "additionalProperties": False,
+    }
+
+
+def _replace_glob(*, pattern: JsonValue, default: JsonValue) -> dict[str, JsonValue]:
+    return {
+        "type": "object",
+        "description": "substitute matches of a filesystem glob pattern",
+        "properties": {
+            "replace": {"const": "glob"},
+            "pattern": pattern,
+            "default": default,
+            "extend": {"type": "boolean"},
+            "marker": {"type": "string"},
+        },
+        "required": ["replace", "pattern"],
+        "additionalProperties": False,
+    }
