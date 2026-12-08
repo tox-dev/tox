@@ -12,8 +12,7 @@ if TYPE_CHECKING:
         dict[str, "TomlValue"] | list["TomlValue"] | str | int | float | bool | date | datetime | time
     )
 
-# the [project] fields tox reads without asking the build backend, with the TOML shape the pyproject.toml specification
-# gives each
+# [project] fields tox reads without the build backend, typed per the pyproject.toml specification
 _PROJECT_FIELDS: Final[MappingProxyType[str, type | GenericAlias]] = MappingProxyType({
     "name": str,
     "dynamic": list[str],

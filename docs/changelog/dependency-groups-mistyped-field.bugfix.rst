@@ -1,2 +1,2 @@
-A ``pyproject.toml`` ``[project]`` ``name`` or requested ``optional-dependencies`` entry of the wrong shape no longer
-crashes ``dependency_groups`` resolution with an internal error; tox reports an error naming the field.
+A mistyped ``[project]`` ``name`` or requested ``optional-dependencies`` entry now gets an error naming the field
+instead of crashing ``dependency_groups`` resolution.
