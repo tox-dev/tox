@@ -9,6 +9,7 @@ __lazy_modules__ = [
     "tox.config.source",
     "tox.report",
     "tox.util.redact",
+    f"{__spec__.parent}.env_var",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.parser",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 

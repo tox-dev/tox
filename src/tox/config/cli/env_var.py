@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from types import UnionType
 
 _CONVERT: Final[StrConvert] = StrConvert()
+#: environment variables (name and value) already reported as invalid
 WARNED_ENV_VARS: Final[set[tuple[str, str]]] = set()
 
 
