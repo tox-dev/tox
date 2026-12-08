@@ -84,6 +84,7 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
         redirect_stderr(file_handler),
     ):
         ToxParser.base().parse_known_args(args, namespace=parsed)
+    # the parse above writes its warnings to os.devnull, so the parses below must report the same variables again
     WARNED_ENV_VARS.clear()
     guess_verbosity: Final[int] = parsed.verbosity
     handler: Final[ToxHandler] = setup_report(guess_verbosity, parsed.is_colored)
