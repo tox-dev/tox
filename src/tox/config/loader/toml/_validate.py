@@ -40,49 +40,45 @@ def validate(val: TomlTypes, of_type: type[T]) -> T:
     :raises TypeError: when the value does not have the type
 
     """  # simplint: ignore[function-docstring]  # existing public docs
-    casting_to = get_origin(of_type) or of_type
+    casting_to = get_origin(of_type) or of_type.__class__
     type_args = get_args(of_type)
     msg = ""
-    if casting_to is list:
-        msg = _validate_list(val, type_args)
+    if casting_to in {list, list}:
+        msg = _validate_list(val, type_args[0])
     elif isclass(of_type) and issubclass(of_type, Command):
         validate(val, list[str])
     elif isclass(of_type) and issubclass(of_type, EnvList):
         # validation is performed by TomlLoader.to_env_list
         pass
-    elif casting_to is dict:
-        msg = _validate_dict(val, type_args)
+    elif casting_to in {dict, dict}:
+        msg = _validate_dict(val, type_args[0], type_args[1])
     elif casting_to in {Union, UnionType}:
         msg = _validate_union(val, type_args)
     elif casting_to in {Literal, type(Literal)}:
         if val not in type_args:
             msg = f"{_describe(val)} is not one of literal {','.join(repr(i) for i in type_args)}"
-    elif (of_type is int and isinstance(val, bool)) or not isinstance(val, of_type):
+    elif not isinstance(val, of_type):
         msg = _validate_instance(val, of_type)
     if msg:
         raise TypeError(msg)
     return cast("T", val)
 
 
-def _validate_list(val: TomlTypes, type_args: tuple[type, ...]) -> str:
+def _validate_list(val: TomlTypes, entry_type: type) -> str:
     if not isinstance(val, list):
         return f"{_describe(val)} is not list"
-    if type_args:
-        entry_type = type_args[0]
-        for va in val:
-            validate(va, entry_type)
+    for va in val:
+        validate(va, entry_type)
     return ""
 
 
-def _validate_dict(val: TomlTypes, type_args: tuple[type, ...]) -> str:
+def _validate_dict(val: TomlTypes, key_type: type, value_type: type) -> str:
     if not isinstance(val, dict):
         return f"{_describe(val)} is not dictionary"
-    if type_args:
-        key_type, value_type = type_args[0], type_args[1]
-        for key in val:
-            validate(key, key_type)
-        for item in val.values():
-            validate(item, value_type)
+    for key in val:
+        validate(key, key_type)
+    for item in val.values():
+        validate(item, value_type)
     return ""
 
 

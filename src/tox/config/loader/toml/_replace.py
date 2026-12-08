@@ -20,7 +20,7 @@ import glob
 import os
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, Protocol, cast
+from typing import TYPE_CHECKING, Any, Final, Protocol, cast
 
 from tox.config.loader.api import apply_overrides_to_raw
 from tox.config.loader.ini.factor import active_factors
@@ -140,7 +140,26 @@ class Unroll:
                 got = self(val, depth, skip_str=skip_str)
             finally:
                 self._program_depth = program_depth
-            self._append_list_entry(res_list, val, got)
+            if isinstance(got, SetEnvReference):
+                if got.shape != ("array" if (isinstance(val, dict) and bool(val.get("extend"))) else "table"):
+                    msg = "set_env arrays require table references or array references with extend=true"
+                    raise TypeError(msg)
+                res_list.append(got)
+            elif not (isinstance(val, dict) and val.get("replace") and val.get("extend")):
+                res_list.append(got)
+            elif val.get("marker"):
+                # A marked result is a table; extending it would add its keys as list entries.
+                msg = "a replace with extend=true cannot have a marker"
+                raise MatchError(msg)
+            elif isinstance(got, str):
+                # ``extend`` spreads an iterable result (list, set of extras, ...) into the
+                # parent. A scalar string is the exception: iterating it would split it
+                # character by character, so a non-empty one is appended as a single item while
+                # an empty one (a false ``if`` with no ``else``, yielding "") contributes nothing.
+                if got:
+                    res_list.append(cast("TomlTypes", got))
+            else:
+                res_list.extend(cast("list[Any]", got))
         return res_list
 
     @staticmethod
@@ -151,39 +170,12 @@ class Unroll:
             return depth - 1
         return depth
 
-    @staticmethod
-    def _append_list_entry(res_list: list[TomlTypes], val: TomlTypes, got: TomlTypes) -> None:
-        replace_dict = val if isinstance(val, dict) and val.get("replace") else None
-        extending = validate(replace_dict.get("extend", False), bool) if replace_dict is not None else False
-        if isinstance(got, SetEnvReference):
-            if got.shape != ("array" if extending else "table"):
-                msg = "set_env arrays require table references or array references with extend=true"
-                raise TypeError(msg)
-            res_list.append(got)
-        elif replace_dict is None or not extending:
-            res_list.append(got)
-        elif replace_dict.get("marker"):
-            # A marked result is a table; extending it would add its keys as list entries.
-            msg = "a replace with extend=true cannot have a marker"
-            raise MatchError(msg)
-        elif isinstance(got, str):
-            # ``extend`` spreads an iterable result (list, set of extras, ...) into the
-            # parent. A scalar string is the exception: iterating it would split it
-            # character by character, so a non-empty one is appended as a single item while
-            # an empty one (a false ``if`` with no ``else``, yielding "") contributes nothing.
-            if got:
-                res_list.append(cast("TomlTypes", got))
-        else:
-            res_list.extend(validate(got, list))
-
     def _replace_dict(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
         replace_type = value.get("replace")
         if (directive := self._directive(replace_type)) is None:
             # need to inspect every entry of the table to check for reference.
             return {key: self(val, depth, skip_str=skip_str) for key, val in value.items()}
         marker = value.get("marker")
-        if marker is not None:
-            marker = validate(marker, str)
         result = directive(value, depth, skip_str=skip_str)
         return {"value": result, "marker": marker} if marker else result
 
@@ -203,13 +195,13 @@ class Unroll:
     def _replace_posargs(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
         got_posargs = load_posargs(cast("Config", self.conf), self.args, program_first=self._program_depth == 1)
         if got_posargs is None:
-            return [self(v, depth, skip_str=skip_str) for v in validate(value.get("default", []), list)]
+            return [self(v, depth, skip_str=skip_str) for v in cast("list[str]", value.get("default", []))]
         if validate(value.get("substitute", False), bool):
             return [self(arg, depth, skip_str=skip_str) for arg in got_posargs]
         return [*got_posargs]
 
     def _replace_env(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
-        name = validate(value.get("name"), str)
+        name = validate(value["name"], str)
         default = self(value.get("default", ""), depth, skip_str=skip_str)
         if skip_str:  # set_env resolves it when read, seeing the keys next to it
             # a parsed expression keeps the default verbatim, which the {env:NAME:DEFAULT} text cannot always do
@@ -241,15 +233,13 @@ class Unroll:
 
     def _replace_ref(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool = False) -> TomlTypes:
         if self.conf is not None and (env := value.get("env")) and (key := value.get("key")):
-            env_name = validate(env, str)
-            ref_key_name = validate(key, str)
-            source = self.conf.get_env(env_name)
-            if ref_key_name in {"set_env", "setenv"}:
+            source = self.conf.get_env(cast("str", env))
+            if key in {"set_env", "setenv"}:
                 # the loaded set_env holds resolved values and tox's variables for its own environment, so sharing it
                 # would let an include re-parse a resolved value as new lines
                 return cast("TomlTypes", source.configured_set_env(self.args.chain))
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
-            referenced = source[ref_key_name]
+            referenced = source[cast("str", key)]
             if (
                 self.requirement_type is not None
                 and isinstance(text := stringify_reference(referenced, constant=False), Arguments)
@@ -395,17 +385,14 @@ def _replace_glob_toml(conf: Config | None, value: dict[str, TomlTypes]) -> list
         raise MatchError(msg)
     if conf is not None and not Path(pattern).is_absolute():
         pattern = str(Path(glob.escape(str(conf.core["tox_root"]))) / pattern)
-    extending = validate(value.get("extend", False), bool)
+    extending = value.get("extend", False)
     if matches := sorted(glob.glob(pattern, recursive=True)):  # ruff:ignore[glob]  # matches user pattern
         extended: list[TomlTypes] = list(matches)
         return extended if extending else " ".join(matches)
     default = value.get("default")
     if default is None:
         return [] if extending else ""
-    if not extending:
-        return validate(default, str)
-    # a string default is one argument, as in the INI {glob:PATTERN:DEFAULT} form
-    return [default] if isinstance(default, str) else validate(default, list)
+    return validate(default, list) if extending else validate(default, str)
 
 
 def _replace_if_toml(
