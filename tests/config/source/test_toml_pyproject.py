@@ -422,6 +422,31 @@ def test_config_in_toml_bad_type_env(tox_project: ToxProjectCreator) -> None:
     outcome.assert_out_err("ROOT: HandledError| tool.tox.env.a must be a table, is 'int'\n", "")
 
 
+@pytest.mark.parametrize(
+    ("filename", "table", "key"),
+    [
+        pytest.param("tox.toml", "", "env", id="tox-toml"),
+        pytest.param("pyproject.toml", "[tool.tox]\n", "tool.tox.env", id="pyproject-toml"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("value", "type_name"),
+    [
+        pytest.param("5", "int", id="int"),
+        pytest.param('"abc"', "str", id="str"),
+        pytest.param("true", "bool", id="bool"),
+    ],
+)
+def test_config_in_toml_env_not_table(
+    tox_project: ToxProjectCreator, filename: str, table: str, key: str, value: str, type_name: str
+) -> None:
+
+    outcome = tox_project({filename: f"{table}env = {value}\n"}).run("l", "-c", filename)
+
+    outcome.assert_failed()
+    outcome.assert_out_err(f"ROOT: HandledError| {key} must be a table or a list of names, is {type_name!r}\n", "")
+
+
 def test_config_in_toml_core_not_table(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "pyproject.toml": """

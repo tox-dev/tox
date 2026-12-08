@@ -171,6 +171,11 @@ class TomlPyProject(Source):
             self._our_content = step
         if set(self._our_content.keys()) <= {"legacy_tox_ini"}:  # an empty stub or a legacy pointer holds no config
             raise MissingRequiredConfigKeyError(path)
+        # a list of names declares environments without settings of their own
+        if not isinstance(env := self._our_content.get(self._Section.ENV, {}), dict | list):
+            key = self._Section.SEP.join((*self._Section.PREFIX, self._Section.ENV))
+            msg = f"{key} must be a table or a list of names, is {env.__class__.__name__!r}"
+            raise HandledError(msg)
         env_base = self._our_content.get(self._Section.ENV_BASE, {})
         if not isinstance(env_base, dict):
             msg = f"{self._Section.ENV_BASE} must be a table"
