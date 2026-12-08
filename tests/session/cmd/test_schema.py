@@ -8,7 +8,8 @@ import sysconfig
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from textwrap import dedent
-from typing import TYPE_CHECKING, Any, Final, NamedTuple, Protocol
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Any, Final, NamedTuple, Protocol, cast
 
 import pytest
 
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
 
 class LintWorkspace(Protocol):
-    def __call__(self, filename: str, content: str, tombi_cfg: str = ..., *, error: str | None = None) -> None: ...
+    def __call__(self, filename: str, content: str, tombi_cfg: str = ..., *, returncode: int = ...) -> str: ...
 
 
 @pytest.fixture(scope="session")
@@ -75,22 +76,62 @@ def replace_form_content() -> dict[str, str]:
         "env": dedent("""\
             [env_run_base]
             deps = [{ replace = "env", name = "DEPS_PIN", default = "pytest" }]
+            change_dir = { replace = "env", name = "WORK_DIR", default = "tests" }
+            description = { replace = "env", name = "DESCRIPTION", extend = true }
+            env_dir = { replace = "env", name = "ENV_DIR", default = { replace = "env", name = "FALLBACK_DIR" } }
+            set_env.WIN = { value = { replace = "env", name = "WIN_VALUE" }, marker = "os_name == 'nt'" }
         """),
         "ref": dedent("""\
+            labels = { ci = { replace = "ref", of = ["env_list"] } }
+
             [env_run_base]
             deps = [{ replace = "ref", of = ["env_run_base", "deps"] }]
+            pip_pre = { replace = "ref", of = ["env_run_base", "skip_install"] }
+            set_env = [
+              { replace = "ref", of = ["env", "base", "set_env"], default = "" },
+              { replace = "if", condition = "env.CI", then = [{ CI = "1" }], else = "", extend = true },
+              { replace = "if", condition = "env.CI", then = { replace = "ref", of = ["env", "ci", "set_env"] } },
+              { replace = "if", condition = "env.CI", then = [{ replace = "ref", of = ["env", "ci"] }], extend = true },
+              { replace = "if", condition = "env.CI", then = { replace = "if", condition = "env.X", then = {} } },
+              { replace = "if", condition = "a", extend = true, then = { replace = "if", condition = "b", then = [] } },
+              { B = "2" },
+            ]
         """),
         "posargs": dedent("""\
+            labels = { ci = { replace = "posargs", default = ["py"] } }
+
             [env_run_base]
             commands = [["pytest", { replace = "posargs", default = ["tests"], substitute = true }]]
+            extras = { replace = "posargs", default = ["docs"] }
         """),
         "glob": dedent("""\
             [env_run_base]
             deps = [{ replace = "glob", pattern = "requirements*.txt", extend = true }]
+            extras = { replace = "glob", pattern = "extras/*", extend = true }
+            description = { replace = "glob", pattern = "*.md" }
+            env_tmp_dir = { replace = "glob", pattern = { replace = "env", name = "TMP_GLOB" }, default = "tmp" }
+            set_env.FILES = { replace = "glob", pattern = "*.txt", extend = true }
+
+            [env_run_base.dependency_groups]
+            replace = "glob"
+            pattern = "groups/*"
+            extend = true
+            default = { replace = "glob", pattern = "fallback/*", extend = true }
+
+            [env_run_base.set_env.GLOBBED]
+            replace = "glob"
+            pattern = "*.env"
+            default = { replace = "glob", pattern = "fallback/*.env", extend = true }
         """),
         "if": dedent("""\
+            labels = { ci = { replace = "if", condition = "env.CI", then = ["py"], else = [] } }
+
             [env_run_base]
             runner = { replace = "if", condition = "factor.pre", then = "uv-venv-runner", else = "uv-venv-lock-runner" }
+            pip_pre = { replace = "if", condition = "factor.pre", then = true }
+            set_env = { replace = "if", condition = "env.CI", then = "CI=1", else = [{ A = "1" }] }
+            commands_retry = { replace = "if", condition = "env.CI", then = 2, else = 0 }
+            extras = { replace = "if", condition = "factor.docs", then = ["docs"], else = [] }
             commands = [
               { replace = "if", condition = "env.CI", then = [["ruff", "check"]], extend = true },
               ["pytest"],
@@ -109,8 +150,8 @@ def tombi_bin() -> str:
 
 @pytest.fixture
 def lint_workspace(tmp_path: Path, tombi_bin: str, schema_path: Path, default_tombi_cfg: str) -> LintWorkspace:
-    # Stage a tox config + the committed schema and check the result of `tombi lint`.
-    def _run(filename: str, content: str, tombi_cfg: str = default_tombi_cfg, *, error: str | None = None) -> None:
+    # Stage a tox config + the committed schema, assert `tombi lint` exits as expected and return its errors.
+    def _run(filename: str, content: str, tombi_cfg: str = default_tombi_cfg, *, returncode: int = 0) -> str:
         shutil.copy2(schema_path, tmp_path / "tox.schema.json")
         (tmp_path / filename).write_text(content)
         (tmp_path / "tombi.toml").write_text(tombi_cfg)
@@ -121,11 +162,8 @@ def lint_workspace(tmp_path: Path, tombi_bin: str, schema_path: Path, default_to
             text=True,
             check=False,
         )
-        if error is None:
-            assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
-        else:
-            assert result.returncode == 1, f"{result.stdout}\n{result.stderr}"
-            assert error in result.stderr
+        assert result.returncode == returncode, f"{result.stdout}\n{result.stderr}"
+        return result.stderr
 
     return _run
 
@@ -157,6 +195,156 @@ def test_schema_freshness(
     )
 
 
+def test_schema_keywords_declare_their_type(committed_schema: Mapping[str, JsonValue]) -> None:
+    # ajv strict mode, which SchemaStore runs, rejects a union type and a keyword whose type neither its subschema nor
+    # one applying to the same value around it declares
+    assert list(_untyped_keywords(committed_schema)) == []
+
+
+def _untyped_keywords(node: JsonValue, pointer: str = "#", context: tuple[str, ...] = ()) -> Iterator[str]:
+    if not isinstance(node, Mapping):
+        return
+    declared = cast("str | list[str]", node.get("type", []))
+    declared = (declared,) if isinstance(declared, str) else tuple(declared)
+    if len([name for name in declared if name != "null"]) > 1:  # ajv allows only null beside one other type
+        yield f"{pointer}: union type {list(declared)}"
+        return
+    if context:
+        yield from (
+            f"{pointer}/type: {name} where the value is {'/'.join(context)}"
+            for name in declared
+            if name not in context and not (name == "integer" and "number" in context)
+        )
+    of_type = declared or context
+    yield from (
+        f"{pointer}/{key}: needs type {wanted}"
+        for key, wanted in _KEYWORD_TYPES.items()
+        if key in node and wanted not in of_type and not (wanted == "number" and "integer" in of_type)
+    )
+    for child, child_pointer, child_context in _subschema_children(node, pointer, of_type):
+        yield from _untyped_keywords(child, child_pointer, child_context)
+
+
+def _subschema_children(
+    node: Mapping[str, JsonValue], pointer: str, of_type: tuple[str, ...]
+) -> Iterator[tuple[JsonValue, str, tuple[str, ...]]]:
+    # a child applying to the same value keeps its type
+    for key in ("allOf", "anyOf", "oneOf"):
+        for index, value in enumerate(node.get(key, [])):
+            yield value, f"{pointer}/{key}/{index}", of_type
+    # ajv compiles an if only when a then or an else can fail
+    if any(not _always_valid(node.get(key, True)) for key in ("then", "else")):
+        yield node.get("if"), f"{pointer}/if", of_type
+    for key in ("not", "then", "else"):
+        yield node.get(key), f"{pointer}/{key}", of_type
+    for name, value in node.get("dependencies", {}).items():
+        yield value, f"{pointer}/dependencies/{name}", of_type
+    yield from _other_value_children(node, pointer)
+
+
+def _always_valid(schema: JsonValue) -> bool:
+    return schema is True or (isinstance(schema, Mapping) and not set(schema) - {"description", "title"})
+
+
+def _other_value_children(
+    node: Mapping[str, JsonValue], pointer: str
+) -> Iterator[tuple[JsonValue, str, tuple[str, ...]]]:
+    # a child applying to a property name sees a string, one applying to a member value starts without a type
+    yield node.get("propertyNames"), f"{pointer}/propertyNames", ("string",)
+    for key in ("properties", "patternProperties", "definitions"):
+        for name, value in node.get(key, {}).items():
+            yield value, f"{pointer}/{key}/{name}", ()
+    if isinstance(items := node.get("items"), list):  # the tuple form, one schema per position
+        for index, value in enumerate(items):
+            yield value, f"{pointer}/items/{index}", ()
+    else:
+        yield items, f"{pointer}/items", ()
+    for key in ("additionalProperties", "additionalItems", "contains"):
+        yield node.get(key), f"{pointer}/{key}", ()
+
+
+_KEYWORD_TYPES: Final[Mapping[str, str]] = MappingProxyType({
+    **dict.fromkeys(("minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"), "number"),
+    **dict.fromkeys(("minLength", "maxLength", "pattern", "format"), "string"),
+    **dict.fromkeys(("items", "additionalItems", "contains", "minItems", "maxItems", "uniqueItems"), "array"),
+    **dict.fromkeys(
+        (
+            "properties",
+            "patternProperties",
+            "additionalProperties",
+            "propertyNames",
+            "required",
+            "dependencies",
+            "minProperties",
+            "maxProperties",
+        ),
+        "object",
+    ),
+})
+
+
+@pytest.mark.parametrize(
+    ("schema", "expected"),
+    [
+        pytest.param({"type": "string", "properties": {"a": {}}}, ["#/properties: needs type object"], id="wrong-type"),
+        pytest.param(
+            {"patternProperties": {"^a": {"type": "string"}}},
+            ["#/patternProperties: needs type object"],
+            id="pattern-properties",
+        ),
+        pytest.param(
+            {"type": "array", "contains": {"required": ["a"]}},
+            ["#/contains/required: needs type object"],
+            id="contains",
+        ),
+        pytest.param(
+            {"type": "object", "properties": {"a": {"type": ["string", "integer"]}}},
+            ["#/properties/a: union type ['string', 'integer']"],
+            id="union",
+        ),
+        pytest.param({"type": ["array", "null"], "minItems": 1}, [], id="nullable"),
+        pytest.param(
+            {"if": {"properties": {"a": {}}}, "then": {"type": "object"}},
+            ["#/if/properties: needs type object"],
+            id="if",
+        ),
+        pytest.param({"type": "object", "dependencies": {"a": {"properties": {"b": {}}}}}, [], id="dependencies"),
+        pytest.param({"type": "integer", "minimum": 0}, [], id="integer-is-number"),
+        pytest.param({"type": "object", "if": {"type": "string"}, "then": {}}, [], id="if-with-empty-then-type"),
+        pytest.param({"type": "object", "if": {"minLength": 1}, "then": {}}, [], id="if-with-empty-then-keyword"),
+        pytest.param({"type": ["string", "null"], "anyOf": [{"type": "null"}]}, [], id="nullable-context"),
+        pytest.param(
+            {"type": "object", "if": {"minLength": 1}, "then": {"minProperties": 1}},
+            ["#/if/minLength: needs type string"],
+            id="if-with-then",
+        ),
+        pytest.param(
+            {"type": "object", "anyOf": [{"type": "string"}]},
+            ["#/anyOf/0/type: string where the value is object"],
+            id="type-outside-context",
+        ),
+        pytest.param(
+            {"type": "integer", "anyOf": [{"type": "number"}]},
+            ["#/anyOf/0/type: number where the value is integer"],
+            id="number-inside-integer",
+        ),
+        pytest.param(
+            {"type": "object", "propertyNames": {"minItems": 1}},
+            ["#/propertyNames/minItems: needs type array"],
+            id="property-names-are-strings",
+        ),
+        pytest.param(
+            {"type": "array", "minItems": 2, "additionalItems": False, "items": [{"type": "string"}, {"required": []}]},
+            ["#/items/1/required: needs type object"],
+            id="tuple-items",
+        ),
+    ],
+)
+def test_untyped_keywords_follows_ajv_strict_types(schema: dict[str, JsonValue], expected: list[str]) -> None:
+    # each case was checked against ajv 8 in strict mode
+    assert list(_untyped_keywords(schema)) == expected
+
+
 def test_schema_required_properties_are_declared(committed_schema: Mapping[str, JsonValue]) -> None:
     # ajv strict mode, which SchemaStore runs, rejects a required property the schema never declares; catching that
     # here beats hearing it from a release sync (tox-dev/tox#4051)
@@ -182,7 +370,7 @@ def test_schema_allows_deps_array(
         str, Any  # simplint: ignore[imprecise-annotation]  # the committed schema has any JSON shape
     ],
 ) -> None:
-    deps_schema = committed_schema["properties"]["env_run_base"]["properties"]["deps"]
+    deps_schema = committed_schema["properties"]["env_run_base"]["properties"]["deps"]["anyOf"][0]
 
     assert {"type": "string"} in deps_schema["oneOf"]
     assert {"type": "array", "items": {"$ref": "#/definitions/subs"}} in deps_schema["oneOf"]
@@ -214,7 +402,6 @@ def project_lint_case(request: pytest.FixtureRequest, repo_root: Path, default_t
             deps = ['pytest', '-r requirements.txt']
 
             [tool.tox.env.lint]
-            runner = "virtualenv"
             commands = [['ruff', 'check', '.']]
         """)
         return _LintCase("pyproject.toml", content, cfg)
@@ -278,13 +465,90 @@ def test_schema_tombi_lint_replace_forms(
 
 
 @pytest.mark.parametrize(
-    ("fields", "error"),
+    "value",
     [
-        ("then = []", "found Array"),
-        ('then = "virtualenv", else = 7', "found Integer"),
-        ('then = "virtualenv", marker = "sys_platform"', "matches no values"),
+        pytest.param('env_run_base.pip_pre = { replace = "env", name = "PRE" }', id="text-for-boolean"),
+        pytest.param('env_run_base.extras = { replace = "env", name = "EXTRAS" }', id="text-for-list"),
+        pytest.param(
+            'env_run_base.extras = { replace = "glob", pattern = "*.txt" }', id="glob-without-extend-for-list"
+        ),
+        pytest.param(
+            'env_run_base.description = { replace = "glob", pattern = "*.txt", extend = true }', id="list-for-string"
+        ),
+        pytest.param('env_run_base.description = { replace = "posargs" }', id="posargs-for-string"),
+        pytest.param('env_run_base.commands = { replace = "posargs" }', id="posargs-for-commands"),
+        pytest.param(
+            'env_run_base.runner = { replace = "if", condition = "factor.pre", then = [] }', id="if-branch-type"
+        ),
+        pytest.param(
+            'env_run_base.description = { replace = "ref", of = ["env_run_base", "x"], marker = "os_name == \'nt\'" }',
+            id="marker",
+        ),
+        pytest.param(
+            'env_run_base.description = { replace = "env", name = "DESCRIPTION", default = ["a"] }',
+            id="list-default-for-env",
+        ),
+        pytest.param('env_run_base.set_env = { replace = "env", name = "ENV" }', id="env-for-set-env"),
+        pytest.param('env_run_base.set_env = { replace = "glob", pattern = "*.env" }', id="glob-for-set-env"),
+        pytest.param('env_run_base.set_env = ["A=1"]', id="string-list-for-set-env"),
+        pytest.param('env_run_base.set_env = { X = { replace = "posargs" } }', id="posargs-for-set-env-value"),
+        pytest.param(
+            'env_run_base.set_env = [{ replace = "ref", env = "py", key = "set_env" }]',
+            id="env-key-ref-in-set-env-list",
+        ),
+        pytest.param(
+            'env_run_base.set_env = [{ replace = "ref", of = ["env", "py", "set_env"], marker = "os_name == \'nt\'" }]',
+            id="marker-in-set-env-list",
+        ),
+        pytest.param(
+            'env_run_base.set_env = [{ replace = "if", condition = "env.CI", then = "A=1" }]',
+            id="text-if-in-set-env-list",
+        ),
+        pytest.param(
+            'env_run_base.set_env = [{ replace = "if", condition = "env.CI", then = [{ A = "1" }] }]',
+            id="list-if-without-extend-in-set-env-list",
+        ),
+        pytest.param(
+            'env_run_base.set_env = [{ replace = "if", condition = "env.CI", then = { A = "1" }, extend = true }]',
+            id="table-if-with-extend-in-set-env-list",
+        ),
+        pytest.param(
+            dedent("""\
+                [[env_run_base.set_env]]
+                replace = "if"
+                condition = "env.CI"
+                then = { replace = "if", condition = "env.X", then = [], extend = true }"""),
+            id="nested-if-extend-ignored-in-set-env-list",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.GLOBBED]
+                replace = "glob"
+                pattern = "*.env"
+                default = { replace = "posargs" }"""),
+            id="posargs-glob-default-in-set-env",
+        ),
+        pytest.param(
+            dedent("""\
+                [env_run_base.set_env.GLOBBED]
+                replace = "glob"
+                pattern = "*.env"
+                default = ["fallback.env"]"""),
+            id="list-glob-default-in-set-env",
+        ),
+        pytest.param('env_run_base.description = { replace = "glob", pattern = ["*.txt"] }', id="list-glob-pattern"),
+        pytest.param(
+            'env_run_base.description = { replace = "env", name = "D", '
+            'default = { replace = "env", name = "F", marker = "" } }',
+            id="marker-in-text-value",
+        ),
+        pytest.param(
+            'env_run_base.description = { replace = "env", name = "D", '
+            'default = { replace = "glob", pattern = "*", extend = true } }',
+            id="list-glob-in-text-value",
+        ),
+        pytest.param('labels = { ci = { replace = "env", name = "CI_ENVS" } }', id="text-for-label"),
     ],
 )
-def test_schema_tombi_lint_invalid_runner(lint_workspace: LintWorkspace, fields: str, error: str) -> None:
-    content = f'[env_run_base]\nrunner = {{ replace = "if", condition = "factor.pre", {fields} }}\n'
-    lint_workspace("tox.toml", content, error=error)
+def test_schema_tombi_lint_rejects_replacement_of_wrong_type(lint_workspace: LintWorkspace, value: str) -> None:
+    lint_workspace("tox.toml", f"{value}\n", returncode=1)

@@ -1413,17 +1413,6 @@ Run
 
     The tox execute used to evaluate this environment. Defaults to Python virtual environments, however may be
     overwritten by plugins. Set to ``virtualenv-pep-723`` to use inline script metadata (see :ref:`script`).
-    With ``tox-uv`` installed, use a conditional replacement in TOML to select a runner by factor:
-
-    .. code-block:: toml
-
-        env_list = ["py", "py-pre"]
-
-        [env_run_base.runner]
-        replace = "if"
-        condition = "factor.pre"
-        then = "uv-venv-runner"
-        else = "virtualenv"
 
 .. conf::
     :keys: script

@@ -19,7 +19,7 @@ import sys
 import typing
 from pathlib import Path
 from types import UnionType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import packaging.requirements
 import packaging.version
@@ -136,12 +136,7 @@ def gen_schema(state: State) -> int:
                 "properties": {
                     "replace": {"const": "env"},
                     "name": {"type": "string"},
-                    "default": {
-                        "oneOf": [
-                            {"type": "string"},
-                            {"type": "array", "items": {"$ref": "#/definitions/subs"}},
-                        ]
-                    },
+                    "default": {"$ref": "#/definitions/text_value"},
                     "extend": {"type": "boolean"},
                     "marker": {"type": "string"},
                 },
@@ -186,11 +181,12 @@ def gen_schema(state: State) -> int:
                 "description": "substitute matches of a filesystem glob pattern",
                 "properties": {
                     "replace": {"const": "glob"},
-                    "pattern": {"type": "string"},
+                    "pattern": {"$ref": "#/definitions/text_value"},
                     "default": {
-                        "oneOf": [
-                            {"type": "string"},
+                        "anyOf": [
+                            {"$ref": "#/definitions/text_value"},
                             {"type": "array", "items": {"$ref": "#/definitions/subs"}},
+                            {"$ref": "#/definitions/list_replacement"},
                         ]
                     },
                     "extend": {"type": "boolean"},
@@ -212,6 +208,171 @@ def gen_schema(state: State) -> int:
                 },
                 "required": ["replace", "condition", "then"],
                 "additionalProperties": False,
+            },
+            "ref_replacement": {
+                "description": "substitute the value of another configuration key",
+                "type": "object",
+                "allOf": [{"$ref": "#/definitions/replace_ref"}],
+                "properties": {"marker": False},
+            },
+            "text_replacement": {
+                "description": "a replacement that yields text",
+                "type": "object",
+                "anyOf": [
+                    {"$ref": "#/definitions/replace_env"},
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_glob"}],
+                        "properties": {"extend": {"const": False}},
+                    },
+                ],
+                "properties": {"marker": False},
+            },
+            "list_replacement": {
+                "description": "a replacement that yields a list of strings",
+                "type": "object",
+                "anyOf": [
+                    {"$ref": "#/definitions/replace_posargs"},
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_glob"}],
+                        "properties": {"extend": {"const": True}},
+                        "required": ["extend"],
+                    },
+                ],
+                "properties": {"marker": False},
+            },
+            "text_value": {
+                "description": "text, or a replacement that tox resolves to text first",
+                "anyOf": [
+                    {"type": "string"},
+                    {
+                        "type": "object",
+                        "anyOf": [
+                            {"$ref": "#/definitions/replace_env"},
+                            {"$ref": "#/definitions/replace_ref"},
+                            {
+                                "type": "object",
+                                "allOf": [{"$ref": "#/definitions/replace_glob"}],
+                                "properties": {"extend": {"const": False}},
+                            },
+                            {"$ref": "#/definitions/replace_if"},
+                        ],
+                        "properties": {"marker": False},
+                    },
+                ],
+            },
+            "set_env_value": {
+                "description": "text, or a replacement that set_env resolves when read",
+                "anyOf": [
+                    {"type": "string"},
+                    {"$ref": "#/definitions/replace_env"},
+                    {"$ref": "#/definitions/replace_ref"},
+                    {
+                        # set_env reads a glob default as text, though an extend glob there still resolves to text
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_glob"}],
+                        "properties": {
+                            "default": {
+                                "anyOf": [{"$ref": "#/definitions/text_value"}, {"$ref": "#/definitions/replace_glob"}]
+                            }
+                        },
+                    },
+                    {"$ref": "#/definitions/replace_if"},
+                ],
+            },
+            "set_env_table": {
+                "type": "object",
+                "additionalProperties": {
+                    "anyOf": [
+                        {"$ref": "#/definitions/set_env_value"},
+                        {
+                            "type": "object",
+                            "description": "a value set only where the marker holds",
+                            "properties": {
+                                "value": {"$ref": "#/definitions/set_env_value"},
+                                "marker": {"type": "string"},
+                            },
+                            "required": ["value"],
+                            "additionalProperties": False,
+                        },
+                    ]
+                },
+                # a table whose replace key names a replacement is that replacement, not a variable called replace
+                "not": {
+                    "type": "object",
+                    "properties": {"replace": {"enum": ["env", "ref", "posargs", "glob", "if"]}},
+                    "required": ["replace"],
+                },
+            },
+            "set_env_ref": {
+                "type": "object",
+                "description": "the set_env of another configuration section",
+                "properties": {
+                    "replace": {"const": "ref"},
+                    "of": {"type": "array", "items": {"type": "string"}},
+                    "default": {
+                        "oneOf": [
+                            {"type": "string"},
+                            {"type": "array", "items": {"$ref": "#/definitions/subs"}},
+                        ]
+                    },
+                    "extend": {"type": "boolean"},
+                },
+                "required": ["replace", "of"],
+                "additionalProperties": False,
+            },
+            "set_env_item": {
+                "description": "a set_env list entry: a table, or a replacement that yields tables",
+                "anyOf": [
+                    {"$ref": "#/definitions/set_env_table"},
+                    {"$ref": "#/definitions/set_env_ref"},
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/set_env_entry"}],
+                        "properties": {"extend": {"const": False}},
+                    },
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/set_env_entries"}],
+                        "properties": {"extend": {"const": True}},
+                        "required": ["extend"],
+                    },
+                ],
+            },
+            "set_env_entry": {
+                "description": "what a set_env list entry without extend resolves to: one table",
+                "anyOf": [
+                    {"$ref": "#/definitions/set_env_table"},
+                    {"$ref": "#/definitions/set_env_ref"},
+                    {
+                        # a nested if returns its branch, the list entry around it decides the shape
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_if"}],
+                        "properties": {
+                            "then": {"$ref": "#/definitions/set_env_entry"},
+                            "else": {"$ref": "#/definitions/set_env_entry"},
+                            "marker": False,
+                        },
+                    },
+                ],
+            },
+            "set_env_entries": {
+                "description": "what a set_env list entry with extend = true resolves to: a list of entries",
+                "anyOf": [
+                    {"type": "array", "items": {"$ref": "#/definitions/set_env_item"}},
+                    {"const": "", "description": "an empty branch, which adds nothing"},
+                    {"$ref": "#/definitions/set_env_ref"},
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_if"}],
+                        "properties": {
+                            "then": {"$ref": "#/definitions/set_env_entries"},
+                            "else": {"$ref": "#/definitions/set_env_entries"},
+                            "marker": False,
+                        },
+                    },
+                ],
             },
             "replace_object": {
                 "description": "any of the table-form replacements; usable wherever a list item can be a replacement",
@@ -305,19 +466,9 @@ def _get_schema(conf: ConfigSet, path: str) -> dict[str, dict[str, JsonValue]]:
             continue
         desc = getattr(definition, "desc", None)
         try:
-            schema = _process_type(of_type)
+            properties[name] = {**_with_replacements(of_type, f"{path}/{name}"), "description": desc}
         except ValueError:
             print(name, "has unrecoginsed type:", of_type, file=sys.stderr)  # ruff:ignore[print]  # terminal output
-        else:
-            if name == "runner" and of_type is str and path == "#/properties/env_run_base/properties":
-                # A marker wraps the result in a table, but a runner must resolve to a string.
-                constraints = {
-                    "type": "object",
-                    "properties": {"then": schema, "else": schema, "marker": False},
-                    "additionalProperties": True,  # replace_if checks the remaining keys
-                }
-                schema = {"anyOf": [schema, {"allOf": [{"$ref": "#/definitions/replace_if"}, constraints]}]}
-            properties[name] = {**schema, "description": desc}
         for alias in aliases:
             properties[alias] = {
                 "$ref": f"{path}/{name}",
@@ -325,6 +476,18 @@ def _get_schema(conf: ConfigSet, path: str) -> dict[str, dict[str, JsonValue]]:
                 "deprecated": True,
             }
     return properties
+
+
+def _with_replacements(
+    of_type: typing.Any,  # simplint: ignore[imprecise-annotation]  # walks any typing construct
+    ref: str,
+) -> dict[str, JsonValue]:
+    schema = _process_type(of_type)
+    if typing.get_origin(of_type) is dict:
+        value_ref = f"{ref}/anyOf/0/additionalProperties"
+        schema["additionalProperties"] = _with_replacements(typing.get_args(of_type)[1], value_ref)
+    # set_env defers an env or glob replacement to read time, so neither yields the text a set_env string needs
+    return {"anyOf": [schema, *_replacements(schema, ref, text=of_type is not tox.config.set_env.SetEnv)]}
 
 
 # one dispatch over all schema types
@@ -378,8 +541,11 @@ def _process_type(of_type: typing.Any) -> dict[str, typing.Any]:  # ruff:ignore[
         raise ValueError(msg)
     if of_type is tox.config.set_env.SetEnv:
         return {
-            "type": "object",
-            "additionalProperties": {"$ref": "#/definitions/subs"},
+            "oneOf": [
+                {"type": "string"},
+                {"$ref": "#/definitions/set_env_table"},
+                {"type": "array", "items": {"$ref": "#/definitions/set_env_item"}},
+            ]
         }
     if typing.get_origin(of_type) is dict:
         return {
@@ -388,3 +554,22 @@ def _process_type(of_type: typing.Any) -> dict[str, typing.Any]:  # ruff:ignore[
         }
     msg = f"Unknown type: {of_type}"
     raise ValueError(msg)
+
+
+def _replacements(schema: dict[str, JsonValue], ref: str, *, text: bool) -> list[dict[str, JsonValue]]:
+    # a replacement resolves before its result converts to the key's type: env and plain glob yield text (a string or
+    # number), posargs and glob with extend a list of strings, and a marker wraps the result in a table no key accepts
+    members = cast("list[dict[str, JsonValue]]", schema.get("oneOf", [schema]))
+    replace_if: dict[str, JsonValue] = {
+        "type": "object",
+        "allOf": [{"$ref": "#/definitions/replace_if"}],
+        "properties": {"then": {"$ref": ref}, "else": {"$ref": ref}, "marker": False},
+    }
+    forms: list[dict[str, JsonValue]] = [{"$ref": "#/definitions/ref_replacement"}, replace_if]
+    text_types = {"string", "integer", "number"}
+    if text and any(member.get("type") in text_types or "enum" in member for member in members):
+        forms.append({"$ref": "#/definitions/text_replacement"})
+    string_items = ({"$ref": "#/definitions/subs"}, {"$ref": "#/definitions/env_list_item"})
+    if any(member.get("items") in string_items for member in members):
+        forms.append({"$ref": "#/definitions/list_replacement"})
+    return forms
