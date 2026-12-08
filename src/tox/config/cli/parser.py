@@ -880,6 +880,11 @@ class _RecordingMutuallyExclusiveGroup(  # internal access
         return action
 
 
+def forget_warnings() -> None:
+    """Let the next parser show again the warnings already shown once, for when their output was discarded."""
+    _DumpAfterAction._warned.clear()  # ruff:ignore[private-member-access]  # the warn-once set this module owns
+
+
 __all__ = [
     "CORE",
     "DEFAULT_VERBOSITY",
@@ -887,4 +892,5 @@ __all__ = [
     "HelpFormatter",
     "Parsed",
     "ToxParser",
+    "forget_warnings",
 ]
