@@ -187,6 +187,15 @@ def test_bad_env_var(
     assert len(caplog.messages) == 2, caplog.text
 
 
+def test_bad_env_var_warns_once(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
+    monkeypatch.setenv("TOX_OVERRIDE", "warn-once")
+    monkeypatch.setenv("TOX_RECREATE", "maybe")
+    get_options()
+    out, _ = capsys.readouterr()
+    assert out.count("env var TOX_OVERRIDE=") == 1, out
+    assert out.count("env var TOX_RECREATE=") == 1, out
+
+
 @pytest.mark.parametrize(
     "raw",
     [
