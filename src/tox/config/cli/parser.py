@@ -33,7 +33,7 @@ from tox.util.ci import is_ci
 from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
-from .env_var import get_env_var
+from .env_var import WARNED_ENV_VARS, get_env_var
 from .ini import IniConfig
 
 if TYPE_CHECKING:
@@ -880,6 +880,12 @@ class _RecordingMutuallyExclusiveGroup(  # internal access
         return action
 
 
+def forget_warnings() -> None:
+    """Let the next parser show again the warnings already shown once, for when their output was discarded."""
+    _DumpAfterAction._warned.clear()  # ruff:ignore[private-member-access]  # the warn-once set this module owns
+    WARNED_ENV_VARS.clear()
+
+
 __all__ = [
     "CORE",
     "DEFAULT_VERBOSITY",
@@ -887,4 +893,5 @@ __all__ = [
     "HelpFormatter",
     "Parsed",
     "ToxParser",
+    "forget_warnings",
 ]

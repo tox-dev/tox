@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 _KEY_RE: Final[re.Pattern[str]] = re.compile(
     r"""
     ^ (?P<indent>[ ]*)  # leading indentation
-    " (?P<key>[^"]+) "  # quoted key name
+    (?P<key> " (?: [^"\\] | \\. )* " )  # quoted key, including escaped characters
     :               # colon separator
     """,
     re.MULTILINE | re.VERBOSE,

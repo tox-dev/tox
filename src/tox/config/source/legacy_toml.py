@@ -36,6 +36,9 @@ class LegacyToml(IniSource):
         except (KeyError, TypeError) as exc:  # TypeError when tool or tool.tox is not a table
             msg = f"`tool.tox.legacy_tox_ini` missing from {path}"
             raise MissingRequiredConfigKeyError(msg) from exc
+        if not isinstance(content, str):
+            msg = f"`tool.tox.legacy_tox_ini` must be a string, got {type(content).__name__}"
+            raise ValueError(msg)  # ruff:ignore[type-check-without-type-error]  # discover catches ValueError
         super().__init__(path, content=content)
 
 

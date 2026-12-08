@@ -9,7 +9,6 @@ __lazy_modules__ = [
     "tox.config.source",
     "tox.report",
     "tox.util.redact",
-    f"{__spec__.parent}.env_var",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.parser",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -23,8 +22,7 @@ from tox.config.source import Source, discover_source
 from tox.report import HandledError, ToxHandler, setup_report
 from tox.util.redact import redact_argv
 
-from .env_var import WARNED_ENV_VARS
-from .parser import Parsed, ToxParser
+from .parser import Parsed, ToxParser, forget_warnings
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -84,8 +82,7 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
         redirect_stderr(file_handler),
     ):
         ToxParser.base().parse_known_args(args, namespace=parsed)
-    # the parse above writes its warnings to os.devnull, so the parses below must report the same variables again
-    WARNED_ENV_VARS.clear()
+    forget_warnings()  # building the guess parser warned into devnull, so the parsers below must warn again
     guess_verbosity: Final[int] = parsed.verbosity
     handler: Final[ToxHandler] = setup_report(guess_verbosity, parsed.is_colored)
     from tox.plugin.manager import MANAGER, Plugin  # ruff:ignore[import-outside-top-level]  # avoids an import cycle

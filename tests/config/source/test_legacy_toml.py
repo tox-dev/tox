@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 if TYPE_CHECKING:
     from tox.pytest import ToxProjectCreator
 
@@ -29,3 +31,29 @@ def test_conf_in_legacy_toml_with_utf8_bom(tox_project: ToxProjectCreator) -> No
     outcome = project.run("l")
     outcome.assert_success()
     assert outcome.out == "default environments:\na -> [no description]\nb -> [no description]\n"
+
+
+@pytest.mark.parametrize(
+    ("toml_body", "type_name"),
+    [
+        pytest.param("[tool.tox.legacy_tox_ini]\nenv_list = ['a']\n", "dict", id="table"),
+        pytest.param('[tool.tox]\nlegacy_tox_ini = ["[tox]"]\n', "list", id="list"),
+        pytest.param("[tool.tox]\nlegacy_tox_ini = 123\n", "int", id="int"),
+        pytest.param("[tool.tox]\nlegacy_tox_ini = true\n", "bool", id="bool"),
+    ],
+)
+@pytest.mark.parametrize(
+    "args", [pytest.param((), id="discovered"), pytest.param(("-c", "pyproject.toml"), id="explicit")]
+)
+def test_conf_in_legacy_toml_non_string(
+    tox_project: ToxProjectCreator, toml_body: str, type_name: str, args: tuple[str, ...]
+) -> None:
+    project = tox_project({"pyproject.toml": toml_body})
+
+    outcome = project.run("l", *args)
+
+    outcome.assert_failed(code=-2)
+    assert outcome.out == (
+        f"ROOT: HandledError| LegacyToml failed loading {project.path / 'pyproject.toml'} due to "
+        f"`tool.tox.legacy_tox_ini` must be a string, got {type_name}\n"
+    )
