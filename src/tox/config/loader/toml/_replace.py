@@ -294,8 +294,7 @@ class Unroll:
     def _override_commands(
         self, conf: Config, path: str, loaded: TomlTypes, overrides: list[Override], depth: int
     ) -> list[TomlTypes]:
-        # Substitute each override as one command line before splitting it, as a direct override of the key does, so
-        # a {posargs} or {env:...} expanding to several words gives several arguments; the arguments are then final.
+        # substitute before splitting, as a direct override does, so a multi-word {posargs} gives several arguments
         last_replace = max((index for index, entry in enumerate(overrides) if not entry.append), default=None)
         commands: list[TomlTypes] = (
             validate(self._resolve_ref(path, loaded, depth, skip_str=False), list) if last_replace is None else []
