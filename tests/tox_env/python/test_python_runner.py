@@ -897,11 +897,37 @@ def test_resolve_extras_static_pyproject_with_utf8_bom(tmp_path: Path) -> None:
             {"docs"},
             id="dynamic-optional-deps",
         ),
+        # the build backend reports a dependency field of the wrong type
+        pytest.param('project = "demo"\n', set(), id="project-not-table"),
+        pytest.param('[project]\nname = "demo"\ndynamic = "dependencies"\n', set(), id="dynamic-not-list"),
+        pytest.param("[project]\nname = 123\n", set(), id="name-not-str"),
+        pytest.param('[project]\nname = "demo"\ndependencies = "requests"\n', set(), id="dependencies-not-list"),
+        pytest.param('[project]\nname = "demo"\ndependencies = [123]\n', set(), id="dependencies-item-not-str"),
+        pytest.param('[project]\nname = "demo"\ndependencies = ["bad ==="]\n', set(), id="dependencies-bad-req"),
+        pytest.param('[project]\nname = "demo"\noptional-dependencies = []\n', set(), id="optional-deps-not-table"),
+        pytest.param(
+            '[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = "sphinx"\n',
+            {"docs"},
+            id="optional-deps-extra-not-list",
+        ),
+        pytest.param(
+            '[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = ["bad ==="]\n',
+            {"docs"},
+            id="optional-deps-bad-req",
+        ),
     ],
 )
 def test_resolve_extras_static_cannot_resolve(tmp_path: Path, pyproject: str, extras: set[str]) -> None:
     (tmp_path / "pyproject.toml").write_text(pyproject)
     assert resolve_extras_static(tmp_path, extras) is None
+
+
+def test_resolve_extras_static_dynamic_optional_deps_without_extras(tmp_path: Path) -> None:
+    content = (
+        '[project]\nname = "demo"\nversion = "1.0"\ndynamic = ["optional-dependencies"]\ndependencies = ["first>=1"]\n'
+    )
+    (tmp_path / "pyproject.toml").write_text(content)
+    assert resolve_extras_static(tmp_path, set()) == [Requirement("first>=1")]
 
 
 # kept after test-pruning defense (do not re-nominate): making VenvCmdBuilder.load_deps_for_env return []
