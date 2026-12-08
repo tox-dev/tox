@@ -570,8 +570,7 @@ def _process_type(of_type: typing.Any) -> dict[str, typing.Any]:  # ruff:ignore[
 
 
 def _replacements(schema: dict[str, JsonValue], ref: str, *, text: bool) -> list[dict[str, JsonValue]]:
-    # a replacement resolves before its result converts to the key's type: env and plain glob yield text (a string or
-    # number), posargs and glob with extend a list of strings, and a marker wraps the result in a table no key accepts
+    # env and plain glob yield text, posargs and extend glob a list; a marker wraps the result in a table no key accepts
     members = cast("list[dict[str, JsonValue]]", schema.get("oneOf", [schema]))
     replace_if: dict[str, JsonValue] = {
         "type": "object",
