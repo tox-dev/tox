@@ -1692,7 +1692,7 @@ Run
     Number of times to retry a failed command before giving up. A value of ``N`` means each command can be attempted up
     to ``N + 1`` times total. Applies to :ref:`commands_pre`, :ref:`commands`, and :ref:`commands_post`. Commands
     prefixed with ``-`` (ignore exit code) are never retried since their failures are already ignored. A negative value
-    is an error.
+    is an error. :ref:`tox exec <tox-exec>` runs its command once whatever this is set to.
 
     .. tab:: TOML
 
@@ -1715,7 +1715,8 @@ Run
     :default: False
     :version_added: 2.2
 
-    If set to true a failing result of this test environment will not make tox fail (instead just warn).
+    If set to true a failing result of this test environment will not make tox fail (instead just warn). :ref:`tox exec
+    <tox-exec>` exits with its command's exit code whatever this is set to.
 
 .. conf::
     :keys: fail_fast

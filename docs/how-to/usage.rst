@@ -162,7 +162,9 @@ them before generating the report.
 **********************************
 
 The ``tox exec`` subcommand runs an arbitrary command inside a tox environment without executing the configured
-``commands``, ``commands_pre``, or ``commands_post``. It also skips package installation. Pass the command after ``--``:
+``commands``, ``commands_pre``, or ``commands_post``. It also skips package installation, runs the command once even
+when :ref:`commands_retry` is set, and exits with the command's exit code even when :ref:`ignore_outcome` is set. Pass
+the command after ``--``:
 
 .. code-block:: bash
 
