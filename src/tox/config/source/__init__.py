@@ -6,9 +6,10 @@ __lazy_modules__ = [
 ]
 
 from .api import Source
-from .discover import discover_source
+from .discover import discover_source, find_source_in_directory
 
 __all__ = [
     "Source",
     "discover_source",
+    "find_source_in_directory",
 ]
