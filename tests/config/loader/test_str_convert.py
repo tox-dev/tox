@@ -100,6 +100,26 @@ def test_str_convert_ok(
             id="fail_union_bar_str_int",
         ),
         pytest.param("", Command, ValueError, r"attempting to parse '' into a command failed", id="fail_empty_command"),
+        pytest.param(
+            "-", Command, ValueError, r"attempting to parse '-' into a command failed", id="fail_bare_dash_command"
+        ),
+        pytest.param(
+            "!", Command, ValueError, r"attempting to parse '!' into a command failed", id="fail_bare_bang_command"
+        ),
+        pytest.param(
+            "- ",
+            Command,
+            ValueError,
+            r"attempting to parse '- ' into a command failed",
+            id="fail_bare_dash_space_command",
+        ),
+        pytest.param(
+            "! ",
+            Command,
+            ValueError,
+            r"attempting to parse '! ' into a command failed",
+            id="fail_bare_bang_space_command",
+        ),
         pytest.param("", Path, ValueError, r"path value is empty", id="fail_empty_path"),
         pytest.param("  ", Path, ValueError, r"path value is empty", id="fail_blank_path"),
     ],
@@ -107,6 +127,57 @@ def test_str_convert_ok(
 def test_str_convert_nok(raw: str, of_type: type, msg: str, exc_type: type[Exception]) -> None:
     with pytest.raises(exc_type, match=msg):
         StrConvert().to(raw, of_type, None)
+
+
+@pytest.mark.parametrize(
+    "config_files",
+    [
+        pytest.param(
+            {"tox.ini": "[tox]\nno_package = true\n[testenv]\ncommands = -\n"},
+            id="ini-commands-dash",
+        ),
+        pytest.param(
+            {"tox.ini": "[tox]\nno_package = true\n[testenv]\ncommands = !\n"},
+            id="ini-commands-bang",
+        ),
+        pytest.param(
+            {"tox.ini": "[tox]\nno_package = true\n[testenv]\ncommands = - {posargs}\n"},
+            id="ini-commands-dash-empty-posargs",
+        ),
+        pytest.param(
+            {"tox.toml": 'no_package = true\n[env_run_base]\ncommands = [["-"]]\n'},
+            id="toml-commands-dash",
+        ),
+        pytest.param(
+            {"tox.toml": 'no_package = true\n[env_run_base]\ncommands = [["!"]]\n'},
+            id="toml-commands-bang",
+        ),
+    ],
+)
+def test_bare_exit_code_prefix_command_fails_cleanly(
+    tox_project: ToxProjectCreator, config_files: dict[str, str]
+) -> None:
+    outcome: Final[ToxRunOutcome] = tox_project(config_files).run("r", "-e", "py")
+    outcome.assert_failed(code=1)
+    assert "failed to load py.commands: attempting to parse" in outcome.out
+    assert "Traceback" not in outcome.out + outcome.err
+
+
+@pytest.mark.parametrize(
+    "config_files",
+    [
+        pytest.param({"tox.ini": "[testenv:py]\ninstall_command = -\n"}, id="ini-install-command-dash"),
+        pytest.param({"tox.toml": '[env.py]\ninstall_command = ["-"]\n'}, id="toml-install-command-dash"),
+    ],
+)
+def test_bare_exit_code_prefix_install_command_show_config(
+    tox_project: ToxProjectCreator, config_files: dict[str, str]
+) -> None:
+    outcome: Final[ToxRunOutcome] = tox_project(config_files).run(
+        "c", "-e", "py", "-k", "install_command", raise_on_config_fail=False
+    )
+    outcome.assert_failed(code=-1)
+    assert "failed to load py.install_command: attempting to parse" in outcome.out
 
 
 @pytest.mark.parametrize(

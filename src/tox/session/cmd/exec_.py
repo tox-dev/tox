@@ -69,8 +69,8 @@ def exec_(state: State) -> int:
     conf = state.envs[envs[0]].conf
     conf.loaders.insert(0, loader)
     pos_args = state.conf.pos_args(conf.get("change_dir", Path) if conf["args_are_paths"] else None, program_first=True)
-    if not pos_args:
+    if not pos_args or not (command := Command(list(pos_args))).args:
         msg = "You must specify a command as positional arguments, use -- <command>"
         raise HandledError(msg)
-    loader.raw["commands"] = [Command(list(pos_args))]
+    loader.raw["commands"] = [command]
     return run_sequential(state)
