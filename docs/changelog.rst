@@ -6,6 +6,24 @@
 
 .. towncrier release notes start
 
+.. _release-4-68-1:
+
+*********************
+ 4.68.1 (2026-12-09)
+*********************
+
+.. _release-4-68-1-fixed:
+
+Fixed
+-----
+
+- An INI value continued with ``\`` onto factor-conditional lines, such as a command or a ``set_env`` entry, no longer
+  keeps that ``\`` in an environment where none of those lines apply. Commands no longer get a stray ``\`` argument
+  (:pr:`4585`) by :user:`driftwright` and :user:`gaborbernat`.
+- Detect a CI vendor flag that is set to ``True``, such as the ``TF_BUILD=True`` the Azure Pipelines agent exports, so
+  ``--list-dependencies`` and ``--parallel-no-spinner`` keep their documented defaults of listing dependencies and
+  disabling the spinner when running in CI (:pr:`4586`) by :user:`qianeric-backup`.
+
 .. _release-4-68-0:
 
 *********************
