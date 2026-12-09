@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import errno
 import os
 import sys
+from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
@@ -13,7 +15,8 @@ from tox.version import version as __version__
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
+
+    from pytest_mock import MockerFixture
 
     from tox.pytest import ToxProjectCreator
 
@@ -149,15 +152,20 @@ def test_quickstart_refuse_root_that_is_not_a_directory(
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="POSIX directory permissions")
 @pytest.mark.parametrize(
-    ("mode", "destination", "failing"),
+    ("mode", "destination", "message"),
     [
-        pytest.param(0o555, "locked", "locked/tox.ini", id="unwritable"),
-        pytest.param(0o000, "locked", "locked/tox.ini", id="unsearchable"),
-        pytest.param(0o555, "locked/sub/deeper", "locked/sub", id="unwritable-ancestor"),
+        pytest.param(0o555, "locked", "could not create {tox_ini}: Permission denied", id="unwritable"),
+        pytest.param(0o000, "locked", "could not create {tox_ini}: Permission denied", id="unsearchable"),
+        pytest.param(
+            0o555,
+            "locked/sub/deeper",
+            "could not create {tox_ini}: {project}/locked/sub: Permission denied",
+            id="unwritable-ancestor",
+        ),
     ],
 )
 def test_quickstart_reports_unusable_root(
-    tox_project: ToxProjectCreator, mode: int, destination: str, failing: str
+    tox_project: ToxProjectCreator, mode: int, destination: str, message: str
 ) -> None:
     project = tox_project({})
     (project.path / "locked").mkdir()
@@ -171,6 +179,20 @@ def test_quickstart_reports_unusable_root(
 
     assert (outcome.code, outcome.out.splitlines()[-1], "quickstart utility" in outcome.out) == (
         1,
-        f"could not create {root / 'tox.ini'}: {project.path / failing}: Permission denied",
+        message.format(tox_ini=root / "tox.ini", project=project.path),
+        False,
+    )
+
+
+def test_quickstart_reports_write_failure_without_path(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    project = tox_project({})
+    root = project.path / "demo"
+    mocker.patch.object(Path, "write_text", autospec=True, side_effect=OSError(errno.ENOSPC, "No space left on device"))
+
+    outcome = project.run("q", str(root))
+
+    assert (outcome.code, outcome.out.splitlines()[-1], "quickstart utility" in outcome.out) == (
+        1,
+        f"could not create {root / 'tox.ini'}: No space left on device",
         False,
     )

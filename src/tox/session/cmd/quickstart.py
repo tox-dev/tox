@@ -87,7 +87,8 @@ def quickstart(state: State) -> int:
             root.mkdir(parents=True, exist_ok=True)
             tox_ini.write_text(content, encoding="utf-8")
     except OSError as exception:
-        refusal = f"could not create {tox_ini}: {exception.filename}: {exception.strerror}"
+        where = f": {exception.filename}" if exception.filename not in {None, str(tox_ini)} else ""
+        refusal = f"could not create {tox_ini}{where}: {exception.strerror}"
     if refusal is not None:
         print(refusal)  # ruff:ignore[print]  # terminal output
         return 1
