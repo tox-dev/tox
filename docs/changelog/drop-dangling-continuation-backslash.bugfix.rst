@@ -1,2 +1,2 @@
-Drop the trailing ``\\`` of an INI line continuation when every continuation line after it is a factor line that does
-not apply to the environment, instead of passing the backslash as a command argument.
+A command continued with ``\`` onto factor-conditional lines no longer gets a stray ``\`` argument in an environment
+where none of those lines apply.

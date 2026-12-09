@@ -527,8 +527,9 @@ def test_ini_loader_factor_mixed_continuation(
 @pytest.mark.parametrize(
     ("env", "result"),
     [
-        pytest.param("py312", "echo a ", id="dropped-continuation"),
-        pytest.param("py313", "echo a echo b", id="kept-continuation"),
+        pytest.param("py312", "echo a ", id="every-continuation-dropped"),
+        pytest.param("py313", "echo a echo b ", id="last-continuation-dropped"),
+        pytest.param("py314", "echo a echo c", id="middle-continuation-dropped"),
     ],
 )
 def test_ini_loader_trailing_backslash_when_last_continuation_is_dropped(
@@ -539,11 +540,12 @@ def test_ini_loader_trailing_backslash_when_last_continuation_is_dropped(
 ) -> None:
     ini = dedent("""\
         [tox]
-        envlist = py312,py313
+        envlist = py312,py313,py314
         [testenv]
         commands =
             echo a \\
-          py313: echo b
+          py313: echo b \\
+          py314: echo c
         """)
     loader = IniLoader(
         section=IniSection(None, "testenv"),

@@ -58,7 +58,7 @@ def filter_for_env(value: str, name: str | None) -> str:
         else:
             open_continuation_dropped = active_continuation
             pending_skip = content.endswith("\\")
-    if open_continuation_dropped and overall and overall[-1].endswith("\\"):
+    if open_continuation_dropped:
         overall[-1] = overall[-1][:-1]
     return "\n".join(overall)
 
