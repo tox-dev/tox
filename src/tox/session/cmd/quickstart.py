@@ -61,11 +61,16 @@ def quickstart(state: State) -> int:
 
     :returns: the exit code
 
+    :raises tox.report.HandledError: when the folder or its ``tox.ini`` cannot be written
+
     """
     root = state.conf.options.quickstart_root.absolute()
     tox_ini = root / "tox.ini"
     if tox_ini.exists():
         print(f"{tox_ini} already exist, refusing to overwrite")  # ruff:ignore[print]  # terminal output
+        return 1
+    if root.exists() and not root.is_dir():
+        print(f"{root} is not a directory, refusing to create {tox_ini}")  # ruff:ignore[print]  # terminal output
         return 1
     if root.is_dir():
         with suppress(HandledError):  # raised when root holds no loadable tox configuration
@@ -95,7 +100,7 @@ def quickstart(state: State) -> int:
         root.mkdir(parents=True, exist_ok=True)
         tox_ini.write_text(content, encoding="utf-8")
     except OSError as exception:
-        msg = f"could not create {tox_ini}: {exception}"
+        msg = f"could not create {tox_ini}: {exception.strerror}"
         raise HandledError(msg) from exception
 
     print(f"tox {__version__} quickstart utility, created {tox_ini}:")  # ruff:ignore[print]  # terminal output

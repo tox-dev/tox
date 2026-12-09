@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from textwrap import dedent
 from typing import TYPE_CHECKING
@@ -82,13 +83,30 @@ def test_quickstart_no_args(tox_project: ToxProjectCreator) -> None:
     tox_project({}).run("q").assert_success()
 
 
-def test_quickstart_rejects_file_as_output_directory(tox_project: ToxProjectCreator) -> None:
+def test_quickstart_refuse_file_as_root(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"occupied": "keep this file"})
     root = project.path / "occupied"
 
     outcome = project.run("q", str(root))
 
+    outcome.assert_failed(code=1)
+    assert (outcome.out, root.read_text(encoding="utf-8")) == (
+        f"{root} is not a directory, refusing to create {root / 'tox.ini'}\n",
+        "keep this file",
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="POSIX directory permissions")
+def test_quickstart_reports_unwritable_root(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({})
+    root = project.path / "locked"
+    root.mkdir()
+    root.chmod(0o555)
+
+    try:
+        outcome = project.run("q", str(root))
+    finally:
+        root.chmod(0o755)
+
     outcome.assert_failed(code=-2)
-    assert f"could not create {root / 'tox.ini'}:" in outcome.out
-    assert "Traceback" not in outcome.out
-    assert root.read_text(encoding="utf-8") == "keep this file"
+    assert outcome.out == f"ROOT: HandledError| could not create {root / 'tox.ini'}: Permission denied\n"
