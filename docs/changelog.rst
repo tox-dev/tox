@@ -6,6 +6,83 @@
 
 .. towncrier release notes start
 
+.. _release-4-68-0:
+
+*********************
+ 4.68.0 (2026-12-09)
+*********************
+
+.. _release-4-68-0-added:
+
+Added
+-----
+
+- A ``{[section]key}`` reference in ``tox.ini`` now finds a setting under any of its names, so ``{[testenv]setenv}``
+  reads a ``set_env`` setting (:pr:`4581`) by :user:`gaborbernat`.
+
+.. _release-4-68-0-changes:
+
+Changes
+-------
+
+- A ``{[testenv:NAME]key}`` reference spelled differently from NAME's own key now resolves NAME's text in the
+  referencing environment, as a same-spelled reference does, instead of taking NAME's finished value (:pr:`4581`) by
+  :user:`gaborbernat`.
+- A requested ``optional-dependencies`` entry written as a string, such as ``docs = "sphinx"``, now fails
+  ``dependency_groups`` resolution instead of installing one package per letter (:pr:`4580`) by :user:`gaborbernat`.
+- The TOML configuration schema now rejects ``set_env`` forms tox always fails on, such as a marked ``if`` whose branch
+  is also marked; editors and ``validate-pyproject`` used to accept them (:pr:`4575`) by :user:`anlonely` and
+  :user:`gaborbernat`.
+- ``tox exec`` now runs its command once and exits with the command's exit code, even when the environment sets
+  ``commands_retry`` or ``ignore_outcome`` (:pr:`4570`) by :user:`ericdelorefice` and :user:`gaborbernat`.
+
+.. _release-4-68-0-fixed:
+
+Fixed
+-----
+
+- A ``commands`` override now reaches a TOML environment that pulls ``env_run_base.commands`` in with a ``ref``, instead
+  of failing with "value of type 'str' is not list" (:pr:`4567`) by :user:`cansentay` and :user:`gaborbernat`.
+- A command that is only a ``-`` or ``!`` prefix, such as ``commands = -`` or ``tox exec -- -``, now fails as a
+  configuration error instead of crashing the run with a traceback (:pr:`4584`) by :user:`bunnyloop7` and
+  :user:`gaborbernat`.
+- A mistyped ``[project]`` ``name`` or requested ``optional-dependencies`` entry now gets an error naming the field
+  instead of crashing ``dependency_groups`` resolution (:pr:`4580`) by :user:`gaborbernat`.
+- A package's invalid ``pyproject.toml`` or malformed ``build-system`` table now fails its environment with an error
+  naming the file, instead of an internal error (:pr:`4579`) by :user:`gaborbernat`.
+- A packaging backend failure that carries no non-zero exit code now fails its environment with exit code 1 instead of
+  passing the run (:pr:`4568`) by :user:`vinilpolepalli` and :user:`gaborbernat`.
+- An invalid ``TOX_*`` environment variable, such as ``TOX_OVERRIDE`` without an ``=``, is now reported once instead of
+  once for every subcommand (:pr:`4577`) by :user:`zaydmulani09` and :user:`gaborbernat`.
+- Append to :ref:`env_list` and :ref:`depends` with a ``+=`` override instead of failing with "Only able to append to
+  lists, sets and dicts" (:pr:`4566`) by :user:`cansentay` and :user:`gaborbernat`.
+- Leave a ``pyproject.toml`` dependency field of the wrong type, such as ``dependencies = "requests"``, to the build
+  backend, which reports the error, instead of installing each letter of the string as a dependency (:pr:`4574`) by
+  :user:`gaborbernat`.
+- Preserve quoted keys when displaying colored JSON with ``tox config --format json`` (:pr:`4561`) by :user:`lvuping`.
+- Reject non-string ``tool.tox.legacy_tox_ini`` values in ``pyproject.toml`` as handled configuration errors instead of
+  crashing with an ``AttributeError`` (:pr:`4572`) by :user:`TranHoaiPhu` and :user:`gaborbernat`.
+- Report an ``env`` key in ``tox.toml`` or ``pyproject.toml`` that is neither a table nor a list of names as a
+  configuration error, instead of crashing with a ``TypeError`` or, for a string such as ``"abc"``, defining one
+  environment per character (:pr:`4576`) by :user:`gaborbernat`.
+- Show the warning for an out-of-range ``exit_and_dump_after`` from ``TOX_EXIT_AND_DUMP_AFTER`` or the user config; the
+  value was ignored without saying so (:pr:`4562`) by :user:`vinilpolepalli` and :user:`gaborbernat`.
+- The TOML schema now accepts replacement tables on every key that can take their result, so editors and
+  ``validate-pyproject`` no longer reject a conditional ``runner`` (:pr:`4575`) by :user:`anlonely` and
+  :user:`gaborbernat`.
+- ``TOX_DISABLED_EXTERNAL_PLUGINS`` now ignores spaces around plugin names, so ``tox-uv, tox-extra`` disables both
+  plugins (:pr:`4564`) by :user:`turalbabayev`.
+- tox now replaces a file that sits where ``env_tmp_dir`` goes with an empty folder, as it does for ``env_log_dir``,
+  instead of failing with ``NotADirectoryError`` (:pr:`4569`) by :user:`qianeric-backup` and :user:`gaborbernat`.
+
+.. _release-4-68-0-documentation:
+
+Documentation
+-------------
+
+- Add the missing spaces in the ``tox legacy --help`` text for ``--devenv`` and ``--pre`` (:pr:`4563`) by
+  :user:`vinilpolepalli` and :user:`gaborbernat`.
+
 .. _release-4-67-21:
 
 **********************
