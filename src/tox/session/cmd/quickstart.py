@@ -98,6 +98,8 @@ def quickstart(state: State) -> int:
 
 
 def _refusal(root: Path, tox_ini: Path) -> str | None:
+    if tox_ini.is_symlink() and not tox_ini.exists():  # writing through a broken link would reach its target
+        return f"{tox_ini} is a symbolic link, refusing to overwrite"
     if tox_ini.exists():
         return f"{tox_ini} already exist, refusing to overwrite"
     if (root.exists() or root.is_symlink()) and not root.is_dir():
