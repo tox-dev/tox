@@ -3298,6 +3298,19 @@ Use ``{[sectionname]valuename}`` to share a value across INI sections. Section n
 example, ``{[tool:pytest]addopts}`` reads ``addopts`` from ``[tool:pytest]``. Use ``{[tool:pytest]addopts:-ra}`` to
 supply ``-ra`` if the section or option is missing.
 
+A ``[tox]`` reference finds a core setting under any of its names. A ``[testenv]``, ``[testenv:NAME]`` or ``[pkgenv]``
+reference made from an environment finds a setting under any name the type of that environment defines for it, so
+``{[testenv]setenv}`` reads a ``set_env`` setting and ``{[testenv]basepython}`` reads ``base_python``. A name the
+environment's type does not define matches as written: ``{[testenv]setupdir}`` from a run environment does not read
+``package_root``, which only packaging environments define. References outside an environment, such as one in
+``env_list`` or ``labels``, and references to other sections match the key as written. Settings that tox reads while it
+is still setting up an environment, such as ``runner``, ``base``, ``skip_install`` and ``use_develop``, match a
+reference key as written, since the environment does not define the other names yet.
+
+When the named section sets the setting under any of its names, the reference reads that text and resolves it in the
+environment holding the reference. With ``[testenv:build]`` setting ``envdir = {toxworkdir}/{env_name}-venv``, ``env_dir
+= {[testenv:build]env_dir}`` in ``[testenv:test]`` gives ``.tox/test-venv``, as ``{[testenv:build]envdir}`` does.
+
 Define shared dependencies once and include them in each environment that needs them.
 
 .. code-block:: ini

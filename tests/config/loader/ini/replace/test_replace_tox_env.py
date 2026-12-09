@@ -1209,3 +1209,155 @@ def test_replace_reference_one_argument_of_command_override(
     outcome: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", key, "--workdir", "w d", "-x", override)
     outcome.assert_success()
     assert outcome.env_conf("py")[key] == wrap(Command(args=["python", str(project.path / "w d" / "a"), "-x"]))
+
+
+@pytest.mark.parametrize(
+    ("section", "setting", "reference", "overrides", "expected"),
+    [
+        pytest.param("testenv", "setenv = A=1", "{[testenv]set_env}", [], "A=1", id="new-name-of-old"),
+        pytest.param("testenv", "set_env = A=1", "{[testenv]setenv}", [], "A=1", id="old-name-of-new"),
+        pytest.param("testenv", "set_env = A=1", "{[testenv]setenv:none}", [], "A=1", id="default-unused"),
+        pytest.param("testenv", "base_python = python3", "{[testenv]basepython}", [], "python3", id="other-key"),
+        pytest.param("testenv", "", "{[testenv]setenv:none}", [], "none", id="default-when-unset"),
+        pytest.param(
+            "testenv",
+            "base_python = python3",
+            "{[testenv]base_python}",
+            ["-x", "testenv.basepython=pypy3", "-x", "testenv.base_python+=-dev"],
+            "pypy3",
+            id="overrides-grouped-by-name-as-loaded",
+        ),
+        pytest.param(
+            "testenv:x", "change_dir = a: from_x", "{[testenv:x]changedir}", [], "from_x", id="known-env-as-main-name"
+        ),
+    ],
+)
+def test_replace_section_reference_reads_key_aliases(
+    tox_project: ToxProjectCreator, section: str, setting: str, reference: str, overrides: list[str], expected: str
+) -> None:
+    project = tox_project({
+        "tox.ini": dedent(f"""\
+            [tox]
+            env_list = a, x
+            [{section}]
+            {setting}
+            [testenv:a]
+            description = {reference}
+            """)
+    })
+
+    outcome = project.run("c", "-e", "a", "-k", "description", *overrides)
+
+    outcome.assert_success()
+    assert outcome.out == f"[testenv:a]\ndescription = {expected}\n"
+
+
+_PYPROJECT: Final[str] = dedent("""\
+    [build-system]
+    requires = ["hatchling"]
+    build-backend = "hatchling.build"
+    """)
+
+
+@pytest.mark.parametrize(
+    ("section", "setting", "reference", "expected"),
+    [
+        pytest.param("pkgenv", "package_root = sub", "{[pkgenv]setupdir}", "sub", id="alias-of-package-env"),
+        pytest.param(
+            "testenv", "use_develop = false", "{[testenv]usedevelop}", "{[testenv]usedevelop}", id="alias-of-run-env"
+        ),
+    ],
+)
+def test_replace_section_reference_from_package_env_takes_its_own_aliases(
+    tox_project: ToxProjectCreator, section: str, setting: str, reference: str, expected: str
+) -> None:
+    project = tox_project({
+        "tox.ini": dedent(f"""\
+            [tox]
+            env_list = a
+            [{section}]
+            {setting}
+            [testenv:.pkg]
+            set_env = U={reference}
+            """),
+        "pyproject.toml": _PYPROJECT,
+    })
+
+    outcome = project.run("c", "-e", "a,.pkg", "-k", "set_env")
+
+    outcome.assert_success()
+    assert outcome.env_conf(".pkg")["set_env"].load("U") == expected
+
+
+@pytest.mark.parametrize("other_env", [pytest.param("", id="alone"), pytest.param("[testenv:b]", id="after-other-env")])
+def test_replace_section_reference_aliases_ignore_load_order(tox_project: ToxProjectCreator, other_env: str) -> None:
+    project = tox_project({
+        "tox.ini": dedent(f"""\
+            [tox]
+            env_list = a
+            [testenv]
+            package_root = sub
+            {other_env}
+            [testenv:a]
+            package = skip
+            description = X{{[testenv]setupdir:unset}}X
+            """),
+        "pyproject.toml": _PYPROJECT,
+    })
+
+    outcome = project.run("l")
+
+    outcome.assert_success()
+    assert "a -> XunsetX" in outcome.out.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("setting", "reference", "expected"),
+    [
+        pytest.param(
+            "package_env = custom_pkg",
+            "{[testenv]isolated_build_env}",
+            "{[testenv]isolated_build_env}",
+            id="core-alias-of-env-key-in-env",
+        ),
+        pytest.param("envlist = b", "{[testenv]env_list}", "{[testenv]env_list}", id="core-alias-in-env"),
+        pytest.param("", "{[tox]envlist}", "a", id="core-alias-in-core"),
+    ],
+)
+def test_replace_section_reference_takes_aliases_of_section_kind(
+    tox_project: ToxProjectCreator, setting: str, reference: str, expected: str
+) -> None:
+    project = tox_project({
+        "tox.ini": dedent(f"""\
+            [tox]
+            env_list = a
+            [testenv]
+            {setting}
+            [testenv:a]
+            description = X{reference}X
+            """),
+        "pyproject.toml": _PYPROJECT,
+    })
+
+    outcome = project.run("c", "-e", "a", "-k", "description")
+
+    outcome.assert_success()
+    assert outcome.out == f"[testenv:a]\ndescription = X{expected}X\n"
+
+
+def test_replace_section_reference_keeps_key_in_other_section(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": dedent("""\
+            [tox]
+            env_list = a
+            [vars]
+            setenv = A=1
+            [testenv:a]
+            description = {[vars]set_env:none}
+            """)
+    })
+
+    outcome = project.run("c", "-e", "a", "-k", "description")
+
+    outcome.assert_success()
+    assert outcome.out == "[testenv:a]\ndescription = none\n"

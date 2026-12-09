@@ -9,6 +9,7 @@ __lazy_modules__ = [
     "tox.config.loader.stringify",
     "tox.config.of_type",
     "tox.config.sets",
+    "tox.config.source.ini_section",
     "tox.tox_env.python.pip.req_file",
 ]
 
@@ -23,6 +24,7 @@ from tox.config.loader.replacer import ConfigDefault, HostText, RawText, Replace
 from tox.config.loader.stringify import stringify_reference
 from tox.config.of_type import ConfigDynamicDefinition
 from tox.config.sets import EnvConfigSet
+from tox.config.source.ini_section import PKG_ENV_PREFIX, TEST_ENV_PREFIX
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
 
@@ -123,10 +125,12 @@ class ReplaceReferenceIni(ReplaceReference):
 
     def _resolve_section_proxy(self, src: SectionProxy, key: str, args: ConfigLoadArgs) -> str:
         # Resolve a key from a SectionProxy, returning empty string when factor filtering empties the value.
-        keys = {"set_env", "setenv"} if key in {"set_env", "setenv"} else {key}
-        overrides = [entry for entry in self.conf.overrides.get(src.name, []) if entry.key in keys]
-        set_env_override = key in {"set_env", "setenv"} and bool(overrides)
-        raw = src[key]
+        names = self._key_names(src.name, key, args.env_name)
+        section_overrides = self.conf.overrides.get(src.name, [])
+        # grouped by name, main name first, as Loader.load applies them
+        overrides = [entry for name in names for entry in section_overrides if entry.key == name]
+        set_env_override = "set_env" in names and bool(overrides)
+        raw = src[next((name for name in names if name in src), key)]
         try:
             processed = self.loader.process_raw(self.conf, args.env_name, raw)
         except KeyError:
@@ -134,11 +138,25 @@ class ReplaceReferenceIni(ReplaceReference):
             processed = ""
         if not set_env_override:
             # Fold after processing: override text is literal, like on the direct path, so a #sha256= pin survives.
-            folded = apply_overrides_to_raw(overrides, key, processed)
+            folded = processed
+            for name in names:
+                folded = apply_overrides_to_raw(overrides, name, folded)
             return folded if processed else folded.removeprefix("\n")
         args = args.copy()
         args.chain.append(f"{src.name}.{key}")
         return self.loader.set_env_reference(processed, overrides, self.conf, args).config.lines()
+
+    def _key_names(self, section: str, key: str, env_name: str | None) -> tuple[str, ...]:
+        # match any name the referencing environment's type defines (set_env, setenv); [tox] aliases resolve earlier
+        if section.partition(":")[0] not in {TEST_ENV_PREFIX, PKG_ENV_PREFIX}:
+            return (key,)
+        # get_env would create a set of the wrong type while a package environment's base is still loading
+        if env_name is None or (env := self.conf._env_to_conf_set.get(env_name)) is None:  # ruff:ignore[private-member-access]  # read without creating
+            return (key,)
+        for definition in env.get_configs():
+            if key in definition.keys:
+                return tuple(definition.keys)
+        return (key,)
 
     def _requirement_definition(
         self, key: str, env_name: str | None
