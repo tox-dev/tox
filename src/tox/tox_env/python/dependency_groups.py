@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "packaging.utils",
     "tomllib",
     "tox.tox_env.errors",
+    f"{__spec__.parent}._pyproject",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import tomllib
@@ -19,11 +20,16 @@ from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
 
+from ._pyproject import mistyped_project_field
+
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
     from typing import Final
 
     from packaging.utils import NormalizedName
+
+    from ._pyproject import TomlValue
 
     _ProjectMetadata = TypedDict(
         "_ProjectMetadata", {"name": str, "optional-dependencies": dict[str, list[str]]}, total=False
@@ -65,14 +71,24 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
     for group in groups:
         result = result.union(_resolve_dependency_group(dependency_groups, group, original_names_lookup))
 
+    # no build backend reads dependency groups, so tox reports a mistyped field itself, and only the ones it reads
     project: Final[_ProjectMetadata] = pyproject.get("project", {})
-    if not (project_name := project.get("name")):
+    if isinstance(project, dict) and not project.get("name"):
         return result
-    optional_dependencies: Final[dict[str, list[str]]] = {
-        canonicalize_name(name): deps for name, deps in project.get("optional-dependencies", {}).items()
-    }
+    _require_shape(pyproject, pyproject_file, "name")
+    normalized_name: Final[NormalizedName] = canonicalize_name(project["name"])
+    if all(canonicalize_name(dep.name) != normalized_name for dep in result):
+        return result
+    optional_dependencies: Final[dict[str, list[str]]] = project.get("optional-dependencies", {})
 
-    return _unwrap_nested_extras(optional_dependencies, canonicalize_name(project_name), result)
+    def read_extra(extra: NormalizedName) -> list[str] | None:
+        _require_shape(pyproject, pyproject_file, "optional-dependencies", ())
+        if (key := next((key for key in optional_dependencies if canonicalize_name(key) == extra), None)) is None:
+            return None
+        _require_shape(pyproject, pyproject_file, "optional-dependencies", (key,))
+        return optional_dependencies[key]
+
+    return _unwrap_nested_extras(read_extra, normalized_name, result)
 
 
 def _normalize_group_names(
@@ -153,8 +169,16 @@ def _parse_requirement(requirement: str) -> Requirement:
         raise Fail(msg) from exc
 
 
+def _require_shape(
+    pyproject: dict[str, TomlValue], pyproject_file: Path, field: str, entries: tuple[str, ...] | None = None
+) -> None:
+    if (mistyped := mistyped_project_field(pyproject, field, entries)) is not None:
+        msg = f"{mistyped} in {pyproject_file} does not have the shape the pyproject.toml specification gives it"
+        raise Fail(msg)
+
+
 def _unwrap_nested_extras(
-    optional_dependencies: dict[str, list[str]],
+    read_extra: Callable[[NormalizedName], list[str] | None],
     project_name: NormalizedName,
     dependencies: set[Requirement],
 ) -> set[Requirement]:
@@ -173,12 +197,12 @@ def _unwrap_nested_extras(
         if dependency.marker is not None:
             markers |= {dependency.marker}
         for extra in dependency.extras:
-            _add_extra_to_deps(optional_dependencies, pending, extra, markers, seen_extras)
+            _add_extra_to_deps(read_extra, pending, extra, markers, seen_extras)
     return resolved
 
 
 def _add_extra_to_deps(
-    optional_dependencies: dict[str, list[str]],
+    read_extra: Callable[[NormalizedName], list[str] | None],
     pending: list[tuple[Requirement, frozenset[Marker]]],
     extra: str,
     markers: frozenset[Marker],
@@ -188,12 +212,10 @@ def _add_extra_to_deps(
     if (normalized_extra, markers) in seen_extras:
         return
     seen_extras.add((normalized_extra, markers))
-    if normalized_extra not in optional_dependencies:
+    if (requirements := read_extra(normalized_extra)) is None:
         msg = f"extra {extra!r} not found in dependency groups"
         raise Fail(msg)
-    pending.extend(
-        (_parse_requirement(requirement), markers) for requirement in optional_dependencies[normalized_extra]
-    )
+    pending.extend((_parse_requirement(requirement), markers) for requirement in requirements)
 
 
 __all__ = [

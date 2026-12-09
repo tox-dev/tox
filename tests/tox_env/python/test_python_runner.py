@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import sysconfig
 from pathlib import Path
@@ -897,29 +898,78 @@ def test_resolve_extras_static_pyproject_with_utf8_bom(tmp_path: Path) -> None:
             {"docs"},
             id="dynamic-optional-deps",
         ),
-        # the build backend reports a dependency field of the wrong type
-        pytest.param('project = "demo"\n', set(), id="project-not-table"),
-        pytest.param('[project]\nname = "demo"\ndynamic = "dependencies"\n', set(), id="dynamic-not-list"),
-        pytest.param("[project]\nname = 123\n", set(), id="name-not-str"),
-        pytest.param('[project]\nname = "demo"\ndependencies = "requests"\n', set(), id="dependencies-not-list"),
-        pytest.param('[project]\nname = "demo"\ndependencies = [123]\n', set(), id="dependencies-item-not-str"),
-        pytest.param('[project]\nname = "demo"\ndependencies = ["bad ==="]\n', set(), id="dependencies-bad-req"),
-        pytest.param('[project]\nname = "demo"\noptional-dependencies = []\n', set(), id="optional-deps-not-table"),
-        pytest.param(
-            '[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = "sphinx"\n',
-            {"docs"},
-            id="optional-deps-extra-not-list",
-        ),
-        pytest.param(
-            '[project]\nname = "demo"\n[project.optional-dependencies]\ndocs = ["bad ==="]\n',
-            {"docs"},
-            id="optional-deps-bad-req",
-        ),
     ],
 )
 def test_resolve_extras_static_cannot_resolve(tmp_path: Path, pyproject: str, extras: set[str]) -> None:
     (tmp_path / "pyproject.toml").write_text(pyproject)
     assert resolve_extras_static(tmp_path, extras) is None
+
+
+@pytest.mark.parametrize(
+    "project",
+    [
+        pytest.param('project = "demo"', id="project-not-table"),
+        pytest.param("[project]\nname = 123", id="name-not-str"),
+        pytest.param('[project]\ndynamic = "dependencies"', id="dynamic-not-list"),
+        pytest.param("[project]\ndynamic = [1]", id="dynamic-item-not-str"),
+        pytest.param('[project]\ndependencies = "requests"', id="dependencies-not-list"),
+        pytest.param("[project]\ndependencies = [123]", id="dependencies-item-not-str"),
+        pytest.param('[project]\ndependencies = ["bad ==="]', id="dependencies-bad-req"),
+        pytest.param("[project]\noptional-dependencies = []", id="optional-not-table"),
+        pytest.param('[project]\noptional-dependencies = {docs = "sphinx"}', id="optional-not-list"),
+        pytest.param('[project]\noptional-dependencies = {docs = ["bad ==="]}', id="optional-bad-req"),
+    ],
+)
+def test_resolve_extras_static_leaves_mistyped_field_to_backend(tmp_path: Path, project: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(project)
+    assert resolve_extras_static(tmp_path, {"docs"}) is None
+
+
+@pytest.mark.parametrize(
+    ("project", "field"),
+    [
+        pytest.param('project = "demo"', "project", id="project-not-table"),
+        pytest.param("[project]\nname = 123", "project.name", id="name-not-str"),
+        pytest.param(
+            '[project]\nname = "demo"\noptional-dependencies = []',
+            "project.optional-dependencies",
+            id="optional-not-table",
+        ),
+        pytest.param(
+            '[project]\nname = "demo"\noptional-dependencies = {Docs = "sphinx"}',
+            "project.optional-dependencies.Docs",
+            id="requested-extra-not-list",
+        ),
+    ],
+)
+def test_dependency_groups_mistyped_project_field(tmp_path: Path, project: str, field: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(f'{project}\n[dependency-groups]\ntest = ["demo[docs]"]\n')
+    with pytest.raises(Fail, match=rf"^{re.escape(field)} in .* does not have the shape"):
+        resolve(tmp_path, {"test"})
+
+
+# tox reads the name and extras only for a group that references the project, and only the extras it asks for
+@pytest.mark.parametrize(
+    ("project", "groups"),
+    [
+        pytest.param('name = "demo"\ndependencies = "requests"', 'test = ["six"]', id="dependencies-not-list"),
+        pytest.param('name = "demo"\noptional-dependencies = []', 'test = ["six"]', id="optional-not-table"),
+        pytest.param('name = "demo"\noptional-dependencies = {docs = "x"}', 'test = ["six"]', id="optional-not-list"),
+        pytest.param('name = "demo"\noptional-dependencies = {docs = ["bad ==="]}', 'test = ["six"]', id="bad-req"),
+        pytest.param('name = "demo"\noptional-dependencies = "x"', 'test = ["demo", "six"]', id="self-ref-no-extras"),
+        pytest.param("name = []", 'test = ["six"]', id="name-empty-list"),
+        pytest.param("name = false", 'test = ["six"]', id="name-false"),
+        pytest.param("name = 0", 'test = ["six"]', id="name-zero"),
+        pytest.param(
+            'name = "demo"\noptional-dependencies = {docs = ["six"], bad = "y"}',
+            'base = ["demo[docs]"]\ntest = [{include-group = "base"}]',
+            id="unrequested-extra-not-list",
+        ),
+    ],
+)
+def test_dependency_groups_ignores_unread_mistyped_field(tmp_path: Path, project: str, groups: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(f"[project]\n{project}\n[dependency-groups]\n{groups}\n")
+    assert resolve(tmp_path, {"test"}) == {Requirement("six")}
 
 
 def test_resolve_extras_static_dynamic_optional_deps_without_extras(tmp_path: Path) -> None:
