@@ -62,6 +62,9 @@ def exec_(state: State) -> int:
         commands_pre=[],
         commands=[],
         commands_post=[],
+        # the one-off command runs once and its exit code is the result, whatever the environment's own run does
+        commands_retry=0,
+        ignore_outcome=False,
     )
     conf = state.envs[envs[0]].conf
     conf.loaders.insert(0, loader)

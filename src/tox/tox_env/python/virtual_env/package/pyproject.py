@@ -245,7 +245,13 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
     @property
     def _frontend(self) -> Pep517VirtualEnvFrontend:
         if self._frontend_ is None:
-            self._frontend_ = Pep517VirtualEnvFrontend(self.root, self)
+            root = self.root
+            # covers an unreadable file, invalid TOML and a build-system table PEP-518 rules out
+            try:
+                self._frontend_ = Pep517VirtualEnvFrontend(root, self)
+            except (OSError, ValueError) as exc:
+                msg = f"invalid pyproject.toml at {root / 'pyproject.toml'}: {exc}"
+                raise Fail(msg) from exc
         return self._frontend_
 
     @override
@@ -286,14 +292,16 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
 
     @override
     def _teardown(self) -> None:
-        executor = self._frontend.backend_executor
-        try:
-            if executor.is_alive:
-                self._frontend._send("_exit")  # try first on amicable shutdown  # ruff:ignore[private-member-access]
-        except (SystemExit, BrokenPipeError, Fail):  # pragma: no cover  # if interrupted or backend dead, ignore
-            pass
-        finally:
-            executor.close()
+        # building a frontend only to stop it would parse pyproject.toml again, which fails when it is invalid
+        if (frontend := self._frontend_) is not None:
+            executor = frontend.backend_executor
+            try:
+                if executor.is_alive:
+                    frontend._send("_exit")  # try first on amicable shutdown  # ruff:ignore[private-member-access]
+            except (SystemExit, BrokenPipeError, Fail):  # pragma: no cover  # if interrupted or backend dead, ignore
+                pass
+            finally:
+                executor.close()
         for path in self._package_paths:
             if path.exists():
                 logging.debug("delete package %s", path)

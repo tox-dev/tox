@@ -12,6 +12,7 @@ import pytest
 from tox.config.loader.api import Override
 from tox.config.loader.memory import MemoryLoader
 from tox.config.sets import ConfigSet
+from tox.config.types import EnvList
 from tox.report import HandledError
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
@@ -255,6 +256,38 @@ def test_config_override_appends_to_constraints(
         desc="desc",
     )
     assert conf["constraints"].lines() == expected
+
+
+@pytest.mark.parametrize(
+    ("example", "override", "expected"),
+    [
+        pytest.param("[testenv]\nfoo = a, b\n", "testenv.foo+=c", ["a", "b", "c"], id="set"),
+        pytest.param("[testenv]\nfoo = a, b\n", "testenv.foo+=a", ["a", "b"], id="duplicate"),
+        pytest.param("[testenv]\n", "testenv.foo+=c", ["c"], id="unset"),
+    ],
+)
+def test_config_override_appends_to_env_list(
+    tox_ini_conf: ToxIniCreator, example: str, override: str, expected: list[str]
+) -> None:
+    conf = tox_ini_conf(example, override=[Override(override)]).get_env("testenv")
+    conf.add_config("foo", of_type=EnvList, default=EnvList([]), desc="desc")
+    assert conf["foo"].envs == expected
+
+
+@pytest.mark.parametrize(
+    ("filename", "config", "override"),
+    [
+        pytest.param("tox.ini", "[tox]\nenv_list = a, b\n[testenv:c]\n", "tox.env_list+=c", id="ini"),
+        pytest.param("tox.toml", 'env_list = ["a", "b"]\n[env.c]\n', "env_list+=c", id="toml"),
+    ],
+)
+def test_config_override_appends_to_core_env_list(
+    tox_project: ToxProjectCreator, filename: str, config: str, override: str
+) -> None:
+    result = tox_project({filename: config}).run("l", "-d", "--no-desc", "-x", override)
+
+    result.assert_success()
+    assert result.out == "a\nb\nc\n"
 
 
 def test_config_multiple_overrides(tox_ini_conf: ToxIniCreator, tmp_path: Path) -> None:

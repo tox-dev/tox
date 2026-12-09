@@ -5,6 +5,7 @@ import tomllib
 from typing import TYPE_CHECKING, Any, Final
 
 import pytest
+from colorama import Fore
 
 from tox.session.cmd.show_config.json_format import colorize as colorize_json
 from tox.session.cmd.show_config.toml_format import colorize as colorize_toml
@@ -236,10 +237,12 @@ def test_core_exception_json(tox_project: ToxProjectCreator) -> None:
     assert "tox" in data
 
 
-def testcolorize_json() -> None:
-    result = colorize_json('{\n  "key": "val"\n}')
-    assert "\x1b[" in result
-    assert "key" in result
+@pytest.mark.parametrize("key", ["env", 'quoted"key', ""])
+def testcolorize_json(key: str) -> None:
+    plain = json.dumps({key: "value"}, indent=2)
+    result = colorize_json(plain)
+    assert f"{Fore.GREEN}{json.dumps(key)}{Fore.RESET}" in result
+    assert result.replace(Fore.GREEN, "").replace(Fore.RESET, "") == plain
 
 
 def testcolorize_toml() -> None:

@@ -76,7 +76,8 @@ def _run_with_teardown(  # keeps the signature
         skipped = True
     except ToxBackendFailed as exception:
         _LOGGER.error("%s", exception)  # ruff:ignore[error-instead-of-exception]  # expected error log
-        raise SystemExit(exception.code)  # ruff:ignore[raise-without-from-inside-except]  # original error not chained
+        code = exception.code if isinstance(exception.code, int) and exception.code else 1
+        raise SystemExit(code)  # ruff:ignore[raise-without-from-inside-except]  # original error not chained
     except (Fail, ForeignLinkError) as exception:
         _LOGGER.error("failed with %s", exception)  # ruff:ignore[error-instead-of-exception]  # expected error log
         code = 1

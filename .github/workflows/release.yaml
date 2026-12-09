@@ -10,12 +10,12 @@ permissions:
 jobs:
   tag-build:
     name: 🏗️ Build
-    uses: tox-dev/github-workflows/.github/workflows/validate-python-release.yaml@274e22ea0ef577fc2bd0d4b9a4ac0d96e21e049d # 6.8.9
+    uses: tox-dev/github-workflows/.github/workflows/validate-python-release.yaml@b9f1edf8ded87a4b7cf02bf504b23b3deac0309f # 6.9.0
     permissions:
       contents: read
   notes:
     name: 📝 Render GitHub Release notes
-    uses: tox-dev/github-workflows/.github/workflows/release-notes.yaml@274e22ea0ef577fc2bd0d4b9a4ac0d96e21e049d # 6.8.9
+    uses: tox-dev/github-workflows/.github/workflows/release-notes.yaml@b9f1edf8ded87a4b7cf02bf504b23b3deac0309f # 6.9.0
     permissions:
       contents: read
     with:
@@ -44,7 +44,7 @@ jobs:
   github-release:
     name: 🚀 Publish GitHub Release
     needs: [tag-build, publish, notes]
-    uses: tox-dev/github-workflows/.github/workflows/github-release.yaml@274e22ea0ef577fc2bd0d4b9a4ac0d96e21e049d # 6.8.9
+    uses: tox-dev/github-workflows/.github/workflows/github-release.yaml@b9f1edf8ded87a4b7cf02bf504b23b3deac0309f # 6.9.0
     permissions:
       contents: write
     with:

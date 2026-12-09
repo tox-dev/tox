@@ -188,6 +188,21 @@ def test_bad_env_var(
 
 
 @pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        pytest.param("TOX_OVERRIDE", "warn-once", id="subcommand-option"),
+        pytest.param("TOX_RECREATE", "maybe", id="subcommand-flag"),
+        pytest.param("TOX_VERBOSE", "x", id="read-by-the-silent-base-parse"),
+    ],
+)
+def test_bad_env_var_warns_once(monkeypatch: MonkeyPatch, capsys: CaptureFixture, key: str, value: str) -> None:
+    monkeypatch.setenv(key, value)
+    get_options()
+    out, _ = capsys.readouterr()
+    assert out.count(f"env var {key}=") == 1, out
+
+
+@pytest.mark.parametrize(
     "raw",
     [
         pytest.param("badoverride;testenv.commands=python deploy.py --password=hunter2", id="space-separated"),

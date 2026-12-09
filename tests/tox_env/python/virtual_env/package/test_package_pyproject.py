@@ -91,6 +91,52 @@ def test_root_setter_no_frontend_rebuild_when_unbuilt(
     assert pkg._root == tmp_path  # ruff:ignore[private-member-access]  # internal state
 
 
+@pytest.mark.parametrize(
+    ("package", "pyproject", "reason"),
+    [
+        pytest.param(
+            package,
+            "[project\nname = 'demo'\n",
+            "Expected ']' at the end of a table declaration (at line 1, column 9)",
+            id=f"toml-{package}",
+        )
+        for package in ("wheel", "sdist", "deps-only")
+    ]
+    + [
+        pytest.param(
+            "wheel", "build-system = 'x'\n", "build-system must be a table, got 'x'", id="build-system-scalar"
+        ),
+        pytest.param(
+            "sdist",
+            "[build-system]\nrequires = 'setuptools'\n",
+            "build-system.requires must be a list of strings, got 'setuptools'",
+            id="requires-scalar",
+        ),
+        pytest.param(
+            "wheel",
+            "[build-system]\nrequires = ['not a req!!']\n",
+            "Expected semicolon (after name with no version specifier) or end",
+            id="requires-invalid",
+        ),
+    ],
+)
+def test_invalid_pyproject_fails_cleanly(
+    tox_project: ToxProjectCreator, package: str, pyproject: str, reason: str
+) -> None:
+    project = tox_project({
+        "tox.ini": f"[testenv]\npackage={package}\n[testenv:.pkg]\npackage_root=pkg",
+        "pkg": {"pyproject.toml": pyproject},
+    })
+
+    result = project.run("r", "-e", "py")
+
+    result.assert_failed(code=1)
+    assert "Traceback" not in result.out
+    assert (
+        f"py: failed with invalid pyproject.toml at {project.path / 'pkg' / 'pyproject.toml'}: {reason}" in result.out
+    )
+
+
 def test_package_root_via_testenv(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     ini = f"[testenv]\npackage=wheel\nwheel_build_env=.pkg\npackage_root={demo_pkg_inline}"
     proj = tox_project({"tox.ini": ini, "pyproject.toml": ""})

@@ -1413,6 +1413,17 @@ Run
 
     The tox execute used to evaluate this environment. Defaults to Python virtual environments, however may be
     overwritten by plugins. Set to ``virtualenv-pep-723`` to use inline script metadata (see :ref:`script`).
+    With ``tox-uv`` installed, use a conditional replacement in TOML to select a runner by factor:
+
+    .. code-block:: toml
+
+        env_list = ["py", "py-pre"]
+
+        [env_run_base.runner]
+        replace = "if"
+        condition = "factor.pre"
+        then = "uv-venv-runner"
+        else = "virtualenv"
 
 .. conf::
     :keys: script
@@ -1692,7 +1703,7 @@ Run
     Number of times to retry a failed command before giving up. A value of ``N`` means each command can be attempted up
     to ``N + 1`` times total. Applies to :ref:`commands_pre`, :ref:`commands`, and :ref:`commands_post`. Commands
     prefixed with ``-`` (ignore exit code) are never retried since their failures are already ignored. A negative value
-    is an error.
+    is an error. :ref:`tox exec <tox-exec>` runs its command once whatever this is set to.
 
     .. tab:: TOML
 
@@ -1715,7 +1726,8 @@ Run
     :default: False
     :version_added: 2.2
 
-    If set to true a failing result of this test environment will not make tox fail (instead just warn).
+    If set to true a failing result of this test environment will not make tox fail (instead just warn). :ref:`tox exec
+    <tox-exec>` exits with its command's exit code whatever this is set to.
 
 .. conf::
     :keys: fail_fast
@@ -2688,8 +2700,8 @@ You could add additional dependencies by running:
 An append override aimed at one environment, such as ``env.py.deps+=pytest-xdist`` or ``testenv:py.deps+=pytest-xdist``,
 adds to the value that environment inherits from ``env_run_base`` or ``[testenv]`` when it does not set the key itself.
 
-``+=`` extends a list (such as ``deps``, ``constraints`` or ``commands``), a set (such as ``labels``), a dictionary or
-:ref:`set_env`. Appending to a single value, such as ``description``, fails.
+``+=`` extends a list (such as ``deps``, ``constraints``, ``commands``, :ref:`env_list` or ``depends``), a set (such as
+``labels``), a dictionary or :ref:`set_env`. Appending to a single value, such as ``description``, fails.
 
 You could set additional environment variables by running:
 

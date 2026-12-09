@@ -4,6 +4,7 @@ __lazy_modules__ = [
     "argparse",
     "functools",
     "inspect",
+    "tox.config.types",
     "tox.report",
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req_file",
@@ -19,6 +20,7 @@ from contextlib import contextmanager
 from functools import reduce
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
+from tox.config.types import EnvList
 from tox.plugin import impl
 from tox.report import HandledError
 from tox.tox_env.errors import Skip
@@ -405,6 +407,8 @@ def _append_override(converted: V, override: V) -> V:
         isinstance(converted, PythonConstraints) and isinstance(override, PythonConstraints)
     ):
         converted = cast("V", converted + override)
+    elif isinstance(converted, EnvList) and isinstance(override, EnvList):
+        converted = cast("V", EnvList([*converted.envs, *override.envs]))
     else:
         msg = "Only able to append to lists, sets and dicts"
         raise TypeError(msg)

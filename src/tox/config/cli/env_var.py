@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from types import UnionType
 
 _CONVERT: Final[StrConvert] = StrConvert()
+#: environment variables (name and value) already reported as invalid
+WARNED_ENV_VARS: Final[set[tuple[str, str]]] = set()
 
 
 def get_env_var(
@@ -44,6 +46,9 @@ def get_env_var(
                 else:
                     result = _CONVERT.to(raw=value, of_type=of_type, factory=None)
             except Exception as exception:  # ruff:ignore[blind-except]  # failure must not stop run
+                if (environ_key, value) in WARNED_ENV_VARS:
+                    continue
+                WARNED_ENV_VARS.add((environ_key, value))
                 redacted_value = redact_argv([value])[0]
                 logging.warning(
                     "env var %s=%r cannot be transformed to %r because %s",
@@ -58,5 +63,6 @@ def get_env_var(
 
 
 __all__ = [
+    "WARNED_ENV_VARS",
     "get_env_var",
 ]
