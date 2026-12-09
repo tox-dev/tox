@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "tox.config.cli.parser",
     "tox.config.loader.memory",
     "tox.config.set_env",
+    "tox.report",
     "tox.session.env_select",
     "tox.tox_env.python.pip.req_file",
     f"{__spec__.parent}.devenv",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -27,6 +28,7 @@ from tox.config.cli.parser import DEFAULT_VERBOSITY, Parsed, ToxParser
 from tox.config.loader.memory import MemoryLoader
 from tox.config.set_env import SetEnv
 from tox.plugin import impl
+from tox.report import HandledError
 from tox.session.env_select import CliEnv, EnvSelector, register_env_select_flags
 from tox.tox_env.python.pip.req_file import PythonDeps
 
@@ -126,6 +128,8 @@ def legacy(state: State) -> int:
 
     :returns: the exit code
 
+    :raises tox.report.HandledError: when ``--devenv`` is combined with ``-m`` or ``-f``
+
     """
     option = state.conf.options
     if option.show_config:
@@ -148,6 +152,9 @@ def legacy(state: State) -> int:
     if option.list_envs or option.list_envs_all:
         return list_env(state)
     if option.devenv_path:
+        if option.labels or option.factors:
+            msg = "--devenv cannot be used with -m or -f, use -e to select an environment"
+            raise HandledError(msg)
         if option.env.is_default_list:
             option.env = CliEnv(["py"])
         option.devenv_path = Path(option.devenv_path)
