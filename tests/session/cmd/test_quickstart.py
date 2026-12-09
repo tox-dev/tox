@@ -80,3 +80,15 @@ def test_quickstart_help(tox_project: ToxProjectCreator) -> None:
 
 def test_quickstart_no_args(tox_project: ToxProjectCreator) -> None:
     tox_project({}).run("q").assert_success()
+
+
+def test_quickstart_rejects_file_as_output_directory(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"occupied": "keep this file"})
+    root = project.path / "occupied"
+
+    outcome = project.run("q", str(root))
+
+    outcome.assert_failed(code=-2)
+    assert f"could not create {root / 'tox.ini'}:" in outcome.out
+    assert "Traceback" not in outcome.out
+    assert root.read_text(encoding="utf-8") == "keep this file"

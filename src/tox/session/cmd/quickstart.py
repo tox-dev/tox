@@ -91,9 +91,13 @@ def quickstart(state: State) -> int:
     """
     content = dedent(text).lstrip()
 
-    print(f"tox {__version__} quickstart utility, will create {tox_ini}:")  # ruff:ignore[print]  # terminal output
-    print(content, end="")  # ruff:ignore[print]  # terminal output
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        tox_ini.write_text(content, encoding="utf-8")
+    except OSError as exception:
+        msg = f"could not create {tox_ini}: {exception}"
+        raise HandledError(msg) from exception
 
-    root.mkdir(parents=True, exist_ok=True)
-    tox_ini.write_text(content)
+    print(f"tox {__version__} quickstart utility, created {tox_ini}:")  # ruff:ignore[print]  # terminal output
+    print(content, end="")  # ruff:ignore[print]  # terminal output
     return 0
