@@ -64,7 +64,7 @@ def quickstart(state: State) -> int:
     """
     root = state.conf.options.quickstart_root.absolute()
     tox_ini = root / "tox.ini"
-    if tox_ini.exists():
+    if tox_ini.exists() or tox_ini.is_symlink():  # a dangling link would make the write land at its target
         print(f"{tox_ini} already exist, refusing to overwrite")  # ruff:ignore[print]  # terminal output
         return 1
     if root.is_dir():

@@ -50,6 +50,23 @@ def test_quickstart_refuse(tox_project: ToxProjectCreator) -> None:
     assert "tox.ini already exist, refusing to overwrite" in outcome.out
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+def test_quickstart_refuse_dangling_tox_ini_symlink(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({})
+    root = project.path / "demo"
+    root.mkdir()
+    outside = project.path / "outside.ini"
+    (root / "tox.ini").symlink_to(outside)
+
+    outcome = project.run("q", str(root))
+
+    assert (outcome.code, outcome.out.splitlines()[-1], outside.exists()) == (
+        1,
+        f"{root / 'tox.ini'} already exist, refusing to overwrite",
+        False,
+    )
+
+
 @pytest.mark.parametrize(
     ("name", "content"),
     [
