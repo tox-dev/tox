@@ -6,6 +6,25 @@
 
 .. towncrier release notes start
 
+.. _release-4-68-2:
+
+*********************
+ 4.68.2 (2026-12-09)
+*********************
+
+.. _release-4-68-2-fixed:
+
+Fixed
+-----
+
+- ``tox quickstart`` no longer prints ``None`` or repeats the ``tox.ini`` path in the error it reports when it cannot
+  write the configuration file (:pr:`4589`) by :user:`gaborbernat`.
+- ``tox quickstart`` now refuses a destination that is a file or a broken link, reports a folder it cannot read or write
+  in one line instead of a traceback, and prints the generated configuration only after writing it (:pr:`4587`) by
+  :user:`SHANNWD` and :user:`gaborbernat`.
+- ``tox quickstart`` now refuses a folder whose ``tox.ini`` is a broken or looping symbolic link instead of writing the
+  configuration to wherever that link points (:pr:`4588`) by :user:`gaborbernat`.
+
 .. _release-4-68-1:
 
 *********************
