@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from textwrap import dedent
 from typing import TYPE_CHECKING
@@ -10,6 +11,9 @@ from packaging.version import Version
 from tox.version import version as __version__
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
     from tox.pytest import ToxProjectCreator
 
 
@@ -80,3 +84,59 @@ def test_quickstart_help(tox_project: ToxProjectCreator) -> None:
 
 def test_quickstart_no_args(tox_project: ToxProjectCreator) -> None:
     tox_project({}).run("q").assert_success()
+
+
+@pytest.mark.parametrize(
+    "make_root",
+    [
+        pytest.param(lambda root: root.write_text("keep this file", encoding="utf-8"), id="file"),
+        pytest.param(
+            lambda root: root.symlink_to(root.with_name("missing")),
+            id="broken-symlink",
+            marks=pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows"),
+        ),
+    ],
+)
+def test_quickstart_refuse_root_that_is_not_a_directory(
+    tox_project: ToxProjectCreator, make_root: Callable[[Path], object]
+) -> None:
+    project = tox_project({})
+    root = project.path / "occupied"
+    make_root(root)
+
+    outcome = project.run("q", str(root))
+
+    assert (outcome.code, outcome.out.splitlines()[-1], "quickstart utility" in outcome.out) == (
+        1,
+        f"{root} is not a directory, refusing to create {root / 'tox.ini'}",
+        False,
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="POSIX directory permissions")
+@pytest.mark.parametrize(
+    ("mode", "destination", "failing"),
+    [
+        pytest.param(0o555, "locked", "locked/tox.ini", id="unwritable"),
+        pytest.param(0o000, "locked", "locked/tox.ini", id="unsearchable"),
+        pytest.param(0o555, "locked/sub/deeper", "locked/sub", id="unwritable-ancestor"),
+    ],
+)
+def test_quickstart_reports_unusable_root(
+    tox_project: ToxProjectCreator, mode: int, destination: str, failing: str
+) -> None:
+    project = tox_project({})
+    (project.path / "locked").mkdir()
+    (project.path / "locked").chmod(mode)
+    root = project.path / destination
+
+    try:
+        outcome = project.run("q", str(root))
+    finally:
+        (project.path / "locked").chmod(0o755)
+
+    assert (outcome.code, outcome.out.splitlines()[-1], "quickstart utility" in outcome.out) == (
+        1,
+        f"could not create {root / 'tox.ini'}: {project.path / failing}: Permission denied",
+        False,
+    )
