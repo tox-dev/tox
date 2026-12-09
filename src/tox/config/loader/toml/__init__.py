@@ -243,9 +243,7 @@ class TomlLoader(Loader[TomlTypes]):
     @staticmethod
     @override
     def to_command(value: TomlTypes) -> Command:
-        validated = validate(value, list[str])
-        command = Command(args=validated) if validated else None
-        if command is None or not command.args:
+        if not (validated := validate(value, list[str])) or not (command := Command(args=validated)).args:
             msg = f"attempting to parse {validated!r} into a command failed"
             raise ValueError(msg)
         return command

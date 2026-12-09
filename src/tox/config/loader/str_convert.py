@@ -112,8 +112,7 @@ class StrConvert(Convert[str]):
         if args and args[0] != "-" and args[0].startswith("-"):
             args[0] = args[0][1:]
             args = ["-", *args]
-        command = Command(args) if args else None
-        if command is None or not command.args:
+        if not args or not (command := Command(args)).args:
             msg = f"attempting to parse {value!r} into a command failed"
             raise ValueError(msg)
         return command
