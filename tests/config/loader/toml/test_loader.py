@@ -119,9 +119,19 @@ def test_toml_loader_command_list_drops_empty() -> None:
     assert [i.args for i in commands] == [["c"]]
 
 
-def test_toml_loader_command_empty_nok() -> None:
-    with pytest.raises(HandledError, match=rf"{_PREFIX}attempting to parse \[\] into a command failed"):
-        perform_load([], Command)
+@pytest.mark.parametrize(
+    ("value", "of_type", "raw_repr"),
+    [
+        pytest.param([], Command, r"\[\]", id="empty"),
+        pytest.param(["-"], Command, r"\['-'\]", id="bare_dash"),
+        pytest.param(["!"], Command, r"\['!'\]", id="bare_bang"),
+        pytest.param([["-"]], list[Command], r"\['-'\]", id="list_bare_dash"),
+        pytest.param([["!"]], list[Command], r"\['!'\]", id="list_bare_bang"),
+    ],
+)
+def test_toml_loader_command_empty_nok(value: TomlTypes, of_type: type | UnionType, raw_repr: str) -> None:
+    with pytest.raises(HandledError, match=rf"{_PREFIX}attempting to parse {raw_repr} into a command failed"):
+        perform_load(value, of_type)
 
 
 def test_toml_loader_single_command_ok() -> None:

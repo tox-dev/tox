@@ -109,13 +109,14 @@ class StrConvert(Convert[str]):
                 pos = cast("StringIO", splitter.instream).tell()
         except ValueError:
             args.append(value[pos:])
-        if len(args) == 0:
-            msg = f"attempting to parse {value!r} into a command failed"
-            raise ValueError(msg)
-        if args[0] != "-" and args[0].startswith("-"):
+        if args and args[0] != "-" and args[0].startswith("-"):
             args[0] = args[0][1:]
             args = ["-", *args]
-        return Command(args)
+        command = Command(args) if args else None
+        if command is None or not command.args:
+            msg = f"attempting to parse {value!r} into a command failed"
+            raise ValueError(msg)
+        return command
 
     @staticmethod
     def protect_windows_path_backslashes(value: str) -> str:
