@@ -70,3 +70,12 @@ def test_is_ci_generic_flag_opted_out(value: str, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("CI", value)
 
     assert is_ci() is False
+
+
+@pytest.mark.parametrize("env_key", ["TF_BUILD", "GITHUB_ACTIONS"])
+def test_is_ci_vendor_flag_value_case_insensitive(env_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # the Azure Pipelines agent sets TF_BUILD=True, with a capital T
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.setenv(env_key, "True")
+
+    assert is_ci()
