@@ -64,15 +64,6 @@ def quickstart(state: State) -> int:
     """
     root = state.conf.options.quickstart_root.absolute()
     tox_ini = root / "tox.ini"
-    if tox_ini.exists() or tox_ini.is_symlink():  # a dangling link would make the write land at its target
-        print(f"{tox_ini} already exist, refusing to overwrite")  # ruff:ignore[print]  # terminal output
-        return 1
-    if root.is_dir():
-        with suppress(HandledError):  # raised when root holds no loadable tox configuration
-            print(  # ruff:ignore[print]  # terminal output
-                f"{discover_source(root, None).path} configures tox, refusing to create {tox_ini}",
-            )
-            return 1
     version = str(Version(__version__.split("+")[0]))
     text = f"""
         [tox]
@@ -90,10 +81,28 @@ def quickstart(state: State) -> int:
             pytest {{tty:--color=yes}} {{posargs}}
     """
     content = dedent(text).lstrip()
+    try:
+        refusal = _refusal(root, tox_ini)
+        if refusal is None:
+            root.mkdir(parents=True, exist_ok=True)
+            tox_ini.write_text(content, encoding="utf-8")
+    except OSError as exception:
+        refusal = f"could not create {tox_ini}: {exception.filename}: {exception.strerror}"
+    if refusal is not None:
+        print(refusal)  # ruff:ignore[print]  # terminal output
+        return 1
 
-    print(f"tox {__version__} quickstart utility, will create {tox_ini}:")  # ruff:ignore[print]  # terminal output
+    print(f"tox {__version__} quickstart utility, created {tox_ini}:")  # ruff:ignore[print]  # terminal output
     print(content, end="")  # ruff:ignore[print]  # terminal output
-
-    root.mkdir(parents=True, exist_ok=True)
-    tox_ini.write_text(content)
     return 0
+
+
+def _refusal(root: Path, tox_ini: Path) -> str | None:
+    if tox_ini.exists() or tox_ini.is_symlink():  # a dangling link would make the write land at its target
+        return f"{tox_ini} already exist, refusing to overwrite"
+    if (root.exists() or root.is_symlink()) and not root.is_dir():
+        return f"{root} is not a directory, refusing to create {tox_ini}"
+    if root.is_dir():
+        with suppress(HandledError):  # raised when root holds no loadable tox configuration
+            return f"{discover_source(root, None).path} configures tox, refusing to create {tox_ini}"
+    return None
