@@ -524,6 +524,37 @@ def test_ini_loader_factor_mixed_continuation(
     assert outcome == result
 
 
+@pytest.mark.parametrize(
+    ("env", "result"),
+    [
+        pytest.param("py312", "echo a ", id="dropped-continuation"),
+        pytest.param("py313", "echo a echo b", id="kept-continuation"),
+    ],
+)
+def test_ini_loader_trailing_backslash_when_last_continuation_is_dropped(
+    mk_ini_conf: Callable[[str], ConfigParser],
+    env: str,
+    result: str,
+    empty_config: Config,
+) -> None:
+    ini = dedent("""\
+        [tox]
+        envlist = py312,py313
+        [testenv]
+        commands =
+            echo a \\
+          py313: echo b
+        """)
+    loader = IniLoader(
+        section=IniSection(None, "testenv"),
+        parser=mk_ini_conf(ini),
+        overrides=[],
+        core_section=IniSection(None, "tox"),
+    )
+    outcome = loader.load_raw(key="commands", conf=empty_config, env_name=env)
+    assert outcome == result
+
+
 def test_generative_ranges_in_deps(tox_ini_conf: ToxIniCreator) -> None:
     config = tox_ini_conf(
         """

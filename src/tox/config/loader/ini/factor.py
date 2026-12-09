@@ -38,6 +38,8 @@ def filter_for_env(value: str, name: str | None) -> str:
     overall: list[str] = []
     active_continuation = False
     pending_skip = False
+    # a kept line ends an open continuation when the lines after it are all dropped factor lines
+    open_continuation_dropped = False
     for factors, content in expand_factors(value):
         if factors is None:
             if pending_skip and not active_continuation and not content.endswith("\\"):
@@ -45,14 +47,19 @@ def filter_for_env(value: str, name: str | None) -> str:
                 continue
             if content:
                 overall.append(content)
+                open_continuation_dropped = False
             active_continuation = content.endswith("\\") if content else active_continuation
             pending_skip = False
         elif any(all((a_name in current) ^ negate for a_name, negate in group) for group in factors):
             overall.append(content)
+            open_continuation_dropped = False
             active_continuation = content.endswith("\\")
             pending_skip = False
         else:
+            open_continuation_dropped = active_continuation
             pending_skip = content.endswith("\\")
+    if open_continuation_dropped and overall and overall[-1].endswith("\\"):
+        overall[-1] = overall[-1][:-1]
     return "\n".join(overall)
 
 
