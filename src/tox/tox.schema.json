@@ -11,7 +11,34 @@
   "type": "object",
   "properties": {
     "tox_root": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/tox_root"
+            },
+            "else": {
+              "$ref": "#/properties/tox_root"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "the root directory (where the configuration file is found)"
     },
     "toxinidir": {
@@ -20,7 +47,34 @@
       "deprecated": true
     },
     "work_dir": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/work_dir"
+            },
+            "else": {
+              "$ref": "#/properties/work_dir"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "working directory"
     },
     "toxworkdir": {
@@ -29,22 +83,127 @@
       "deprecated": true
     },
     "temp_dir": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/temp_dir"
+            },
+            "else": {
+              "$ref": "#/properties/temp_dir"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "a folder for temporary files (is not cleaned at start)"
     },
     "venv_redirect": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/venv_redirect"
+            },
+            "else": {
+              "$ref": "#/properties/venv_redirect"
+            },
+            "marker": false
+          }
+        }
+      ],
       "description": "(provisional) point a PEP-832 .venv redirect file at a tox environment, so editors can discover it; unset means on unless a tox environment lives at .venv"
     },
     "venv_redirect_env": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/venv_redirect_env"
+            },
+            "else": {
+              "$ref": "#/properties/venv_redirect_env"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "(provisional) the tox environment the .venv redirect file points at, picked automatically when unset"
     },
     "env_list": {
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/env_list_item"
-      },
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/env_list_item"
+          }
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/env_list"
+            },
+            "else": {
+              "$ref": "#/properties/env_list"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/list_replacement"
+        }
+      ],
       "description": "define environments to automatically run"
     },
     "envlist": {
@@ -53,14 +212,68 @@
       "deprecated": true
     },
     "base": {
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/subs"
-      },
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/subs"
+          }
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/base"
+            },
+            "else": {
+              "$ref": "#/properties/base"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/list_replacement"
+        }
+      ],
       "description": "inherit missing keys from these sections"
     },
     "min_version": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/min_version"
+            },
+            "else": {
+              "$ref": "#/properties/min_version"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "Define the minimal tox version required to run"
     },
     "minversion": {
@@ -69,28 +282,157 @@
       "deprecated": true
     },
     "provision_tox_env": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/provision_tox_env"
+            },
+            "else": {
+              "$ref": "#/properties/provision_tox_env"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "Name of the virtual environment used to provision a tox."
     },
     "requires": {
-      "type": "array",
-      "items": {
-        "$ref": "#/definitions/subs"
-      },
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/subs"
+          }
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/requires"
+            },
+            "else": {
+              "$ref": "#/properties/requires"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/list_replacement"
+        }
+      ],
       "description": "Dependencies the Python environment hosting tox must satisfy, provisioned when missing"
     },
     "labels": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "array",
-        "items": {
-          "$ref": "#/definitions/env_list_item"
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/env_list_item"
+                }
+              },
+              {
+                "$ref": "#/definitions/ref_replacement"
+              },
+              {
+                "type": "object",
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/replace_if"
+                  }
+                ],
+                "properties": {
+                  "then": {
+                    "$ref": "#/properties/labels/anyOf/0/additionalProperties"
+                  },
+                  "else": {
+                    "$ref": "#/properties/labels/anyOf/0/additionalProperties"
+                  },
+                  "marker": false
+                }
+              },
+              {
+                "$ref": "#/definitions/list_replacement"
+              }
+            ]
+          }
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/labels"
+            },
+            "else": {
+              "$ref": "#/properties/labels"
+            },
+            "marker": false
+          }
         }
-      },
+      ],
       "description": "core labels"
     },
     "ignore_base_python_conflict": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/ignore_base_python_conflict"
+            },
+            "else": {
+              "$ref": "#/properties/ignore_base_python_conflict"
+            },
+            "marker": false
+          }
+        }
+      ],
       "description": "do not raise error if the environment name conflicts with base python"
     },
     "ignore_basepython_conflict": {
@@ -99,11 +441,59 @@
       "deprecated": true
     },
     "skip_missing_interpreters": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/skip_missing_interpreters"
+            },
+            "else": {
+              "$ref": "#/properties/skip_missing_interpreters"
+            },
+            "marker": false
+          }
+        }
+      ],
       "description": "skip running missing interpreters"
     },
     "no_package": {
-      "type": "boolean",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/no_package"
+            },
+            "else": {
+              "$ref": "#/properties/no_package"
+            },
+            "marker": false
+          }
+        }
+      ],
       "description": "is there any packaging involved in this project"
     },
     "skipsdist": {
@@ -112,7 +502,34 @@
       "deprecated": true
     },
     "package_env": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/package_env"
+            },
+            "else": {
+              "$ref": "#/properties/package_env"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "tox environment used to package"
     },
     "isolated_build_env": {
@@ -121,7 +538,34 @@
       "deprecated": true
     },
     "package_root": {
-      "type": "string",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/properties/package_root"
+            },
+            "else": {
+              "$ref": "#/properties/package_root"
+            },
+            "marker": false
+          }
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        }
+      ],
       "description": "indicates where the packaging root file exists (historically setup.py file or pyproject.toml now)"
     },
     "setupdir": {
@@ -139,10 +583,44 @@
       },
       "properties": {
         "set_env": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "$ref": "#/definitions/set_env_table"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/set_env_item"
+                  }
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/set_env"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/set_env"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "environment variables to set when running commands in the tox environment"
         },
         "setenv": {
@@ -151,36 +629,198 @@
           "deprecated": true
         },
         "base": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/base"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/base"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "inherit missing keys from these sections"
         },
         "runner": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/runner"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/runner"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "the tox execute used to evaluate this environment"
         },
         "description": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/description"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/description"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "description attached to the tox environment"
         },
         "depends": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/env_list_item"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/env_list_item"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/depends"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/depends"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "tox environments that this environment depends on (must be run after those)"
         },
         "labels": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/labels"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/labels"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "labels attached to the tox environment"
         },
         "env_dir": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/env_dir"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/env_dir"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "directory assigned to the tox environment"
         },
         "envdir": {
@@ -189,7 +829,34 @@
           "deprecated": true
         },
         "env_tmp_dir": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/env_tmp_dir"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/env_tmp_dir"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "a folder that is always reset at the start of the run"
         },
         "envtmpdir": {
@@ -198,7 +865,34 @@
           "deprecated": true
         },
         "env_log_dir": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/env_log_dir"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/env_log_dir"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "a folder for logging where tox will put logs of tool invocation"
         },
         "envlogdir": {
@@ -207,26 +901,161 @@
           "deprecated": true
         },
         "suicide_timeout": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/suicide_timeout"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/suicide_timeout"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "timeout to allow process to exit before sending SIGINT"
         },
         "interrupt_timeout": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/interrupt_timeout"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/interrupt_timeout"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "timeout before sending SIGTERM after SIGINT"
         },
         "terminate_timeout": {
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/terminate_timeout"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/terminate_timeout"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "timeout before sending SIGKILL after SIGTERM"
         },
         "platform": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/platform"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/platform"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "run on platforms that match this regular expression (empty means any platform)"
         },
         "pass_env": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/pass_env"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/pass_env"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "environment variables to pass on to the tox environment"
         },
         "passenv": {
@@ -235,131 +1064,533 @@
           "deprecated": true
         },
         "disallow_pass_env": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/disallow_pass_env"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/disallow_pass_env"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "environment variable patterns to exclude after pass_env glob expansion"
         },
         "parallel_show_output": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/parallel_show_output"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/parallel_show_output"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "if set to True the content of the output will always be shown  when running in parallel mode"
         },
         "recreate": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/recreate"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/recreate"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "always recreate virtual environment if this option is true, otherwise leave it up to tox"
         },
         "allowlist_externals": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/allowlist_externals"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/allowlist_externals"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "external command glob to allow calling"
         },
         "list_dependencies_command": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/list_dependencies_command"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/list_dependencies_command"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "command used to list installed packages"
         },
         "pip_pre": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/pip_pre"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/pip_pre"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "install the latest available pre-release (alpha/beta/rc) of dependencies without a specified version"
         },
         "install_command": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/install_command"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/install_command"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "command used to install packages"
         },
         "constraints": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/constraints"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/constraints"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "constraints to apply to installed python dependencies"
         },
         "constrain_package_deps": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/constrain_package_deps"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/constrain_package_deps"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "If true, apply constraints during install_package_deps."
         },
         "use_frozen_constraints": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/use_frozen_constraints"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/use_frozen_constraints"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "Use the exact versions of installed deps as constraints, otherwise use the listed deps."
         },
         "commands_pre": {
-          "type": "array",
-          "items": {
-            "oneOf": [
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/definitions/subs"
-                }
-              },
-              {
-                "$ref": "#/definitions/replace_object"
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/subs"
+                    }
+                  },
+                  {
+                    "$ref": "#/definitions/replace_object"
+                  }
+                ]
               }
-            ]
-          },
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/commands_pre"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/commands_pre"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "the commands to be called before testing"
         },
         "commands": {
-          "type": "array",
-          "items": {
-            "oneOf": [
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/definitions/subs"
-                }
-              },
-              {
-                "$ref": "#/definitions/replace_object"
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/subs"
+                    }
+                  },
+                  {
+                    "$ref": "#/definitions/replace_object"
+                  }
+                ]
               }
-            ]
-          },
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/commands"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/commands"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "the commands to be called for testing"
         },
         "commands_post": {
-          "type": "array",
-          "items": {
-            "oneOf": [
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/definitions/subs"
-                }
-              },
-              {
-                "$ref": "#/definitions/replace_object"
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/subs"
+                    }
+                  },
+                  {
+                    "$ref": "#/definitions/replace_object"
+                  }
+                ]
               }
-            ]
-          },
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/commands_post"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/commands_post"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "the commands to be called after testing"
         },
         "interrupt_post_commands": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/interrupt_post_commands"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/interrupt_post_commands"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "run commands_post even after interrupt (SIGINT), allow second interrupt to cancel"
         },
         "recreate_commands": {
-          "type": "array",
-          "items": {
-            "oneOf": [
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/definitions/subs"
-                }
-              },
-              {
-                "$ref": "#/definitions/replace_object"
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/subs"
+                    }
+                  },
+                  {
+                    "$ref": "#/definitions/replace_object"
+                  }
+                ]
               }
-            ]
-          },
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/recreate_commands"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/recreate_commands"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "commands to run before the environment is removed during recreation (e.g. cache cleanup)"
         },
         "change_dir": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/change_dir"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/change_dir"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "change to this working directory when executing the test command"
         },
         "changedir": {
@@ -368,64 +1599,277 @@
           "deprecated": true
         },
         "args_are_paths": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/args_are_paths"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/args_are_paths"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "if True rewrite relative posargs paths from cwd to change_dir"
         },
         "ignore_errors": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/ignore_errors"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/ignore_errors"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "when executing the commands keep going even if a sub-command exits with non-zero exit code"
         },
         "commands_retry": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "number of times to retry a failed command (0 means no retries)"
-        },
-        "ignore_outcome": {
-          "type": "boolean",
-          "description": "if set to true a failing result of this testenv will not make tox fail (instead just warn)"
-        },
-        "fail_fast": {
-          "type": "boolean",
-          "description": "if set to true, tox will stop executing remaining environments when this environment fails"
-        },
-        "default_base_python": {
-          "oneOf": [
+          "anyOf": [
             {
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/subs"
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/commands_retry"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/commands_retry"
+                },
+                "marker": false
               }
             },
             {
-              "type": "string"
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
+          "description": "number of times to retry a failed command (0 means no retries)"
+        },
+        "ignore_outcome": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/ignore_outcome"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/ignore_outcome"
+                },
+                "marker": false
+              }
+            }
+          ],
+          "description": "if set to true a failing result of this testenv will not make tox fail (instead just warn)"
+        },
+        "fail_fast": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/fail_fast"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/fail_fast"
+                },
+                "marker": false
+              }
+            }
+          ],
+          "description": "if set to true, tox will stop executing remaining environments when this environment fails"
+        },
+        "default_base_python": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/subs"
+                  }
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/default_base_python"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/default_base_python"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
             }
           ],
           "description": "fallback python interpreter used when no factor or explicit base_python is defined"
         },
         "base_python_file": {
-          "oneOf": [
+          "anyOf": [
             {
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/subs"
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/subs"
+                  }
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/base_python_file"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/base_python_file"
+                },
+                "marker": false
               }
             },
             {
-              "type": "string"
+              "$ref": "#/definitions/text_replacement"
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
             }
           ],
           "description": "file(s) containing the Python version to use (e.g. .python-version), first one found wins; used when base_python is not explicitly set and the env name has no Python factor"
         },
         "base_python": {
-          "oneOf": [
+          "anyOf": [
             {
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/subs"
+              "oneOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/subs"
+                  }
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/base_python"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/base_python"
+                },
+                "marker": false
               }
             },
             {
-              "type": "string"
+              "$ref": "#/definitions/text_replacement"
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
             }
           ],
           "description": "environment identifier for python, first one found wins"
@@ -436,60 +1880,243 @@
           "deprecated": true
         },
         "deps": {
-          "oneOf": [
+          "anyOf": [
             {
-              "type": "string"
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/subs"
+                  }
+                }
+              ]
             },
             {
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/subs"
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/deps"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/deps"
+                },
+                "marker": false
               }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
             }
           ],
           "description": "python dependencies with optional version specifiers, as specified by PEP-440"
         },
         "dependency_groups": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/dependency_groups"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/dependency_groups"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "dependency groups to install of the target package"
         },
         "extras": {
-          "type": "array",
-          "items": {
-            "$ref": "#/definitions/subs"
-          },
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/extras"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/extras"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
+            }
+          ],
           "description": "extras to install of the target package"
         },
         "pylock": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/pylock"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/pylock"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "PEP 751 pylock.toml lock file path to install locked dependencies from"
         },
         "extra_setup_commands": {
-          "type": "array",
-          "items": {
-            "oneOf": [
-              {
-                "type": "array",
-                "items": {
-                  "$ref": "#/definitions/subs"
-                }
-              },
-              {
-                "$ref": "#/definitions/replace_object"
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/definitions/subs"
+                    }
+                  },
+                  {
+                    "$ref": "#/definitions/replace_object"
+                  }
+                ]
               }
-            ]
-          },
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/extra_setup_commands"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/extra_setup_commands"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "commands to execute after setup (deps and package install) but before test commands"
         },
         "skip_missing_interpreters": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/skip_missing_interpreters"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/skip_missing_interpreters"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "override core skip_missing_interpreters for this environment"
         },
         "system_site_packages": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/system_site_packages"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/system_site_packages"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "create virtual environments that also have access to globally installed packages."
         },
         "sitepackages": {
@@ -498,7 +2125,31 @@
           "deprecated": true
         },
         "always_copy": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/always_copy"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/always_copy"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "force virtualenv to always copy rather than symlink"
         },
         "alwayscopy": {
@@ -507,19 +2158,118 @@
           "deprecated": true
         },
         "download": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/download"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/download"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "true if you want virtualenv to upgrade pip/wheel/setuptools to the latest version"
         },
         "virtualenv_spec": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/virtualenv_spec"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/virtualenv_spec"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "PEP 440 version spec for virtualenv (e.g. virtualenv<20.22.0). When set, tox bootstraps this version in an isolated environment and runs it via subprocess, enabling Python versions incompatible with the installed virtualenv. Left empty it is derived automatically: tox pins an older virtualenv only when the installed one can no longer create the targeted Python version."
         },
         "skip_install": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/skip_install"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/skip_install"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "skip installation"
         },
         "use_develop": {
-          "type": "boolean",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/use_develop"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/use_develop"
+                },
+                "marker": false
+              }
+            }
+          ],
           "description": "use develop mode"
         },
         "usedevelop": {
@@ -528,11 +2278,65 @@
           "deprecated": true
         },
         "package": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/package"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/package"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "package installation mode - wheel | sdist | sdist-wheel | editable | editable-legacy | deps-only | skip | external "
         },
         "package_env": {
-          "type": "string",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/definitions/ref_replacement"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/properties/env_run_base/properties/package_env"
+                },
+                "else": {
+                  "$ref": "#/properties/env_run_base/properties/package_env"
+                },
+                "marker": false
+              }
+            },
+            {
+              "$ref": "#/definitions/text_replacement"
+            }
+          ],
           "description": "tox environment used to package"
         }
       },
@@ -608,17 +2412,7 @@
           "type": "string"
         },
         "default": {
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "array",
-              "items": {
-                "$ref": "#/definitions/subs"
-              }
-            }
-          ]
+          "$ref": "#/definitions/text_value"
         },
         "extend": {
           "type": "boolean"
@@ -707,18 +2501,21 @@
           "const": "glob"
         },
         "pattern": {
-          "type": "string"
+          "$ref": "#/definitions/text_value"
         },
         "default": {
-          "oneOf": [
+          "anyOf": [
             {
-              "type": "string"
+              "$ref": "#/definitions/text_value"
             },
             {
               "type": "array",
               "items": {
                 "$ref": "#/definitions/subs"
               }
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
             }
           ]
         },
@@ -753,6 +2550,422 @@
       },
       "required": ["replace", "condition", "then"],
       "additionalProperties": false
+    },
+    "ref_replacement": {
+      "description": "substitute the value of another configuration key",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/definitions/replace_ref"
+        }
+      ],
+      "properties": {
+        "marker": false
+      }
+    },
+    "text_replacement": {
+      "description": "a replacement that yields text",
+      "type": "object",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/replace_env"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_glob"
+            }
+          ],
+          "properties": {
+            "extend": {
+              "const": false
+            }
+          }
+        }
+      ],
+      "properties": {
+        "marker": false
+      }
+    },
+    "list_replacement": {
+      "description": "a replacement that yields a list of strings",
+      "type": "object",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/replace_posargs"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_glob"
+            }
+          ],
+          "properties": {
+            "extend": {
+              "const": true
+            }
+          },
+          "required": ["extend"]
+        }
+      ],
+      "properties": {
+        "marker": false
+      }
+    },
+    "text_value": {
+      "description": "text, or a replacement that tox resolves to text first",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/replace_env"
+            },
+            {
+              "$ref": "#/definitions/replace_ref"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_glob"
+                }
+              ],
+              "properties": {
+                "extend": {
+                  "const": false
+                }
+              }
+            },
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "marker": false
+          }
+        }
+      ]
+    },
+    "set_env_value": {
+      "description": "a set_env variable: text, a replacement resolved when read, or a marked value",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/set_env_replace_env"
+        },
+        {
+          "$ref": "#/definitions/replace_ref"
+        },
+        {
+          "$ref": "#/definitions/set_env_replace_glob"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/definitions/set_env_value"
+            },
+            "else": {
+              "$ref": "#/definitions/set_env_value"
+            },
+            "marker": {
+              "const": ""
+            }
+          }
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/definitions/set_env_text"
+            },
+            "else": {
+              "$ref": "#/definitions/set_env_text"
+            },
+            "marker": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["marker"]
+        },
+        {
+          "type": "object",
+          "description": "a value set only where the marker holds",
+          "properties": {
+            "value": {
+              "$ref": "#/definitions/set_env_text"
+            },
+            "marker": {
+              "type": "string"
+            }
+          },
+          "required": ["value"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "set_env_replace_env": {
+      "type": "object",
+      "description": "substitute the value of an environment variable",
+      "properties": {
+        "replace": {
+          "const": "env"
+        },
+        "name": {
+          "type": "string"
+        },
+        "default": {
+          "$ref": "#/definitions/set_env_text"
+        },
+        "extend": {
+          "type": "boolean"
+        },
+        "marker": {
+          "type": "string"
+        }
+      },
+      "required": ["replace", "name"],
+      "additionalProperties": false
+    },
+    "set_env_text": {
+      "description": "unmarked text in set_env",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/set_env_replace_env"
+            },
+            {
+              "$ref": "#/definitions/replace_ref"
+            },
+            {
+              "$ref": "#/definitions/set_env_replace_glob"
+            },
+            {
+              "type": "object",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/replace_if"
+                }
+              ],
+              "properties": {
+                "then": {
+                  "$ref": "#/definitions/set_env_text"
+                },
+                "else": {
+                  "$ref": "#/definitions/set_env_text"
+                }
+              }
+            }
+          ],
+          "properties": {
+            "marker": {
+              "const": ""
+            }
+          }
+        }
+      ]
+    },
+    "set_env_replace_glob": {
+      "type": "object",
+      "description": "substitute matches of a filesystem glob pattern",
+      "properties": {
+        "replace": {
+          "const": "glob"
+        },
+        "pattern": {
+          "$ref": "#/definitions/set_env_text"
+        },
+        "default": {
+          "$ref": "#/definitions/set_env_text"
+        },
+        "extend": {
+          "type": "boolean"
+        },
+        "marker": {
+          "type": "string"
+        }
+      },
+      "required": ["replace", "pattern"],
+      "additionalProperties": false
+    },
+    "set_env_table": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/definitions/set_env_value"
+      },
+      "not": {
+        "type": "object",
+        "properties": {
+          "replace": {
+            "enum": [
+              "env",
+              "ref",
+              "posargs",
+              "glob",
+              "if"
+            ]
+          }
+        },
+        "required": ["replace"]
+      }
+    },
+    "set_env_ref": {
+      "type": "object",
+      "description": "the set_env of another configuration section",
+      "properties": {
+        "replace": {
+          "const": "ref"
+        },
+        "of": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/subs"
+              }
+            }
+          ]
+        },
+        "extend": {
+          "type": "boolean"
+        }
+      },
+      "required": ["replace", "of"],
+      "additionalProperties": false
+    },
+    "set_env_item": {
+      "description": "a set_env list entry: a table, or a replacement that yields tables",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/set_env_table"
+        },
+        {
+          "$ref": "#/definitions/set_env_ref"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/set_env_entry"
+            }
+          ],
+          "properties": {
+            "extend": {
+              "const": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/set_env_entries"
+            }
+          ],
+          "properties": {
+            "extend": {
+              "const": true
+            }
+          },
+          "required": ["extend"]
+        }
+      ]
+    },
+    "set_env_entry": {
+      "description": "what a set_env list entry without extend resolves to: one table",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/set_env_table"
+        },
+        {
+          "$ref": "#/definitions/set_env_ref"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/definitions/set_env_entry"
+            },
+            "else": {
+              "$ref": "#/definitions/set_env_entry"
+            },
+            "marker": false
+          }
+        }
+      ]
+    },
+    "set_env_entries": {
+      "description": "what a set_env list entry with extend = true resolves to: a list of entries",
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/set_env_item"
+          }
+        },
+        {
+          "const": "",
+          "description": "an empty branch, which adds nothing"
+        },
+        {
+          "$ref": "#/definitions/set_env_ref"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/definitions/set_env_entries"
+            },
+            "else": {
+              "$ref": "#/definitions/set_env_entries"
+            },
+            "marker": false
+          }
+        }
+      ]
     },
     "replace_object": {
       "description": "any of the table-form replacements; usable wherever a list item can be a replacement",
