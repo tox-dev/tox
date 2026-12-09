@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from packaging.version import Version
+from virtualenv.info import fs_supports_symlink
 
 from tox.version import version as __version__
 
@@ -54,7 +55,7 @@ def test_quickstart_refuse(tox_project: ToxProjectCreator) -> None:
     assert "tox.ini already exist, refusing to overwrite" in outcome.out
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
+@pytest.mark.skipif(not fs_supports_symlink(), reason="creating symlinks needs privileges")
 def test_quickstart_refuse_dangling_tox_ini_symlink(tox_project: ToxProjectCreator) -> None:
     project = tox_project({})
     root = project.path / "demo"
@@ -66,9 +67,25 @@ def test_quickstart_refuse_dangling_tox_ini_symlink(tox_project: ToxProjectCreat
 
     assert (outcome.code, outcome.out.splitlines()[-1], outside.exists()) == (
         1,
-        f"{root / 'tox.ini'} already exist, refusing to overwrite",
+        f"{root / 'tox.ini'} is a symbolic link, refusing to overwrite",
         False,
     )
+
+
+@pytest.mark.skipif(not fs_supports_symlink(), reason="creating symlinks needs privileges")
+def test_quickstart_refuse_tox_ini_symlink_loop(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({})
+    root = project.path / "demo"
+    root.mkdir()
+    (root / "tox.ini").symlink_to(root / "tox.ini")
+
+    outcome = project.run("q", str(root))
+
+    assert (outcome.code, outcome.out.splitlines()[-1]) == (
+        1,
+        f"{root / 'tox.ini'} is a symbolic link, refusing to overwrite",
+    )
+    assert "Traceback" not in outcome.err, outcome.err
 
 
 @pytest.mark.parametrize(
