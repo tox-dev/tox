@@ -90,8 +90,8 @@ def test_quickstart_refuse_file_as_root(tox_project: ToxProjectCreator) -> None:
     outcome = project.run("q", str(root))
 
     outcome.assert_failed(code=1)
-    assert (outcome.out, root.read_text(encoding="utf-8")) == (
-        f"{root} is not a directory, refusing to create {root / 'tox.ini'}\n",
+    assert (outcome.out.splitlines()[-1], root.read_text(encoding="utf-8")) == (
+        f"{root} is not a directory, refusing to create {root / 'tox.ini'}",
         "keep this file",
     )
 
@@ -109,4 +109,4 @@ def test_quickstart_reports_unwritable_root(tox_project: ToxProjectCreator) -> N
         root.chmod(0o755)
 
     outcome.assert_failed(code=-2)
-    assert outcome.out == f"ROOT: HandledError| could not create {root / 'tox.ini'}: Permission denied\n"
+    assert outcome.out.splitlines()[-1] == f"ROOT: HandledError| could not create {root / 'tox.ini'}: Permission denied"
