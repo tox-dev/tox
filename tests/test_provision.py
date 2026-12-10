@@ -716,6 +716,65 @@ def test_provision_acquires_file_lock(tox_project: ToxProjectCreator) -> None:
     assert lock_held_during_provision.get("held") is True
 
 
+@pytest.mark.parametrize(
+    ("files", "args", "removed"),
+    [
+        pytest.param({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"}, (), False, id="default"),
+        pytest.param({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"}, ("-r",), True, id="flag"),
+        pytest.param(
+            {"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip\n[testenv:.tox]\nrecreate = true"},
+            (),
+            True,
+            id="ini-setting",
+        ),
+        pytest.param(
+            {"tox.toml": 'requires = ["tox<4.14"]\n[env_run_base]\npackage = "skip"\n[env.".tox"]\nrecreate = true'},
+            (),
+            True,
+            id="toml-setting",
+        ),
+        pytest.param(
+            {"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip\nrecreate = true"},
+            (),
+            False,
+            id="run-base-setting-not-inherited",
+        ),
+        pytest.param(
+            {"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip\n[testenv:.tox]\nrecreate = false"},
+            ("-r",),
+            False,
+            id="setting-over-flag",
+        ),
+        pytest.param(
+            {"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"},
+            ("-r", "--no-recreate-provision"),
+            False,
+            id="flag-no-recreate-provision",
+        ),
+        pytest.param(
+            {"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip\n[testenv:.tox]\nrecreate = true"},
+            ("--no-recreate-provision",),
+            False,
+            id="setting-no-recreate-provision",
+        ),
+    ],
+)
+def test_provision_recreate(
+    tox_project: ToxProjectCreator, files: dict[str, str], args: tuple[str, ...], removed: bool
+) -> None:
+    project = tox_project(files)
+    marker: Final[Path] = project.path / ".tox" / ".tox" / "marker"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("marker")
+    project.patch_execute(lambda _request: 0)
+
+    result = project.run("r", *args)
+
+    result.assert_success()
+    assert (f"remove tox env folder {marker.parent}" in result.out) is removed
+    assert marker.exists() is not removed
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
 @pytest.mark.parametrize("target_files", [pytest.param(("keep",), id="existing"), pytest.param((), id="dangling")])
 def test_provision_recreate_replaces_env_link_without_touching_target(
