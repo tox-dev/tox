@@ -384,15 +384,19 @@ def test_label_select_via_env_var(
 @pytest.mark.parametrize(
     ("env_var", "value"),
     [
+        pytest.param("TOX_USER_CONFIG_FILE", "user.ini", id="user-config"),
         pytest.param("TOX_LABELS", "check", id="labels"),
         pytest.param("TOX_FACTORS", "a", id="factors"),
     ],
 )
-def test_cli_env_wins_over_group_selection_from_env_var(
+def test_cli_env_wins_over_group_selection_defaults(
     tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, env_var: str, value: str
 ) -> None:
     monkeypatch.setenv(env_var, value)
-    project = tox_project({"tox.ini": "[tox]\nenv_list = a, lint\n[testenv:lint]\nlabels = check\n[testenv:docs]\n"})
+    project = tox_project({
+        "tox.ini": "[tox]\nenv_list = a, lint\n[testenv:lint]\nlabels = check\n[testenv:docs]\n",
+        "user.ini": "[tox]\nlabels = check\nfactors = a\n",
+    })
 
     outcome = project.run("c", "-e", "docs", "-k", "env_name")
 

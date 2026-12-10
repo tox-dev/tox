@@ -1,2 +1,2 @@
-An explicit ``-e`` now selects the environments it names when ``TOX_LABELS`` or ``TOX_FACTORS`` is set, or the user
-configuration file sets ``labels`` or ``factors``; tox used to run the label or factor selection instead.
+An explicit ``-e`` now overrides ``TOX_LABELS``, ``TOX_FACTORS`` and the ``labels`` and ``factors`` defaults in the user
+configuration file.
