@@ -4,9 +4,11 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "pathlib",
+    "tox.config.loader.memory",
     "tox.config.types",
     "tox.report",
     "tox.session.env_select",
+    "tox.util.typing_compat",
     f"{__spec__.parent}.run.common",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.run.sequential",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -62,29 +64,28 @@ def exec_(state: State) -> int:
     if not (pos_args := state.conf.pos_args(None)) or not Command(list(pos_args)).args:
         msg = "You must specify a command as positional arguments, use -- <command>"
         raise HandledError(msg)
-    conf = state.envs[envs[0]].conf
-    conf.loaders.insert(0, _ExecLoader(state.conf, conf.get("change_dir", Path) if conf["args_are_paths"] else None))
-    return run_sequential(state)
+    env_conf = state.envs[envs[0]].conf
+    change_dir = env_conf.get("change_dir", Path) if env_conf["args_are_paths"] else None
 
+    class ExecLoader(MemoryLoader):
+        @override
+        def load_raw(
+            self, key: str, conf: Config | None, env_name: str | None
+        ) -> object:  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
+            if key != "commands":
+                return super().load_raw(key, conf, env_name)
+            # read after setup like {posargs} in a run: setup may replace a symlinked change_dir the paths start from
+            return [Command(list(state.conf.pos_args(change_dir, program_first=True) or ()))]
 
-class _ExecLoader(MemoryLoader):
-    def __init__(self, conf: Config, change_dir: Path | None) -> None:
-        super().__init__(  # these configuration values are loaded from in-memory always (no file conf)
+    env_conf.loaders.insert(
+        0,
+        ExecLoader(  # these configuration values are loaded from in-memory always (no file conf)
             commands_pre=[],
             commands=[],
             commands_post=[],
             # the one-off command runs once and its exit code is the result, whatever the environment's own run does
             commands_retry=0,
             ignore_outcome=False,
-        )
-        self._conf = conf
-        self._change_dir = change_dir
-
-    @override
-    def load_raw(
-        self, key: str, conf: Config | None, env_name: str | None
-    ) -> object:  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
-        if key != "commands":
-            return super().load_raw(key, conf, env_name)
-        # read after setup like {posargs} in a run: setup may replace a symlinked change_dir the paths are relative to
-        return [Command(list(self._conf.pos_args(self._change_dir, program_first=True) or ()))]
+        ),
+    )
+    return run_sequential(state)
