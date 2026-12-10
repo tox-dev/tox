@@ -31,7 +31,8 @@ class Source(ABC):
     FILENAME = ""
 
     def __init__(self, path: Path) -> None:
-        self.path: Path = path  #: the path to the configuration source
+        # -c and --root take paths relative to where tox starts, but commands run in change_dir
+        self.path: Path = path.absolute()  #: the path to the configuration source
 
     @override
     def __repr__(self) -> str:

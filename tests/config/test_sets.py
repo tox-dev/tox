@@ -226,6 +226,25 @@ def test_config_core_dirs_are_relative_to_conf(tox_project: ToxProjectCreator, k
     assert result.state.conf.core[key] == project.path / path
 
 
+@pytest.mark.parametrize(
+    ("flag", "value", "files"),
+    [
+        pytest.param("-c", "{name}/tox.ini", {"tox.ini": "[tox]"}, id="conf-file"),
+        pytest.param("-c", "{name}", {"tox.ini": "[tox]"}, id="conf-dir"),
+        pytest.param("--root", "{name}", {}, id="root-no-conf"),
+    ],
+)
+def test_config_file_path_is_absolute(
+    tox_project: ToxProjectCreator, flag: str, value: str, files: dict[str, str]
+) -> None:
+    project: Final[ToxProject] = tox_project(files)
+    result: Final[ToxRunOutcome] = project.run(
+        "c", "--core", flag, value.format(name=project.path.name), from_cwd=project.path.parent
+    )
+    result.assert_success()
+    assert result.state.conf.core["config_file_path"] == project.path / "tox.ini"
+
+
 def test_config_work_dir_substitutions(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
     project = tox_project({"tox.toml": 'work_dir = "{home}/.local/state/tox/{tox_root_name}"'})
     home = project.path.parent / "home"
