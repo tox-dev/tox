@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -371,12 +370,15 @@ def test_legacy_force_dep_matches_normalized_name(tox_project: ToxProjectCreator
         pytest.param(
             ["helper>=1", "--only-binary helper"], ["helper<2", "--only-binary", "helper"], id="listed-with-option"
         ),
+        pytest.param(["--pre", "helper>=1"], ["helper<2", "--pre"], id="option-before-requirement"),
+        pytest.param(["helper", "helper>=1"], ["helper<2", "helper<2"], id="listed-twice"),
     ],
 )
-def test_legacy_force_dep_keeps_option_value(
+def test_legacy_force_dep_replaces_requirements_only(
     tox_project: ToxProjectCreator, deps: list[str], expected: list[str]
 ) -> None:
-    proj = tox_project({"tox.toml": f'[env_run_base]\npackage = "skip"\ndeps = {json.dumps(deps)}'})
+    deps_lines = "\n    ".join(deps)
+    proj = tox_project({"tox.ini": f"[testenv]\npackage = skip\ndeps =\n    {deps_lines}"})
     execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
     proj.run("le", "-e", "py", "--force-dep", "helper<2").assert_success()
 

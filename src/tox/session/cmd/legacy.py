@@ -186,8 +186,8 @@ def _handle_legacy_only_flags(option: Parsed, envs: EnvSelector) -> None:
 
 
 def _force_root_deps(env_conf: EnvConfigSet, forced: dict[NormalizedName, Requirement]) -> None:
-    to_force = forced.copy()
     as_root_args = env_conf.get("deps", PythonDeps).as_root_args
+    replaced: set[NormalizedName] = set()
     for at, entry in enumerate(as_root_args):
         # plain requirements sort first; after them come editables, options and option values that can read as a name
         if entry.startswith("-"):
@@ -196,6 +196,7 @@ def _force_root_deps(env_conf: EnvConfigSet, forced: dict[NormalizedName, Requir
             req = Requirement(entry)
         except InvalidRequirement:
             continue
-        if (name := canonicalize_name(req.name)) in to_force:
-            as_root_args[at] = str(to_force.pop(name))
-    as_root_args.extend(str(v) for v in to_force.values())
+        if (name := canonicalize_name(req.name)) in forced:
+            as_root_args[at] = str(forced[name])
+            replaced.add(name)
+    as_root_args.extend(str(forced_req) for name, forced_req in forced.items() if name not in replaced)
