@@ -48,6 +48,9 @@ def test_inline_tox_py(tox_project: ToxProjectCreator) -> None:
         pytest.param(("list", "-lc", "{directory}"), id="conf-directory-in-unknown-cluster"),
         pytest.param(("list", "-lqc", "{operator}"), id="conf-after-known-flag-in-unknown-cluster"),
         pytest.param(("list", "-zc."), id="current-directory-conf-in-unknown-cluster"),
+        pytest.param(("list", "-yZc", "{operator}"), id="conf-after-two-unknown-letters"),
+        pytest.param(("list", "-Zyc", "{operator}"), id="conf-after-two-unknown-letters-reversed"),
+        pytest.param(("quickstart", "-zc", "q"), id="plugin-value-c-before-positional"),
     ],
 )
 def test_inline_rejects_unselected_plugin(inline_project: ToxProject, tmp_path: Path, args: tuple[str, ...]) -> None:
@@ -103,6 +106,15 @@ def test_inline_option_joined_value_loads_plugin(
         (inline_project.path / name).mkdir()
 
     inline_project.run("list", f"-z{value}").assert_success()
+
+    assert (inline_project.path / "imported").read_text() == "yes"
+
+
+@pytest.mark.parametrize("option", [pytest.param(("-z", "c"), id="spaced"), pytest.param(("-z=c",), id="equals")])
+def test_inline_option_value_c_before_positional_loads_plugin(
+    inline_project: ToxProject, option: tuple[str, ...]
+) -> None:
+    inline_project.run("quickstart", *option, "q").assert_success()
 
     assert (inline_project.path / "imported").read_text() == "yes"
 

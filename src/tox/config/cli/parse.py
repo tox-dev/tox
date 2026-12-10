@@ -201,19 +201,40 @@ def _selector_in_unknown_cluster(
             (word for word in unknown if word.startswith("-") and not word.startswith("--") and arg.endswith(word[1:])),
             key=len,
         )
-        if not (rest := arg[len(arg) - len(tail) + 2 :]):
-            continue
+        if _cluster_selects(parser, parsed, arg[len(arg) - len(tail) + 2 :], args[at + 1 :], dests):
+            return True
+    return False
+
+
+def _cluster_selects(
+    parser: ToxParser, parsed: Parsed, rest: str, following: Sequence[str], dests: Iterable[str]
+) -> bool:
+    next_word: Final[Path | None] = Path(following[0]) if following else None
+    # Later letters may be plugin flags too, -yZc OTHER; past the first one only the next word counts as the value,
+    # since a joined path there, -zsrc/c/file, is far more likely the first letter's value.
+    for skip in range(len(rest)):
+        if skip and not _may_be_flag(parser, parsed.command, rest[skip - 1]):
+            break
         with suppress(SystemExit):
-            cluster = parser.parse_known_args([parsed.command, f"-{rest}", *args[at + 1 :]])[0]
-            following = Path(args[at + 1]) if at + 1 < len(args) else None
+            cluster = parser.parse_known_args([parsed.command, f"-{rest[skip:]}", *following])[0]
             if any(
                 (value := getattr(cluster, dest)) is not None
                 and value != getattr(parsed, dest)
-                and (value == following or _path_shaped(rest, value))
+                and (value == next_word or (not skip and _path_shaped(rest, value)))
                 for dest in dests
             ):
                 return True
     return False
+
+
+def _may_be_flag(parser: ToxParser, command: str, letter: str) -> bool:
+    if not letter.isalpha():
+        return False
+    try:
+        parser.parse_known_args([command, f"-{letter}"])
+    except SystemExit:  # a known option that takes a value
+        return False
+    return True
 
 
 def _path_shaped(text: str, value: Path) -> bool:
