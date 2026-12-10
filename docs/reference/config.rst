@@ -1937,8 +1937,11 @@ Python options
           [testenv:mypy]
           base_python_file = .python-version, .python-version-default
 
-    That line must be a Python version specifier, such as ``3.13``, ``3.13.1``, ``pypy3.10`` or ``3.14t``. Interpreter
-    paths, program names and the ``system`` keyword are rejected.
+    That line must be a Python version specifier, such as ``3.13``, ``3.13.1``, ``pypy3.10`` or ``3.14t``. After the
+    version, only a debug build flag (``d``, ``-dbg``), the bitness (``-64``) and a CPU architecture (``-arm64``) may
+    follow, as in ``3.13-64-x86_64``. The architecture must be a common one, such as ``x86_64``, ``arm64`` or
+    ``ppc64le``, or the machine tox runs on. Interpreter paths, program names such as ``python3-config``, PEP 440
+    specifiers such as ``>=3.12`` and the ``system`` keyword are rejected.
     A version line may contain at most 1024 characters. Comment and blank lines can be longer.
 
 .. conf::

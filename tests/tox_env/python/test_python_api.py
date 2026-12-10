@@ -1080,8 +1080,15 @@ def test_base_python_file_long_ignored_line(tox_project: ToxProjectCreator, igno
         pytest.param("bin/python3\n", id="relative-path"),
         pytest.param("/usr/bin/python3\n", id="absolute-path"),
         pytest.param("evil\n", id="program-name"),
+        pytest.param("python3-config\n", id="program-name-with-version"),
+        pytest.param("python3.12-64-config\n", id="program-name-with-version-and-bitness"),
         pytest.param("system\n", id="no-version"),
+        pytest.param("1234567890\n", id="number"),
+        pytest.param("1234567890-arm64\n", id="number-with-architecture"),
+        pytest.param("3.12-dev\n", id="unknown-suffix"),
         pytest.param("https://user:ghp_SECRET@github.com\n", id="secret-not-echoed"),
+        pytest.param("<settings><password>SECRET</password></settings>\n", id="markup-not-echoed"),
+        pytest.param("cpython==SECRET\n", id="malformed-specifier-not-echoed"),
     ],
 )
 def test_base_python_file_rejects_non_version(tox_project: ToxProjectCreator, content: str) -> None:
@@ -1103,6 +1110,12 @@ def test_base_python_file_rejects_non_version(tox_project: ToxProjectCreator, co
         pytest.param("cpython3.13t", id="free-threaded"),
         pytest.param("3.14t", id="free-threaded-no-implementation"),
         pytest.param("PyPy3.10", id="case-insensitive-implementation"),
+        pytest.param("3.13d", id="debug"),
+        pytest.param("3.13-dbg", id="debug-dash"),
+        pytest.param("3.12-amd64", id="architecture-alias"),
+        pytest.param("3.12-ARM64", id="case-insensitive-architecture"),
+        pytest.param("3.12-armv7l", id="architecture-32-bit-arm"),
+        pytest.param("cpython3.12-64-arm64", id="bitness-and-architecture"),
     ],
 )
 def test_base_python_file_accepts_version_spec(tox_project: ToxProjectCreator, value: str) -> None:
@@ -1110,6 +1123,23 @@ def test_base_python_file_accepts_version_spec(tox_project: ToxProjectCreator, v
     result: Final[ToxRunOutcome] = project.run("c", "-e", "mypy", "-k", "base_python")
     result.assert_success()
     assert f"base_python = {value}\n" in result.out
+
+
+@pytest.mark.parametrize(
+    ("value", "accepted"),
+    [
+        pytest.param("3.12-mips64", True, id="host-architecture"),
+        pytest.param("3.12-MIPS64", True, id="host-architecture-case-insensitive"),
+        pytest.param("3.12-dev", False, id="other-suffix"),
+    ],
+)
+def test_base_python_file_host_architecture(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str, accepted: bool
+) -> None:
+    monkeypatch.setattr("platform.machine", lambda: "mips64")
+    project: Final[ToxProject] = tox_project({"tox.ini": _BASE_PYTHON_FILE_INI, ".python-version": f"{value}\n"})
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "mypy", "-k", "base_python", raise_on_config_fail=False)
+    assert (f"base_python = {value}\n" in result.out) is accepted
 
 
 def test_base_python_file_conflict(tox_project: ToxProjectCreator) -> None:
