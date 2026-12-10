@@ -2978,7 +2978,8 @@ You can reference other configurations via the ``ref`` replacement. This can eit
   In this case ``dest`` environments ``extras`` will be ``A``, ``src``, ``B``.
 
   Inside ``set_env`` the table resolves like the ``{[env.src]key}`` string it stands for: the variable gets the value
-  ``src`` resolved, and tox does not substitute it a second time.
+  ``src`` resolved, and tox does not substitute it a second time. A list setting such as ``deps`` gives its entries
+  joined by line breaks.
 
 - ``raw``, in this case the configuration is loaded as raw, and substitution executed in the current environments scope:
 

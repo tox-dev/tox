@@ -241,13 +241,13 @@ class Unroll:
                 # would let an include re-parse a resolved value as new lines
                 return cast("TomlTypes", source.configured_set_env(self.args.chain))
             if skip_str:
-                if validate(key, str) not in source:
-                    raise KeyError(key)
+                if (name := validate(key, str)) not in source:
+                    raise KeyError(name)
                 # set_env substitutes a value when it reads it, so a resolved value would be substituted a second time
                 # and an include would split it into lines; the string reference resolves once and keeps it as data
                 section = cast("TomlSection", self.loader.section)
                 env_table = section.test_env(_REFERENCE_SPECIAL.sub(r"\\\g<0>", validate(env, str))).key
-                return f"{{[{env_table}]{key}}}"
+                return f"{{[{env_table}]{name}}}"
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
             referenced = source[cast("str", key)]
             if (

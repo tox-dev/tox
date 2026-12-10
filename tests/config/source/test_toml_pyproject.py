@@ -357,6 +357,30 @@ def test_config_in_toml_set_env_ref_names(tox_project: ToxProjectCreator, env: s
 
 
 @pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        pytest.param("deps", "a\nb", id="deps"),
+        pytest.param("commands", "python -c x\npython -c y", id="commands"),
+    ],
+)
+def test_config_in_toml_set_env_ref_list_value(tox_project: ToxProjectCreator, key: str, expected: str) -> None:
+    config: Final[str] = f"""
+    [env_run_base]
+    package = "skip"
+    [env.src]
+    deps = ["a", "b"]
+    commands = [["python", "-c", "x"], ["python", "-c", "y"]]
+    [env.dest.set_env]
+    VALUE = {{ replace = "ref", env = "src", key = "{key}" }}
+    """
+    outcome: Final[ToxRunOutcome] = tox_project({"tox.toml": dedent(config)}).run("c", "-e", "dest", "-k", "set_env")
+
+    outcome.assert_success()
+    set_env: Final[SetEnv] = outcome.env_conf("dest").get("set_env", SetEnv)
+    assert (set_env.load("VALUE"), "b" in set_env) == (expected, False)
+
+
+@pytest.mark.parametrize(
     ("reference", "arg", "expected"),
     [
         pytest.param("{env:ARGS}", "{env_name}", ["{env_name}-7"], id="set-env"),
