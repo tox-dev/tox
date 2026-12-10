@@ -349,3 +349,38 @@ def test_legacy_force_dep_matches_normalized_name(tox_project: ToxProjectCreator
 
     install = next(i[0][3].cmd for i in execute_calls.call_args_list if i[0][3].run_id == "install_deps")
     assert install[5:] == ["typing-extensions<4.10"]
+
+
+@pytest.mark.parametrize(
+    ("deps", "expected"),
+    [
+        pytest.param(["app", "--only-binary helper"], ["app", "--only-binary", "helper", "helper<2"], id="only-binary"),
+        pytest.param(["app", "--no-binary helper"], ["app", "--no-binary", "helper", "helper<2"], id="no-binary"),
+        pytest.param(["app", "-f helper"], ["app", "-f", "helper", "helper<2"], id="find-links"),
+        pytest.param(
+            ["app", "--trusted-host helper"], ["app", "--trusted-host", "helper", "helper<2"], id="trusted-host"
+        ),
+        pytest.param(["app", "-e helper"], ["app", "-e", "helper", "helper<2"], id="editable"),
+        pytest.param(
+            ["https://example.invalid/app-1.0.tar.gz", "--only-binary helper"],
+            ["https://example.invalid/app-1.0.tar.gz", "--only-binary", "helper", "helper<2"],
+            id="url",
+        ),
+        pytest.param(["-e helper", "helper>=1"], ["helper<2", "-e", "helper"], id="listed-after-editable"),
+        pytest.param(
+            ["helper>=1", "--only-binary helper"], ["helper<2", "--only-binary", "helper"], id="listed-with-option"
+        ),
+        pytest.param(["--pre", "helper>=1"], ["helper<2", "--pre"], id="option-before-requirement"),
+        pytest.param(["helper", "helper>=1"], ["helper<2", "helper<2"], id="listed-twice"),
+    ],
+)
+def test_legacy_force_dep_replaces_requirements_only(
+    tox_project: ToxProjectCreator, deps: list[str], expected: list[str]
+) -> None:
+    deps_lines = "\n    ".join(deps)
+    proj = tox_project({"tox.ini": f"[testenv]\npackage = skip\ndeps =\n    {deps_lines}"})
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    proj.run("le", "-e", "py", "--force-dep", "helper<2").assert_success()
+
+    install = next(i[0][3].cmd for i in execute_calls.call_args_list if i[0][3].run_id == "install_deps")
+    assert install[5:] == expected
