@@ -265,13 +265,13 @@ Before loading an inline plugin:
 - tox parses those options, discovers the configuration source (see :ref:`sys-configuration`), then loads its inline
   plugin (see :ref:`sys-plugins`). An invalid known option, or an unknown option before ``-c``, ``--conf``, or
   ``--root``, stops the run before inline import, since the config selector could be that option's value. Abbreviated,
-  joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too. So does a ``-c`` that follows an unknown short
-  option directly or after known flags, as in ``-lc PATH`` or ``-lqc PATH``, since that option may be a flag of the
-  inline plugin, and a ``-c PATH`` after several unknown letters, as in ``-yZc PATH``. A joined ``-lcPATH`` counts only
-  when ``PATH`` contains a path separator, is ``.`` or ``..``, or ends in ``.ini``, ``.toml`` or ``.cfg``. Other text
-  after the unknown option, such as ``-zcache`` or ``-zsrc/c/file``, stays its value. A plugin option value that reads
-  as such a selector is rejected, for example ``-zc.``, or ``-zc`` followed by a positional argument; write it as ``-z
-  c`` or ``-z=c``.
+  joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too. So does a ``-c`` right after an unknown short
+  option, optionally with known flags between them, as in ``-lc PATH`` or ``-lqc PATH``, since that option may be a flag
+  of the inline plugin. A joined ``-lcPATH`` counts only when ``PATH`` contains a path separator, is ``.`` or ``..``, or
+  ends in ``.ini``, ``.toml`` or ``.cfg``. Other text after the unknown option, such as ``-zcache`` or ``-zsrc/c/file``,
+  stays its value. A plugin option whose value reads as such a selector is rejected, for example ``-zc.``, or ``-zc``
+  followed by a positional argument; write it as ``-z c`` or ``-z=c``. A ``-c`` after two unknown letters, as in ``-yZc
+  PATH``, is not checked: it reads the same as a plugin value such as ``-zabc`` before a positional argument.
 
 After loading the selected inline plugin:
 

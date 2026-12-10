@@ -48,8 +48,6 @@ def test_inline_tox_py(tox_project: ToxProjectCreator) -> None:
         pytest.param(("list", "-lc", "{directory}"), id="conf-directory-in-unknown-cluster"),
         pytest.param(("list", "-lqc", "{operator}"), id="conf-after-known-flag-in-unknown-cluster"),
         pytest.param(("list", "-zc."), id="current-directory-conf-in-unknown-cluster"),
-        pytest.param(("list", "-yZc", "{operator}"), id="conf-after-two-unknown-letters"),
-        pytest.param(("list", "-Zyc", "{operator}"), id="conf-after-two-unknown-letters-reversed"),
         pytest.param(("quickstart", "-zc", "q"), id="plugin-value-c-before-positional"),
     ],
 )
@@ -110,11 +108,33 @@ def test_inline_option_joined_value_loads_plugin(
     assert (inline_project.path / "imported").read_text() == "yes"
 
 
-@pytest.mark.parametrize("option", [pytest.param(("-z", "c"), id="spaced"), pytest.param(("-z=c",), id="equals")])
-def test_inline_option_value_c_before_positional_loads_plugin(
-    inline_project: ToxProject, option: tuple[str, ...]
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param(("quickstart", "-z", "c", "q"), id="c-spaced"),
+        pytest.param(("quickstart", "-z=c", "q"), id="c-equals"),
+        pytest.param(("quickstart", "-zsrc", "q"), id="c-inside-value"),
+        pytest.param(("quickstart", "-zabc", "q"), id="c-ends-value"),
+        pytest.param(("devenv", "-zsrc", "venv"), id="c-inside-value-devenv"),
+    ],
+)
+def test_inline_option_value_before_positional_loads_plugin(inline_project: ToxProject, args: tuple[str, ...]) -> None:
+    inline_project.run(*args).assert_success()
+
+    assert (inline_project.path / "imported").read_text() == "yes"
+
+
+@pytest.mark.parametrize("cluster", ["-yZc", "-Zyc"])
+def test_inline_conf_after_two_unknown_letters_loads_plugin(
+    inline_project: ToxProject, tmp_path: Path, cluster: str
 ) -> None:
-    inline_project.run("quickstart", *option, "q").assert_success()
+    # Two plugin flags before -c read the same as a plugin value before a positional, -zabc q, so tox cannot tell them
+    # apart before the plugin loads.
+    operator: Final[Path] = tmp_path / "operator" / "tox.toml"
+    operator.parent.mkdir()
+    operator.write_text("[env.operator]\npackage = 'skip'\n")
+
+    inline_project.run("list", cluster, str(operator)).assert_failed()
 
     assert (inline_project.path / "imported").read_text() == "yes"
 
