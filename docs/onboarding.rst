@@ -265,10 +265,11 @@ Before loading an inline plugin:
 - tox parses those options, discovers the configuration source (see :ref:`sys-configuration`), then loads its inline
   plugin (see :ref:`sys-plugins`). An invalid known option, or an unknown option before ``-c``, ``--conf``, or
   ``--root``, stops the run before inline import, since the config selector could be that option's value. Abbreviated,
-  joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too. So does ``-c`` clustered behind an unknown short
-  option, since that option may be a flag of the inline plugin: ``-lc PATH``, or ``-lcPATH`` when ``PATH`` contains a
-  path separator, is ``.`` or ``..``, or ends in ``.ini``, ``.toml`` or ``.cfg``. Other joined values, such as
-  ``-zcommit``, stay with the plugin option.
+  joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too. So does a ``-c`` that follows an unknown short
+  option directly or after known flags, as in ``-lc PATH`` or ``-lqc PATH``, since that option may be a flag of the
+  inline plugin. A joined ``-lcPATH`` counts only when ``PATH`` contains a path separator, is ``.`` or ``..``, or ends
+  in ``.ini``, ``.toml`` or ``.cfg``. Other text after the unknown option, such as ``-zcache`` or ``-zsrc/c/file``,
+  stays its value.
 
 After loading the selected inline plugin:
 

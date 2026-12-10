@@ -47,7 +47,6 @@ def test_inline_tox_py(tox_project: ToxProjectCreator) -> None:
         pytest.param(("list", "-lc", "{missing}"), id="missing-conf-in-unknown-cluster"),
         pytest.param(("list", "-lc", "{directory}"), id="conf-directory-in-unknown-cluster"),
         pytest.param(("list", "-lqc", "{operator}"), id="conf-after-known-flag-in-unknown-cluster"),
-        pytest.param(("list", "-l--conf={operator}"), id="long-conf-in-unknown-cluster"),
         pytest.param(("list", "-zc."), id="current-directory-conf-in-unknown-cluster"),
     ],
 )
@@ -86,15 +85,22 @@ def test_inline_compact_flags_keep_selected_config(inline_project: ToxProject, t
 @pytest.mark.parametrize(
     ("value", "existing"),
     [
-        pytest.param("commit", "omit", id="word"),
-        pytest.param("conf", "onf", id="selector-name"),
-        pytest.param("csub", "sub", id="directory-name"),
+        pytest.param("cache", ("ache",), id="word"),
+        pytest.param("conf", ("onf",), id="selector-name"),
+        pytest.param("csub", ("sub",), id="directory-name"),
+        pytest.param("src/c/file", (), id="path-with-c-directory"),
+        pytest.param("abc/x.ini", (), id="path-with-c-before-separator"),
+        pytest.param("abc.toml", (), id="config-name-with-c"),
+        pytest.param("etc/passwd", (), id="path-with-c-after-value-option"),
+        pytest.param("music/cd.cfg", (), id="path-with-c-file"),
+        pytest.param("--conf=sub/tox.ini", (), id="long-conf-option-text"),
     ],
 )
-def test_inline_option_value_starting_with_c_loads_plugin(
-    inline_project: ToxProject, value: str, existing: str
+def test_inline_option_joined_value_loads_plugin(
+    inline_project: ToxProject, value: str, existing: tuple[str, ...]
 ) -> None:
-    (inline_project.path / existing).mkdir()
+    for name in existing:
+        (inline_project.path / name).mkdir()
 
     inline_project.run("list", f"-z{value}").assert_success()
 

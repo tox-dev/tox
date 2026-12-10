@@ -195,17 +195,24 @@ def _selector_in_unknown_cluster(
     for at, arg in enumerate(args):
         if arg.startswith("--") or not _is_unknown_option(parser, parsed.command, arg, unknown):
             continue
-        following = Path(args[at + 1]) if at + 1 < len(args) else None
-        for start in range(2, len(arg)):
-            with suppress(SystemExit):
-                cluster = parser.parse_known_args([parsed.command, f"-{arg[start:]}", *args[at + 1 :]])[0]
-                if any(
-                    (value := getattr(cluster, dest)) is not None
-                    and value != getattr(parsed, dest)
-                    and (value == following or _path_shaped(arg[start:], value))
-                    for dest in dests
-                ):
-                    return True
+        # argparse stops a cluster at its first unknown letter and reports the rest, -Zc of -rZc. Only the text right
+        # after that letter can continue the cluster if the letter is a plugin flag.
+        tail = max(
+            (word for word in unknown if word.startswith("-") and not word.startswith("--") and arg.endswith(word[1:])),
+            key=len,
+        )
+        if not (rest := arg[len(arg) - len(tail) + 2 :]):
+            continue
+        with suppress(SystemExit):
+            cluster = parser.parse_known_args([parsed.command, f"-{rest}", *args[at + 1 :]])[0]
+            following = Path(args[at + 1]) if at + 1 < len(args) else None
+            if any(
+                (value := getattr(cluster, dest)) is not None
+                and value != getattr(parsed, dest)
+                and (value == following or _path_shaped(rest, value))
+                for dest in dests
+            ):
+                return True
     return False
 
 
