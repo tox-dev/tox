@@ -126,6 +126,19 @@ PY_FACTORS_RE_EXPLICIT_VERSION: Final[re.Pattern[str]] = re.compile(
     """,
     re.VERBOSE,
 )
+#: Matches a whole version file line; discovery runs a program named like the line, so nothing else may pass.
+_VERSION_FILE_LINE_RE: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?i: python | py | cpython | pypy | jython | graalpy | graalvm | rustpython | ironpython )? # the interpreter
+    [2-9] (?: [0-9]{1,2} | \. [0-9]{1,2} (?: \. [0-9]{1,3} )? )? # MAJOR, MAJORMINOR, MAJOR.MINOR or MAJOR.MINOR.MICRO
+    t?                                   # free-threaded build
+    (?: d | -dbg | -debug )?             # debug build
+    (?: - (?: 32 | 64 ) )?               # bitness
+    (?: - (?i: x86_64 | amd64 | x86 | i[3-6]86 | arm64 | aarch64 | armv[67]l | ppc | ppc64 | ppc64le | powerpc
+        | powerpc64 | powerpc64le | riscv64 | loongarch64 | s390x | sparc64 | sparcv9 ) )? # CPU architecture
+    """,
+    re.VERBOSE,
+)
 
 
 class Python(ToxEnv, ABC):
@@ -361,7 +374,7 @@ class Python(ToxEnv, ABC):
                 msg = f"base_python_file: cannot read {file_path!r}: {exc}"
                 raise Fail(msg) from exc
             if version is not None:
-                if not self._is_python_version_spec(version):
+                if _VERSION_FILE_LINE_RE.fullmatch(version) is None:
                     # A version file can be a symlink to a secret; only name the configured path.
                     msg = f"base_python_file: {file_path!r} does not contain a Python version specifier"
                     raise Fail(msg)
@@ -395,23 +408,6 @@ class Python(ToxEnv, ABC):
             is_comment = is_comment or stripped_continuation.startswith("#")
             if continuation.endswith("\n"):
                 break
-
-    @staticmethod
-    def _is_python_version_spec(value: str) -> bool:
-        spec: Final[PythonSpec] = PythonSpec.from_string_spec(value)
-        if spec.path is not None or spec.major is None:
-            return False
-        if spec.implementation is None:
-            return True
-        return spec.implementation.lower() in {
-            "python",
-            "cpython",
-            "pypy",
-            "jython",
-            "graalpy",
-            "rustpython",
-            "ironpython",
-        }
 
     @abstractmethod
     def env_site_package_dir(self) -> Path:
