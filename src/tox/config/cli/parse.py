@@ -190,20 +190,27 @@ def _is_unknown_option(parser: ToxParser, command: str, arg: str, unknown: Seque
 def _selector_in_unknown_cluster(
     parser: ToxParser, parsed: Parsed, args: Sequence[str], unknown: Sequence[str], dests: Iterable[str]
 ) -> bool:
-    # If the inline plugin defines -l as a flag, -lc FILE selects FILE; if -l takes a value, it is cFILE. Only an
-    # existing path makes the selector reading plausible, so -zcommit still reaches a plugin's -z option.
+    # If the inline plugin defines -l as a flag, -lc FILE selects FILE; if -l takes a value, it is cFILE. Read it as a
+    # selector only when the value is the next word or looks like a path, so -zcommit still reaches a plugin's -z.
     for at, arg in enumerate(args):
         if arg.startswith("--") or not _is_unknown_option(parser, parsed.command, arg, unknown):
             continue
+        following = Path(args[at + 1]) if at + 1 < len(args) else None
         for start in range(2, len(arg)):
             with suppress(SystemExit):
                 cluster = parser.parse_known_args([parsed.command, f"-{arg[start:]}", *args[at + 1 :]])[0]
                 if any(
-                    (value := getattr(cluster, dest)) is not None and value != getattr(parsed, dest) and value.exists()
+                    (value := getattr(cluster, dest)) is not None
+                    and value != getattr(parsed, dest)
+                    and (value == following or _path_shaped(arg[start:], value))
                     for dest in dests
                 ):
                     return True
     return False
+
+
+def _path_shaped(text: str, value: Path) -> bool:
+    return "/" in text or os.sep in text or str(value) in {".", ".."} or text.endswith((".ini", ".toml", ".cfg"))
 
 
 def _discover_or_fallback(selected: Parsed, args: Sequence[str], *, completing: bool) -> tuple[Source, bool]:

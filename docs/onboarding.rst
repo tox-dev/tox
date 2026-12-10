@@ -266,7 +266,9 @@ Before loading an inline plugin:
   plugin (see :ref:`sys-plugins`). An invalid known option, or an unknown option before ``-c``, ``--conf``, or
   ``--root``, stops the run before inline import, since the config selector could be that option's value. Abbreviated,
   joined (``-cPATH``) and clustered (``-vcPATH``) spellings count too. So does ``-c`` clustered behind an unknown short
-  option, as in ``-lc PATH``, when ``PATH`` exists: the unknown option may be a flag of the inline plugin.
+  option, since that option may be a flag of the inline plugin: ``-lc PATH``, or ``-lcPATH`` when ``PATH`` contains a
+  path separator, is ``.`` or ``..``, or ends in ``.ini``, ``.toml`` or ``.cfg``. Other joined values, such as
+  ``-zcommit``, stay with the plugin option.
 
 After loading the selected inline plugin:
 

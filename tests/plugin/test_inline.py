@@ -44,13 +44,23 @@ def test_inline_tox_py(tox_project: ToxProjectCreator) -> None:
         pytest.param(("run", "-lc{operator}"), id="conf-joined-in-unknown-cluster"),
         pytest.param(("-Zc", "{operator}", "list"), id="conf-in-unknown-cluster-before-command"),
         pytest.param(("list", "-rZc", "{operator}"), id="conf-in-unknown-cluster-tail"),
+        pytest.param(("list", "-lc", "{missing}"), id="missing-conf-in-unknown-cluster"),
+        pytest.param(("list", "-lc", "{directory}"), id="conf-directory-in-unknown-cluster"),
+        pytest.param(("list", "-lqc", "{operator}"), id="conf-after-known-flag-in-unknown-cluster"),
+        pytest.param(("list", "-l--conf={operator}"), id="long-conf-in-unknown-cluster"),
+        pytest.param(("list", "-zc."), id="current-directory-conf-in-unknown-cluster"),
     ],
 )
 def test_inline_rejects_unselected_plugin(inline_project: ToxProject, tmp_path: Path, args: tuple[str, ...]) -> None:
     operator: Final[Path] = tmp_path / "operator" / "tox.toml"
     operator.parent.mkdir()
     operator.write_text("[env.test]\npackage = 'skip'\n")
-    result: Final[ToxRunOutcome] = inline_project.run(*(arg.format(operator=operator) for arg in args))
+    result: Final[ToxRunOutcome] = inline_project.run(
+        *(
+            arg.format(operator=operator, missing=operator.with_name("missing.ini"), directory=operator.parent)
+            for arg in args
+        )
+    )
 
     result.assert_failed()
     assert not (inline_project.path / "imported").exists()
@@ -73,8 +83,20 @@ def test_inline_compact_flags_keep_selected_config(inline_project: ToxProject, t
     assert not (inline_project.path / "imported").exists()
 
 
-def test_inline_option_value_starting_with_c_loads_plugin(inline_project: ToxProject) -> None:
-    inline_project.run("list", "-zcommit").assert_success()
+@pytest.mark.parametrize(
+    ("value", "existing"),
+    [
+        pytest.param("commit", "omit", id="word"),
+        pytest.param("conf", "onf", id="selector-name"),
+        pytest.param("csub", "sub", id="directory-name"),
+    ],
+)
+def test_inline_option_value_starting_with_c_loads_plugin(
+    inline_project: ToxProject, value: str, existing: str
+) -> None:
+    (inline_project.path / existing).mkdir()
+
+    inline_project.run("list", f"-z{value}").assert_success()
 
     assert (inline_project.path / "imported").read_text() == "yes"
 
