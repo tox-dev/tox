@@ -227,20 +227,33 @@ def test_config_core_dirs_are_relative_to_conf(tox_project: ToxProjectCreator, k
 
 
 @pytest.mark.parametrize(
-    ("flag", "value", "files"),
+    ("args", "cwd", "expected", "files"),
     [
-        pytest.param("-c", "{name}/tox.ini", {"tox.ini": "[tox]"}, id="conf-file"),
-        pytest.param("-c", "{name}", {"tox.ini": "[tox]"}, id="conf-dir"),
-        pytest.param("--root", "{name}", {}, id="root-no-conf"),
+        pytest.param(("-c", "{name}/tox.ini"), "", "{name}/tox.ini", {"tox.ini": "[tox]"}, id="conf-file"),
+        pytest.param(("-c", "{name}"), "", "{name}/tox.ini", {"tox.ini": "[tox]"}, id="conf-dir"),
+        pytest.param(("--root", "{name}"), "", "{name}/tox.ini", {}, id="root-no-conf"),
+        pytest.param(
+            ("-c", "../{name}/tox.ini"), "sib", "sib/../{name}/tox.ini", {"tox.ini": "[tox]"}, id="sibling-dir"
+        ),
     ],
 )
 def test_config_file_path_is_absolute(
-    tox_project: ToxProjectCreator, flag: str, value: str, files: dict[str, str]
+    tox_project: ToxProjectCreator, args: tuple[str, str], cwd: str, expected: str, files: dict[str, str]
 ) -> None:
     project: Final[ToxProject] = tox_project(files)
-    result: Final[ToxRunOutcome] = project.run(
-        "c", "--core", flag, value.format(name=project.path.name), from_cwd=project.path.parent
-    )
+    name: Final[str] = project.path.name
+    (start := project.path.parent / cwd).mkdir(exist_ok=True)
+    result: Final[ToxRunOutcome] = project.run("c", "--core", *(arg.format(name=name) for arg in args), from_cwd=start)
+    result.assert_success()
+    config_file_path: Final[Path] = result.state.conf.core["config_file_path"]
+    assert config_file_path == project.path.parent / expected.format(name=name)
+    assert config_file_path.resolve() == project.path / "tox.ini"
+
+
+def test_config_file_path_is_absolute_from_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": "[tox]"})
+    monkeypatch.setenv("TOX_CONFIG_FILE", f"{project.path.name}/tox.ini")
+    result: Final[ToxRunOutcome] = project.run("c", "--core", from_cwd=project.path.parent)
     result.assert_success()
     assert result.state.conf.core["config_file_path"] == project.path / "tox.ini"
 
