@@ -9,6 +9,8 @@ import pytest
 from tox.execute.request import ExecuteRequest, StdinSource
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_mock import MockType
 
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
@@ -82,6 +84,27 @@ def test_exec_keeps_install_path_a_path(tox_project: ToxProjectCreator) -> None:
 
     result.assert_success()
     assert execute_calls.call_args[0][3].cmd == ["python", "-m", "pip", "install", f".{os.sep}billing"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+@pytest.mark.parametrize("recreate", [pytest.param([], id="reuse"), pytest.param(["-r"], id="recreate")])
+def test_exec_rewrites_paths_after_setup_replaces_linked_change_dir(
+    tox_project: ToxProjectCreator, recreate: list[str]
+) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nchange_dir={env_tmp_dir}",
+        "a.txt": "",
+    })
+    env_tmp_dir: Final[Path] = project.path / ".tox" / "py" / "tmp"
+    env_tmp_dir.parent.mkdir(parents=True)
+    env_tmp_dir.symlink_to(project.path / "two" / "levels", target_is_directory=True)
+    execute_calls: Final[MockType] = project.patch_execute(lambda _: 0)
+
+    result: Final[ToxRunOutcome] = project.run("e", *recreate, "-e", "py", "--", "python", "a.txt")
+
+    result.assert_success()
+    request: Final[ExecuteRequest] = execute_calls.call_args[0][3]
+    assert (request.cmd, request.cwd, env_tmp_dir.is_symlink()) == (["python", "../../../a.txt"], env_tmp_dir, False)
 
 
 def test_exec_help(tox_project: ToxProjectCreator) -> None:
