@@ -154,8 +154,9 @@ def provision(state: State) -> int | bool:
         # use our own dependency specification
         deps=PythonDeps(requires, root=state.conf.core["tox_root"]),
         pass_env=["*"],  # do not filter environment variables, will be handled by provisioned tox
-        recreate=state.conf.options.recreate and not state.conf.options.no_recreate_provision,
     )
+    if state.conf.options.no_recreate_provision:  # otherwise the env's recreate setting applies, defaulting to -r
+        loader.raw["recreate"] = False
     provision_tox_env = state.conf.core.get("provision_tox_env", str)
     state.conf.memory_seed_loaders[provision_tox_env].append(loader)
     state.envs._mark_provision(  # ruff:ignore[private-member-access]  # internal access
