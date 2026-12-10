@@ -107,9 +107,10 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
         ):
             to_parse: Final[list[str]] = [arg for arg in selection_args if arg not in {"-h", "--help", "--version"}]
             unknown: Final[list[str]] = pre_parser.parse_known_args(to_parse, namespace=selected)[1]
-            selector_after_unknown: Final[bool] = (
-                _set_after_unknown(pre_parser, selected, to_parse, unknown, ("config_file", "root_dir")) is not None
-            )
+            selectors: Final[tuple[str, str]] = ("config_file", "root_dir")
+            selector_after_unknown: Final[bool] = _set_after_unknown(
+                pre_parser, selected, to_parse, unknown, selectors
+            ) is not None or _selector_in_unknown_cluster(pre_parser, selected, to_parse, unknown, selectors)
     except SystemExit:
         MANAGER.load_plugins(None)
         return _BaseOptions(guess_verbosity, handler, _empty_source(None))
@@ -184,6 +185,39 @@ def _is_unknown_option(parser: ToxParser, command: str, arg: str, unknown: Seque
     if arg.startswith("--") or not arg.endswith(tails):
         return False
     return any(tail.startswith("-") for tail in parser.parse_known_args([command, arg])[1])
+
+
+def _selector_in_unknown_cluster(
+    parser: ToxParser, parsed: Parsed, args: Sequence[str], unknown: Sequence[str], dests: Iterable[str]
+) -> bool:
+    # If the inline plugin defines -l as a flag, -lc FILE selects FILE; if -l takes a value, it is cFILE. Read it as a
+    # selector only when the value is the next word or looks like a path, so -zcommit still reaches a plugin's -z.
+    for at, arg in enumerate(args):
+        if arg.startswith("--") or not _is_unknown_option(parser, parsed.command, arg, unknown):
+            continue
+        # argparse stops a cluster at its first unknown letter and reports the rest, -Zc of -rZc. Only the text right
+        # after that letter can continue the cluster if the letter is a plugin flag.
+        tail = max(
+            (word for word in unknown if word.startswith("-") and not word.startswith("--") and arg.endswith(word[1:])),
+            key=len,
+        )
+        if not (rest := arg[len(arg) - len(tail) + 2 :]):
+            continue
+        with suppress(SystemExit):
+            cluster = parser.parse_known_args([parsed.command, f"-{rest}", *args[at + 1 :]])[0]
+            following = Path(args[at + 1]) if at + 1 < len(args) else None
+            if any(
+                (value := getattr(cluster, dest)) is not None
+                and value != getattr(parsed, dest)
+                and (value == following or _path_shaped(rest, value))
+                for dest in dests
+            ):
+                return True
+    return False
+
+
+def _path_shaped(text: str, value: Path) -> bool:
+    return "/" in text or os.sep in text or str(value) in {".", ".."} or text.endswith((".ini", ".toml", ".cfg"))
 
 
 def _discover_or_fallback(selected: Parsed, args: Sequence[str], *, completing: bool) -> tuple[Source, bool]:
