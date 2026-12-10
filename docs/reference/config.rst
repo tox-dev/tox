@@ -1221,7 +1221,10 @@ Base options
     3. Including another section's ``set_env`` behaves as if you wrote its lines in place. In INI that is
        ``{[section]set_env}``; in TOML it is ``{ replace = "ref", of = [...] }``. The included values resolve in the
        including environment, so ``{env_name}`` and ``{posargs}`` refer to that environment. Naming an environment whose
-       section has no ``set_env`` of its own includes the lines that environment inherits.
+       section has no ``set_env`` of its own includes the lines that environment inherits. When tox has to read
+       that environment's ``set_env`` to include it (an inherited or overridden one, or the TOML string form
+       ``"{[env.NAME]set_env}"``), each value arrives exactly as that environment holds it, even one containing a line
+       separator.
     4. When two lines set the same key, a key written directly in a ``set_env`` wins over the same key from an included
        section, and a later included section wins over an earlier one. The rule applies again inside every included
        section. In the TOML list form, the later entry wins.

@@ -23,6 +23,7 @@ from tox.config.loader.api import apply_overrides_to_raw
 from tox.config.loader.replacer import ConfigDefault, HostText, RawText, ReplaceReference
 from tox.config.loader.stringify import stringify_reference
 from tox.config.of_type import ConfigDynamicDefinition
+from tox.config.set_env import SetEnvLines
 from tox.config.sets import EnvConfigSet
 from tox.config.source.ini_section import PKG_ENV_PREFIX, TEST_ENV_PREFIX
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
@@ -121,7 +122,7 @@ class ReplaceReferenceIni(ReplaceReference):
                 self.loader.build(key, definition.of_type, definition.factory, self.conf, text, conf_args),
                 constant=False,
             )
-        return RawText(text)
+        return _RawSetEnvLines(text.entries) if isinstance(text, SetEnvLines) else RawText(text)
 
     def _resolve_section_proxy(self, src: SectionProxy, key: str, args: ConfigLoadArgs) -> str:
         # Resolve a key from a SectionProxy, returning empty string when factor filtering empties the value.
@@ -184,6 +185,10 @@ def _replace_ref(env: str | None) -> Pattern[str]:
 """,
         re.VERBOSE,
     )
+
+
+class _RawSetEnvLines(SetEnvLines, RawText):  # section text, so a recursive replacement still expands its values
+    __slots__ = ()
 
 
 __all__ = [
