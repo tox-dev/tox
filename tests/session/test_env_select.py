@@ -381,6 +381,29 @@ def test_label_select_via_env_var(
     outcome.assert_out_err("".join(f"{env}\n" for env in expect_envs), "")
 
 
+@pytest.mark.parametrize(
+    ("env_var", "value"),
+    [
+        pytest.param("TOX_USER_CONFIG_FILE", "user.ini", id="user-config"),
+        pytest.param("TOX_LABELS", "check", id="labels"),
+        pytest.param("TOX_FACTORS", "a", id="factors"),
+    ],
+)
+def test_cli_env_wins_over_group_selection_defaults(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, env_var: str, value: str
+) -> None:
+    monkeypatch.setenv(env_var, value)
+    project = tox_project({
+        "tox.ini": "[tox]\nenv_list = a, lint\n[testenv:lint]\nlabels = check\n[testenv:docs]\n",
+        "user.ini": "[tox]\nlabels = check\nfactors = a\n",
+    })
+
+    outcome = project.run("c", "-e", "docs", "-k", "env_name")
+
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:docs]\nenv_name = docs\n", "")
+
+
 def test_tox_skip_env(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("TOX_SKIP_ENV", "m[y]py")
     outcome = tox_project({"tox.ini": "[tox]\nenv_list = py3{10,9},mypy"}).run("l", "--no-desc", "-q")
