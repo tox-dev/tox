@@ -6,12 +6,15 @@ __lazy_modules__ = [
     "functools",
     "logging",
     "pathlib",
+    "platform",
+    "python_discovery",
     "sysconfig",
     "tox.config.loader.str_convert",
     "virtualenv.discovery.py_spec",
 ]
 
 import logging
+import platform
 import re
 import sys
 import sysconfig
@@ -21,6 +24,7 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, NamedTuple
 
+from python_discovery import normalize_isa
 from virtualenv.discovery.py_spec import PythonSpec
 
 from tox.config.loader.str_convert import StrConvert
@@ -134,8 +138,7 @@ _VERSION_FILE_LINE_RE: Final[re.Pattern[str]] = re.compile(
     t?                                   # free-threaded build
     (?: d | -dbg | -debug )?             # debug build
     (?: - (?: 32 | 64 ) )?               # bitness
-    (?: - (?i: x86_64 | amd64 | x86 | i[3-6]86 | arm64 | aarch64 | armv[67]l | ppc | ppc64 | ppc64le | powerpc
-        | powerpc64 | powerpc64le | riscv64 | loongarch64 | s390x | sparc64 | sparcv9 ) )? # CPU architecture
+    (?: - (?P<machine> [a-zA-Z] [a-zA-Z0-9_]{0,31} ) )? # CPU architecture
     """,
     re.VERBOSE,
 )
@@ -374,7 +377,7 @@ class Python(ToxEnv, ABC):
                 msg = f"base_python_file: cannot read {file_path!r}: {exc}"
                 raise Fail(msg) from exc
             if version is not None:
-                if _VERSION_FILE_LINE_RE.fullmatch(version) is None:
+                if not self._is_version_line(version):
                     # A version file can be a symlink to a secret; only name the configured path.
                     msg = f"base_python_file: {file_path!r} does not contain a Python version specifier"
                     raise Fail(msg)
@@ -408,6 +411,29 @@ class Python(ToxEnv, ABC):
             is_comment = is_comment or stripped_continuation.startswith("#")
             if continuation.endswith("\n"):
                 break
+
+    @staticmethod
+    def _is_version_line(line: str) -> bool:
+        if (match := _VERSION_FILE_LINE_RE.fullmatch(line)) is None:
+            return False
+        if (machine := match["machine"]) is None:
+            return True
+        # A suffix such as -config names a program, not a CPU; the host's own name counts even when not listed.
+        isa = normalize_isa(machine)
+        return isa == normalize_isa(platform.machine()) or isa in {
+            "arm64",
+            "armv6l",
+            "armv7l",
+            "loongarch64",
+            "ppc",
+            "ppc64",
+            "ppc64le",
+            "riscv64",
+            "s390x",
+            "sparc64",
+            "x86",
+            "x86_64",
+        }
 
     @abstractmethod
     def env_site_package_dir(self) -> Path:
