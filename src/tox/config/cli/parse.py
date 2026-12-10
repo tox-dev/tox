@@ -107,9 +107,10 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
         ):
             to_parse: Final[list[str]] = [arg for arg in selection_args if arg not in {"-h", "--help", "--version"}]
             unknown: Final[list[str]] = pre_parser.parse_known_args(to_parse, namespace=selected)[1]
-            selector_after_unknown: Final[bool] = (
-                _set_after_unknown(pre_parser, selected, to_parse, unknown, ("config_file", "root_dir")) is not None
-            )
+            selectors: Final[tuple[str, str]] = ("config_file", "root_dir")
+            selector_after_unknown: Final[bool] = _set_after_unknown(
+                pre_parser, selected, to_parse, unknown, selectors
+            ) is not None or _selector_in_unknown_cluster(pre_parser, selected, to_parse, unknown, selectors)
     except SystemExit:
         MANAGER.load_plugins(None)
         return _BaseOptions(guess_verbosity, handler, _empty_source(None))
@@ -184,6 +185,25 @@ def _is_unknown_option(parser: ToxParser, command: str, arg: str, unknown: Seque
     if arg.startswith("--") or not arg.endswith(tails):
         return False
     return any(tail.startswith("-") for tail in parser.parse_known_args([command, arg])[1])
+
+
+def _selector_in_unknown_cluster(
+    parser: ToxParser, parsed: Parsed, args: Sequence[str], unknown: Sequence[str], dests: Iterable[str]
+) -> bool:
+    # If the inline plugin defines -l as a flag, -lc FILE selects FILE; if -l takes a value, it is cFILE. Only an
+    # existing path makes the selector reading plausible, so -zcommit still reaches a plugin's -z option.
+    for at, arg in enumerate(args):
+        if arg.startswith("--") or not _is_unknown_option(parser, parsed.command, arg, unknown):
+            continue
+        for start in range(2, len(arg)):
+            with suppress(SystemExit):
+                cluster = parser.parse_known_args([parsed.command, f"-{arg[start:]}", *args[at + 1 :]])[0]
+                if any(
+                    (value := getattr(cluster, dest)) is not None and value != getattr(parsed, dest) and value.exists()
+                    for dest in dests
+                ):
+                    return True
+    return False
 
 
 def _discover_or_fallback(selected: Parsed, args: Sequence[str], *, completing: bool) -> tuple[Source, bool]:

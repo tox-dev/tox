@@ -40,6 +40,10 @@ def test_inline_tox_py(tox_project: ToxProjectCreator) -> None:
         pytest.param(("--inline-option", "--con=.", "list"), id="unknown-option-value-abbreviated"),
         pytest.param(("--inline-option", "-vc.", "list"), id="unknown-option-value-in-cluster"),
         pytest.param(("--inline-option", "--roo=.", "list"), id="unknown-option-value-root-abbreviated"),
+        pytest.param(("run", "-lc", "{operator}"), id="conf-in-unknown-cluster"),
+        pytest.param(("run", "-lc{operator}"), id="conf-joined-in-unknown-cluster"),
+        pytest.param(("-Zc", "{operator}", "list"), id="conf-in-unknown-cluster-before-command"),
+        pytest.param(("list", "-rZc", "{operator}"), id="conf-in-unknown-cluster-tail"),
     ],
 )
 def test_inline_rejects_unselected_plugin(inline_project: ToxProject, tmp_path: Path, args: tuple[str, ...]) -> None:
@@ -69,6 +73,12 @@ def test_inline_compact_flags_keep_selected_config(inline_project: ToxProject, t
     assert not (inline_project.path / "imported").exists()
 
 
+def test_inline_option_value_starting_with_c_loads_plugin(inline_project: ToxProject) -> None:
+    inline_project.run("list", "-zcommit").assert_success()
+
+    assert (inline_project.path / "imported").read_text() == "yes"
+
+
 @pytest.fixture
 def inline_project(tox_project: ToxProjectCreator) -> ToxProject:
     return tox_project({
@@ -84,6 +94,7 @@ def inline_project(tox_project: ToxProjectCreator) -> ToxProject:
             @impl
             def tox_add_option(parser: ToxParser) -> None:
                 parser.add_argument("--inline-option", action="store_true")
+                parser.add_argument("-z", dest="inline_value", default="")
         """,
     })
 
