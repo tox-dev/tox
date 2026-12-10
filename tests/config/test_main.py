@@ -9,9 +9,12 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from tox.config.cli.parser import Parsed
 from tox.config.loader.api import Override
 from tox.config.loader.memory import MemoryLoader
+from tox.config.main import Config
 from tox.config.sets import ConfigSet
+from tox.config.source.tox_ini import ToxIni
 from tox.config.types import EnvList
 from tox.report import HandledError
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
@@ -22,7 +25,6 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     from tests.conftest import ToxIniCreator
-    from tox.config.main import Config
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
 
 
@@ -526,6 +528,25 @@ def test_args_are_paths_rewrites_data_after_exit_code_prefix(tox_project: ToxPro
     )
     result.assert_success()
     assert result.out == f"[testenv:py]\ncommands = a - w{os.sep}python\n"
+
+
+@pytest.mark.parametrize("prefix", ["-", "!"])
+def test_pos_args_rewrites_data_after_exit_code_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: str
+) -> None:
+    (tmp_path / "tox.ini").write_text("[testenv]\n")
+    (tmp_path / "w").mkdir()
+    (tmp_path / "w" / _EXECUTABLE_NAME).touch(mode=0o755)
+    config: Final[Config] = Config(
+        ToxIni(tmp_path / "tox.ini"),
+        options=Parsed(override=[]),
+        root=tmp_path,
+        pos_args=[prefix, _EXECUTABLE_NAME],
+        work_dir=tmp_path,
+        extra_envs=(),
+    )
+    monkeypatch.chdir(tmp_path / "w")
+    assert config.pos_args(tmp_path) == (prefix, f"w{os.sep}{_EXECUTABLE_NAME}")
 
 
 def test_args_are_paths_keeps_install_program_name(tox_project: ToxProjectCreator) -> None:
