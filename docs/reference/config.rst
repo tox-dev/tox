@@ -1331,6 +1331,9 @@ always set regardless of the ``pass_env`` or ``set_env`` configuration and canno
 
     Always recreate virtual environment if this option is true, otherwise leave it up to tox.
 
+    This also applies to the :ref:`provision_tox_env`, except that ``--no-recreate-provision`` keeps it regardless of
+    this setting.
+
 .. conf::
     :keys: allowlist_externals
     :default: <empty list>
