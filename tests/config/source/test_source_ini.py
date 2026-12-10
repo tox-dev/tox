@@ -8,6 +8,7 @@ import pytest
 from tox.config.loader.section import Section
 from tox.config.sets import ConfigSet, CoreConfigSet
 from tox.config.source.ini import IniSource
+from tox.config.source.ini_section import IniSection
 from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
@@ -16,6 +17,8 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     from tests.conftest import ToxIniCreator
+    from tox.pytest import ToxProjectCreator
+    from tox.session.state import State
 
 
 def test_source_ini_with_interpolated(tmp_path: Path) -> None:
@@ -139,3 +142,58 @@ def test_source_ini_content_bom_inside_a_value_is_kept(tmp_path: Path) -> None:
     loader = IniSource(tmp_path, content="[tox]\ndescription = a\ufeffb").get_loader(Section(None, "tox"), {})
     assert loader is not None
     assert loader.load_raw("description", None, None) == "a\ufeffb"
+
+
+@pytest.mark.parametrize(
+    ("content", "section", "expected"),
+    [
+        pytest.param("[testenv:{a,b}]\ndescription = env", IniSection.test_env("b"), "env", id="generative-section"),
+        pytest.param(
+            "[tox]\ndescription = core\n[testenv:{tox,a}]\ndescription = env",
+            IniSection(None, "tox"),
+            "core",
+            id="env-named-like-core",
+        ),
+    ],
+)
+def test_source_ini_loader_before_envs_are_listed(
+    tmp_path: Path, content: str, section: IniSection, expected: str
+) -> None:
+    loader = IniSource(tmp_path, content=content).get_loader(section, {})
+    assert loader is not None
+    assert loader.load_raw("description", None, None) == expected
+
+
+def test_source_ini_core_reference_keeps_generative_section(tox_project: ToxProjectCreator) -> None:
+    ini = """
+        [tox]
+        env_list = a, b
+        no_package = true
+        temp_dir = {tox_root}{/}tmp-{[tox:b]x:1}
+        [testenv:{a,b}]
+        description = env
+        """
+    outcome = tox_project({"tox.ini": dedent(ini)}).run("c", "-e", "b", "-k", "description")
+    outcome.assert_success()
+    assert outcome.out == "[testenv:b]\ndescription = env\n"
+
+
+def test_source_ini_provision_env_reads_generative_section(
+    tox_project: ToxProjectCreator, mocker: MockerFixture
+) -> None:
+    env_dirs: list[Path] = []
+
+    def run_provision(name: str, state: State) -> int:
+        env_dirs.append(state.envs[name].env_dir)
+        return 0
+
+    mocker.patch("tox.provision.run_provision", autospec=True, side_effect=run_provision)
+    ini = """
+        [tox]
+        requires = missing-requirement
+        [testenv:{.tox,unit}]
+        env_dir = {tox_root}{/}provision
+        """
+    project = tox_project({"tox.ini": dedent(ini)})
+    project.run("l").assert_success()
+    assert env_dirs == [project.path / "provision"]
