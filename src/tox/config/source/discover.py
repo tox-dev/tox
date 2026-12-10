@@ -50,19 +50,7 @@ def discover_source(config_file: Path | None, root_dir: Path | None) -> Source:
         if src is None:
             src = _create_default_source(root_dir)
     elif config_file.is_dir():
-        src = None
-        for src_type in _SOURCE_TYPES:
-            candidate: Path = config_file / src_type.FILENAME
-            if not candidate.exists():
-                continue
-            try:
-                src = src_type(candidate)
-                break
-            except MissingRequiredConfigKeyError:
-                continue
-            except (ValueError, OSError) as exc:
-                msg = f"{src_type.__name__} failed loading {candidate.resolve()} due to {exc}"
-                raise HandledError(msg) from exc
+        src = find_source_in_directory(config_file)
         if src is None:
             msg = f"could not find any config file in {config_file}"
             raise HandledError(msg)
@@ -102,6 +90,30 @@ def _create_default_source(root_dir: Path | None) -> Source:
     return ToxIni(empty / "tox.ini", content="")
 
 
+def find_source_in_directory(directory: Path) -> Source | None:
+    """Find the first tox configuration in a single directory.
+
+    :param directory: the directory to search
+
+    :returns: the source of the config, or None if no file configures tox
+
+    :raises HandledError: when a candidate cannot be loaded
+
+    """
+    for src_type in _SOURCE_TYPES:
+        candidate: Path = directory / src_type.FILENAME
+        if not candidate.exists():
+            continue
+        try:
+            return src_type(candidate)
+        except MissingRequiredConfigKeyError:
+            continue
+        except (ValueError, OSError) as exc:
+            msg = f"{src_type.__name__} failed loading {candidate.resolve()} due to {exc}"
+            raise HandledError(msg) from exc
+    return None
+
+
 def _load_exact_source(config_file: Path) -> Source:
     # if the filename matches to the letter some config file name do not fallback to other source types
     if not config_file.exists():
@@ -124,4 +136,5 @@ def _load_exact_source(config_file: Path) -> Source:
 
 __all__ = [
     "discover_source",
+    "find_source_in_directory",
 ]

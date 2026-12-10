@@ -109,6 +109,39 @@ def test_quickstart_refuse_other_config(tox_project: ToxProjectCreator, name: st
     )
 
 
+@pytest.mark.parametrize(
+    ("name", "content", "mode", "source"),
+    [
+        pytest.param("pyproject.toml", "[tool.tox", 0o644, "TomlPyProject", id="malformed-toml"),
+        pytest.param(
+            "setup.cfg",
+            "[tox:tox]\n",
+            0o000,
+            "SetupCfg",
+            id="unreadable-setup-cfg",
+            marks=pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="POSIX file permissions"),
+        ),
+    ],
+)
+def test_quickstart_refuse_unloadable_config(
+    tox_project: ToxProjectCreator, name: str, content: str, mode: int, source: str
+) -> None:
+    project = tox_project({})
+    root = project.path / "demo"
+    root.mkdir()
+    config = root / name
+    config.write_text(content, encoding="utf-8")
+    config.chmod(mode)
+
+    try:
+        outcome = project.run("q", str(root))
+    finally:
+        config.chmod(0o644)
+
+    assert (outcome.code, (root / "tox.ini").exists()) == (1, False)
+    assert f"{source} failed loading {config}" in outcome.out
+
+
 def test_quickstart_pyproject_without_tox_config(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"pyproject.toml": '[project]\nname = "demo"\n'})
     project.run("q", str(project.path)).assert_success()
