@@ -162,6 +162,28 @@ def test_legacy_devenv(
     assert set(outcome.state.conf.options.env) == {"py"}
 
 
+@pytest.mark.parametrize(
+    "selector",
+    [
+        pytest.param(("-m", "dev_label"), id="label"),
+        pytest.param(("-f", "dev"), id="factor"),
+    ],
+)
+def test_legacy_devenv_rejects_label_or_factor(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    selector: tuple[str, str],
+) -> None:
+    into = tmp_path / "myvenv"
+    ini = "[tox]\nenv_list = dev\nlabels =\n    dev_label = dev\n[testenv:dev]\npackage = skip\n"
+    project = tox_project({"tox.ini": ini})
+    outcome = project.run("le", "--devenv", str(into), *selector)
+    outcome.assert_failed()
+    assert "--devenv cannot be used with -m or -f" in outcome.out
+    assert not into.exists()
+    assert not (project.path / ".tox" / "dev").exists()
+
+
 def test_legacy_run_parallel(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     run_parallel = mocker.patch("tox.session.cmd.legacy.run_parallel", autospec=True)
 
