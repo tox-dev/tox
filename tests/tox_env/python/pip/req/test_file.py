@@ -464,12 +464,56 @@ def test_req_file(
             f".{os.sep}-routside{os.sep}sentinel",
             id="resolved-short-option-like-path",
         ),
+        pytest.param(
+            f'a{os.sep}..{os.sep}b; os_name not in "{os.sep}"',
+            f'.{os.sep}b; os_name not in "{os.sep}"',
+            id="marker-holding-separator",
+        ),
+        pytest.param(
+            'a/../b ; os_name not in "/"',
+            f'.{os.sep}b ; os_name not in "{os.sep}"',
+            id="spaced-marker-holding-separator",
+        ),
+        pytest.param(
+            'a/../b;""in"os_name"or"/"in"os_name"',
+            f'.{os.sep}b;""in"os_name"or"{os.sep}"in"os_name"',
+            id="unspaced-marker-holding-separator",
+        ),
+        pytest.param(
+            'a/../b[c]; os_name not in "/"', f'.{os.sep}b[c]; os_name not in "{os.sep}"', id="extra-and-marker"
+        ),
+        pytest.param(
+            'a/../b#egg=b; os_name not in "/"', f'.{os.sep}b#egg=b; os_name not in "{os.sep}"', id="fragment-and-marker"
+        ),
+        pytest.param("a/../b @ file:/c/d.whl", f".{os.sep}b @ file:{os.sep}c{os.sep}d.whl", id="direct-reference"),
+        pytest.param("a/../b@file:/c/d.whl", f".{os.sep}b@file:{os.sep}c{os.sep}d.whl", id="unspaced-direct-reference"),
+        pytest.param("a/../https:/c/d.whl", f".{os.sep}https:{os.sep}c{os.sep}d.whl", id="url-scheme"),
     ],
 )
 def test_local_requirement_remains_a_path(tmp_path: Path, requirement: str, expected: str) -> None:
     requirements_file: Final[Path] = tmp_path / "req.txt"
     requirements_file.write_text(requirement)
     assert RequirementsFile(requirements_file, constraint=False).as_root_args == [expected]
+
+
+@pytest.mark.parametrize(
+    ("requirement", "expected"),
+    [
+        pytest.param(".", ["."], id="root"),
+        pytest.param("a/..", ["."], id="resolves-to-root"),
+        pytest.param("./a", [f".{os.sep}a"], id="single-folder"),
+        pytest.param("./a b/c d", [f"a b{os.sep}c d"], id="spaces"),
+        pytest.param("./a.b_c+d-e/f", [f"a.b_c+d-e{os.sep}f"], id="punctuation"),
+        pytest.param(".a/b", [f".a{os.sep}b"], id="hidden-folder"),
+        pytest.param("./a/b[c]", [f"a{os.sep}b[c]"], id="extra"),
+        pytest.param('./a/b; "linux" in sys_platform', [f'a{os.sep}b; "linux" in sys_platform'], id="marker"),
+        pytest.param("-e ./a/b", ["-e", f"a{os.sep}b"], id="editable"),
+    ],
+)
+def test_local_requirement_keeps_plain_form(tmp_path: Path, requirement: str, expected: list[str]) -> None:
+    requirements_file: Final[Path] = tmp_path / "req.txt"
+    requirements_file.write_text(requirement)
+    assert RequirementsFile(requirements_file, constraint=False).as_root_args == expected
 
 
 def test_requirements_env_var_present(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
