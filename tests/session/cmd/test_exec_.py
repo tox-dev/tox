@@ -72,6 +72,27 @@ def test_exec_keeps_program_name(tox_project: ToxProjectCreator) -> None:
     assert execute_calls.call_args[0][3].cmd == ["python", f"w{os.sep}a.txt"]
 
 
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        pytest.param(("python", "-m", "a.txt"), ["python", "-m", f"w{os.sep}a.txt"], id="option"),
+        pytest.param(("-", "python", "a.txt"), ["python", f"w{os.sep}a.txt"], id="ignore-exit-code"),
+        pytest.param(("!", "python", "a.txt"), ["python", f"w{os.sep}a.txt"], id="invert-exit-code"),
+    ],
+)
+def test_exec_keeps_non_path(tox_project: ToxProjectCreator, args: tuple[str, ...], expected: list[str]) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\npackage=skip",
+        "w": {"python": "", "-m": "", "a.txt": ""},
+    })
+    execute_calls: Final[MockType] = project.patch_execute(lambda _: int(args[0] == "!"))
+
+    result: Final[ToxRunOutcome] = project.run("e", "-e", "py", "--", *args, from_cwd=project.path / "w")
+
+    result.assert_success()
+    assert execute_calls.call_args[0][3].cmd == expected
+
+
 def test_exec_keeps_install_path_a_path(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip", "billing": {}})
     execute_calls: Final[MockType] = project.patch_execute(lambda _: 0)

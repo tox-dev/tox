@@ -218,15 +218,18 @@ class Config:
                 to_path_str = os.path.abspath(str(to_path))  # ruff:ignore[os-path-abspath]  # path as written
             else:
                 to_path_str = os.path.realpath(to_path)
-            return tuple(
+            # Command strips a leading ``-`` or ``!`` exit code prefix, so the program is the value after it.
+            prefix: Final[int] = int(program_first and self._pos_args[:1] in {("-",), ("!",)})
+            return self._pos_args[:prefix] + tuple(
                 self._rewrite_pos_arg(index, arg, to_path_str, program_first=program_first)
-                for index, arg in enumerate(self._pos_args)
+                for index, arg in enumerate(self._pos_args[prefix:])
             )
         return self._pos_args
 
     @staticmethod
     def _rewrite_pos_arg(index: int, arg: str, to_path_str: str, *, program_first: bool) -> str:
-        if not arg:
+        # An option or a URL is not a path, even when the start directory has an entry spelled the same.
+        if not arg or arg.startswith("-") or "://" in arg:
             return arg
         path_arg = Path(arg)
         is_existing_path = Config._is_existing_path(path_arg, arg)
@@ -258,18 +261,25 @@ class Config:
 
     @staticmethod
     def _rewrite_relative_path(arg: str, to_path_str: str) -> str:
-        # Preserve symlink spelling when normalizing parent segments.
-        path_arg_str: Final[str] = os.path.abspath(arg)  # ruff:ignore[os-path-abspath]
+        path_arg_str: Final[str] = Config._absolute_path(arg)
         try:
             relative: Final[str] = os.path.relpath(path_arg_str, to_path_str)
         except ValueError:  # on Windows, relpath fails across drives (e.g. subst mounts)
             return path_arg_str
         # pip and similar tools look up a bare name on the package index, and a leading dash reads as an option.
-        if (relative.startswith("-") and not arg.startswith("-")) or (
-            Config._is_bare_name(relative) and not Config._is_bare_name(arg)
-        ):
+        if relative.startswith("-") or (Config._is_bare_name(relative) and not Config._is_bare_name(arg)):
             return f"{os.curdir}{os.sep}{relative}"
         return relative
+
+    @staticmethod
+    def _absolute_path(arg: str) -> str:
+        parts: Final[tuple[str, ...]] = Path(arg).parts
+        # Windows resolves parent segments before following directory links.
+        if sys.platform == "win32" or os.pardir not in parts:
+            return os.path.abspath(arg)  # ruff:ignore[os-path-abspath]  # keeps the link spelling
+        # POSIX follows a link before it applies a parent segment after it, so resolve up to the last parent segment.
+        after_parent: Final[int] = len(parts) - parts[::-1].index(os.pardir)
+        return str(Path(*parts[:after_parent]).resolve().joinpath(*parts[after_parent:]))
 
     def sections(self) -> Iterator[Section]:
         """Iterate over the sections of the configuration source.

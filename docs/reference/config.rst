@@ -1680,10 +1680,18 @@ Run
     (``.\\`` on Windows): ``pip install .`` run from a ``billing`` folder inside :ref:`change_dir` becomes ``pip install
     ./billing``, not a package index lookup of ``billing``.
 
+    An argument that starts with ``-``, such as ``-m`` or ``--config=a.cfg``, or that contains ``://``, such as
+    ``https://example.com/a.whl``, stays as typed even if the start directory has an entry spelled the same. Pass
+    ``./-m`` when you mean a file of that name. On POSIX, a ``..`` after a directory link names the parent of the link's
+    target, as it does for the operating system: with ``current`` linking to ``releases/42``, ``current/../a.py`` keeps
+    naming ``releases/a.py``.
+
     For ``tox exec`` or a command whose program comes from ``{posargs}``, tox leaves a bare first value such as
-    ``python`` for ``PATH`` lookup. It also leaves a bare executable first positional value unchanged because wrappers
-    such as ``env {posargs}`` may run it as a program. This also applies when the command uses that value as data. Pass
-    ``./python`` when you mean a file in the start directory. An empty positional argument stays empty.
+    ``python`` for ``PATH`` lookup. When these positional arguments start with the ``-`` or ``!`` exit code prefix, as in
+    ``tox exec -- - python``, the first value is the one after the prefix. It also leaves a bare executable first
+    positional value unchanged because wrappers such as ``env {posargs}`` may run it as a program. This also applies when
+    the command uses that value as data. Pass ``./python`` when you mean a file in the start directory. An empty
+    positional argument stays empty.
     If a wrapper runs a later positional value as a program, set ``args_are_paths = false``.
 
 .. conf::
@@ -3843,8 +3851,8 @@ Use a double ``--`` if you also want to pass options to an underlying test comma
     tox run -e 3.14 -- --opt1 ARG1
 
 will make the ``--opt1 ARG1`` appear in all test commands where ``[]`` or ``{posargs}`` was specified. By default, tox
-rewrites an existing relative path to keep it pointing at the same entry after :ref:`change_dir`. Bare command names and
-bare executable first positional values are exceptions described under :ref:`args_are_paths`.
+rewrites an existing relative path to keep it pointing at the same entry after :ref:`change_dir`. Options, URLs, bare
+command names and bare executable first positional values are exceptions described under :ref:`args_are_paths`.
 
 When an INI value uses ``{posargs}``, tox replaces line breaks within each positional argument with spaces before
 quoting it. INI command and list values use line breaks to separate entries. The same replacement applies to TOML
