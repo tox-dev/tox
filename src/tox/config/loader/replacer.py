@@ -220,7 +220,8 @@ def replace_once(conf: Config, reference: ReplaceReference, value: str | MatchEx
     :returns: the value with its active tokens replaced, without expanding the replacements
 
     """
-    return Replacer(conf, reference, conf_args=args, recursive=False).join(find_replace_expr(value))
+    parts: Final[Sequence[str]] = Replacer(conf, reference, conf_args=args, recursive=False)(find_replace_expr(value))
+    return parts[0] if len(parts) == 1 and isinstance(parts[0], LoadedText) else HostText.from_parts(parts)
 
 
 def find_replace_expr(value: str | MatchExpression) -> MatchArg:
@@ -234,6 +235,12 @@ def find_replace_expr(value: str | MatchExpression) -> MatchArg:
     if isinstance(value, MatchExpression):
         return [value]
     return MatchExpression.parse_and_split_to_terminator(value)[0][0]
+
+
+class LoadedText(str):  # ruff:ignore[subclass-builtin]  # keep loaded values through the str replacement interface
+    """Text written from values a setting already loaded, passed on as is when a replacement is only this text."""
+
+    __slots__ = ()
 
 
 class MatchExpression:  # ruff:ignore[eq-without-hash]  # mutable value type
@@ -1468,6 +1475,7 @@ __all__ = [
     "Arguments",
     "ConfigDefault",
     "HostText",
+    "LoadedText",
     "MatchArg",
     "MatchError",
     "MatchExpression",

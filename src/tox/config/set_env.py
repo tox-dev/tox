@@ -24,12 +24,12 @@ from tox.report import HandledError
 from tox.tox_env.errors import Fail
 
 from .loader.api import ConfigLoadArgs
-from .loader.replacer import MatchError, MatchExpression, find_replace_expr
+from .loader.replacer import HostText, LoadedText, MatchError, MatchExpression, find_replace_expr
 from .set_env_line import format_line, split_line, split_value_marker
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
-    from typing import Final, Literal
+    from typing import Final, Literal, Self
 
 
 class Replacer(Protocol):  # simplint: ignore[missing-from-all]  # direct import API
@@ -80,6 +80,7 @@ SetEnvRaw = (
 """The forms the ``set_env`` setting can take in the configuration, before it is loaded."""
 
 _EXTRACT_KEY_VALUE_PATTERN: Final[re.Pattern[str]] = re.compile(r"^export[ \t]+")
+_LINE_END_PATTERN: Final[re.Pattern[str]] = re.compile(r"\r\n|[\r\n]")
 
 
 class SetEnv:
@@ -190,7 +191,7 @@ class SetEnv:
 
     def _parse_str(self, raw: str, *, substituted: bool) -> None:
         keys_after_file: set[str] = set()
-        for line in raw.splitlines():
+        for line in self._split_lines(raw):
             if not line.strip():
                 continue
             if self._is_file_line(line):
@@ -198,6 +199,18 @@ class SetEnv:
             elif (entry := self._parse_line(line, substituted=substituted)) is not None:
                 key, value, marker = entry
                 self._define(key, value, marker, keys_after_file)
+
+    @staticmethod
+    def _split_lines(raw: str) -> Iterator[str]:
+        # only LF, CRLF and CR end a line, as in an environment file, so text written out from loaded values that hold
+        # another line separator, such as U+2028, does not turn into extra variables when it is parsed again
+        bounds: Final[list[int]] = [
+            0,
+            *chain.from_iterable(match.span() for match in _LINE_END_PATTERN.finditer(raw)),
+            len(raw),
+        ]
+        for start, end in zip(bounds[::2], bounds[1::2], strict=True):
+            yield raw.fragment(start, end) if isinstance(raw, HostText) else raw[start:end]
 
     @staticmethod
     def _is_file_line(line: str) -> bool:
@@ -278,23 +291,15 @@ class SetEnv:
                     block.use_replacer(self._replacer, args)
                     values = block.raw(args)
                 resolved = {
-                    key: (
-                        value["value"],
-                        Marker(reference_marker) if (reference_marker := value.get("marker")) else None,
-                    )
-                    for key, value in values.items()
+                    key: value
+                    for key, value in self._with_markers(values).items()
                     if key not in self._pending.override_keys
                 }
                 entries.update(resolved)
                 self._merge_entries({key: value for key, value in resolved.items() if key not in protected})
             for block, protected in self._pending.overrides:
                 resolved = {
-                    key: (
-                        value["value"],
-                        Marker(override_marker) if (override_marker := value.get("marker")) else None,
-                    )
-                    for key, value in block.raw(args).items()
-                    if key not in protected
+                    key: value for key, value in self._with_markers(block.raw(args)).items() if key not in protected
                 }
                 entries.update(resolved)
                 self._merge_entries(resolved)
@@ -368,8 +373,11 @@ class SetEnv:
                 raise ValueError(msg)
             value, marker = split_value_marker(rest.strip())
             return {expanded_key.strip(): (value, Marker(marker) if marker else None)}
+        if isinstance(text := self._replacer(line, args, recursive=False), SetEnvLines):
+            # parsing the lines again would split a value at a line break and strip its surrounding spaces
+            return self._with_markers(text.entries)
         # paste the text as written and parse it like lines written in place, so its values resolve only when read
-        if (text := self._replacer(line, args, recursive=False)) == line:  # nothing left to substitute, keep it as text
+        if text == line:  # nothing left to substitute, keep it as text
             key, value, marker = split_line(line)
             return {key: (value, Marker(marker) if marker else None)}
         block = SetEnv(text, *self._origin, substituted=True)
@@ -387,6 +395,13 @@ class SetEnv:
             _, end = MatchExpression.parse_and_split_to_terminator(line, terminator="=")
             return line[: end - 1], "=", line[end:]
         return line, "", ""
+
+    @staticmethod
+    def _with_markers(entries: Mapping[str, SetEnvEntry]) -> dict[str, tuple[SetEnvValue, Marker | None]]:
+        return {
+            key: (entry["value"], Marker(marker) if (marker := entry.get("marker")) else None)
+            for key, entry in entries.items()
+        }
 
     def _merge_entries(self, entries: Mapping[str, tuple[SetEnvValue, Marker | None]]) -> None:
         sub_raw: dict[str, SetEnvValue] = {}
@@ -438,16 +453,13 @@ class SetEnv:
         self._raw.pop(item, None)  # if the replace requires the env we may be called again, so allow pop to fail
         return result
 
-    def lines(self) -> str:
+    def lines(self) -> SetEnvLines:
         """Get the environment variables as ``KEY=VALUE`` lines, in the form they are written in the configuration.
 
-        :returns: the lines, separated by newlines
+        :returns: the lines, separated by newlines, holding the entries they were written from
 
         """
-        return "\n".join(
-            format_line(name, str(entry["value"]), entry.get("marker"))
-            for name, entry in self.raw(self._args.copy()).items()
-        )
+        return SetEnvLines(self.raw(self._args.copy()))
 
     def raw(self, args: ConfigLoadArgs, *, resolve: bool = True) -> dict[str, SetEnvEntry]:
         """Preserve lazy values and markers when another section includes this configuration.
@@ -541,9 +553,38 @@ class _Assignment(NamedTuple):
     marker: str
 
 
+class SetEnvLines(LoadedText):
+    """The ``KEY=VALUE`` lines of a loaded ``set_env``, with the entries they were written from.
+
+    :param entries: the entries keyed by name, each holding its value and optional marker
+
+    :var entries: the entries, kept whole when a value contains a line separator
+
+    """
+
+    __slots__ = ("entries",)
+    entries: dict[str, SetEnvEntry]
+
+    def __new__(cls, entries: dict[str, SetEnvEntry]) -> Self:
+        """Write the entries as lines.
+
+        :param entries: the entries keyed by name, each holding its value and optional marker
+
+        :returns: the lines, separated by newlines
+
+        """
+        result: Final[Self] = super().__new__(
+            cls,
+            "\n".join(format_line(name, str(entry["value"]), entry.get("marker")) for name, entry in entries.items()),
+        )
+        result.entries = entries
+        return result
+
+
 __all__ = [
     "SetEnv",
     "SetEnvEntry",
+    "SetEnvLines",
     "SetEnvRaw",
     "SetEnvReference",
     "SetEnvValue",

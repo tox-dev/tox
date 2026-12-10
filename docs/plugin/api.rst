@@ -75,12 +75,16 @@ config
 .. autoclass:: tox.config.set_env.SetEnv
     :members:
 
+.. autoclass:: tox.config.set_env.SetEnvLines
+
 .. autoclass:: tox.config.set_env.Replacer
 
 .. autoclass:: tox.config.loader.replacer.MatchExpression
     :members:
 
 .. autoclass:: tox.config.loader.replacer.MatchError
+
+.. autoclass:: tox.config.loader.replacer.LoadedText
 
 .. autoclass:: tox.config.loader.api.Loader
     :members:

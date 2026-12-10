@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import sys
 import textwrap
@@ -487,19 +488,19 @@ def test_set_env_file_ignores_export_keyword(eval_set_env: EvalSetEnv, mocker: M
     }
 
 
-@pytest.mark.parametrize(
-    "separator",
-    [
-        pytest.param("\x0b", id="vertical-tab"),
-        pytest.param("\x0c", id="form-feed"),
-        pytest.param("\x1c", id="file-separator"),
-        pytest.param("\x1d", id="group-separator"),
-        pytest.param("\x1e", id="record-separator"),
-        pytest.param("\x85", id="next-line"),
-        pytest.param("\u2028", id="line-separator"),
-        pytest.param("\u2029", id="paragraph-separator"),
-    ],
-)
+_LINE_SEPARATORS: Final[list[pytest.ParameterSet]] = [
+    pytest.param("\x0b", id="vertical-tab"),
+    pytest.param("\x0c", id="form-feed"),
+    pytest.param("\x1c", id="file-separator"),
+    pytest.param("\x1d", id="group-separator"),
+    pytest.param("\x1e", id="record-separator"),
+    pytest.param("\x85", id="next-line"),
+    pytest.param("\u2028", id="line-separator"),
+    pytest.param("\u2029", id="paragraph-separator"),
+]
+
+
+@pytest.mark.parametrize("separator", _LINE_SEPARATORS)
 def test_set_env_environment_file_keeps_value_separator(eval_set_env: EvalSetEnv, separator: str) -> None:
     set_env = eval_set_env(
         "[testenv]\npackage=skip\nset_env=file|.env",
@@ -508,6 +509,186 @@ def test_set_env_environment_file_keeps_value_separator(eval_set_env: EvalSetEnv
     assert set_env.load("TITLE") == f"fix{separator}PIP_INDEX_URL=http://other"
     assert "PIP_INDEX_URL" not in set_env
     assert set_env.load("BUILD") == "7"
+
+
+_INCLUDE_LOADED: Final[list[pytest.ParameterSet]] = [
+    pytest.param(
+        "ini",
+        """
+        [testenv]
+        package = skip
+        set_env = file|ci.env
+        [testenv:tests]
+        [testenv:docs]
+        set_env = {[testenv:tests]set_env}
+        """,
+        (),
+        {},
+        id="ini-inherited",
+    ),
+    pytest.param(
+        "ini",
+        """
+        [testenv]
+        package = skip
+        [testenv:{tests,more}]
+        set_env = file|ci.env
+        [testenv:docs]
+        set_env = {[testenv:tests]set_env}
+        """,
+        (),
+        {},
+        id="ini-generative",
+    ),
+    pytest.param(
+        "ini",
+        """
+        [testenv]
+        package = skip
+        [testenv:tests]
+        set_env = file|ci.env
+        [testenv:docs]
+        set_env = {[testenv:tests]set_env}
+        """,
+        ("-x", "testenv:tests.set_env+=BUILD=7"),
+        {"BUILD": "7"},
+        id="ini-override",
+    ),
+    pytest.param(
+        "toml",
+        """
+        [env_run_base]
+        package = "skip"
+        [env.tests]
+        set_env = { file = "ci.env" }
+        [env.docs]
+        set_env = "{[env.tests]set_env}"
+        """,
+        (),
+        {},
+        id="toml-string",
+    ),
+]
+
+
+@pytest.mark.parametrize(("of_type", "config", "override", "overridden"), _INCLUDE_LOADED)
+@pytest.mark.parametrize("separator", _LINE_SEPARATORS)
+def test_set_env_include_keeps_environment_file_value(
+    tox_project: ToxProjectCreator,
+    mocker: MockerFixture,
+    of_type: ConfigFileFormat,
+    config: str,
+    override: tuple[str, ...],
+    overridden: dict[str, str],
+    separator: str,
+) -> None:
+    value: Final[str] = f"fix{separator}EXTRA=1"
+    project: Final[ToxProject] = tox_project({f"tox.{of_type}": textwrap.dedent(config), "ci.env": f"TITLE={value}\n"})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "tests,docs", "-k", "set_env", *override)
+
+    result.assert_success()
+    assert {env: _configured(result, env) for env in ("tests", "docs")} == {
+        env: _expected(mocker, env, {"TITLE": value, **overridden}) for env in ("tests", "docs")
+    }
+
+
+def _configured(result: ToxRunOutcome, env: str) -> dict[str, str]:
+    set_env: Final[SetEnv] = result.env_conf(env).get("set_env", SetEnv)
+    return {key: set_env.load(key) for key in set_env}
+
+
+def _expected(mocker: MockerFixture, env: str, configured: dict[str, str]) -> dict[str, str]:
+    return {
+        **configured,
+        "PYTHONHASHSEED": mocker.ANY,
+        "PIP_DISABLE_PIP_VERSION_CHECK": "1",
+        "PYTHONIOENCODING": "utf-8",
+        **_exported(mocker),
+        "TOX_ENV_NAME": env,
+    }
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("fix\nEXTRA=1", id="line-feed"),
+        pytest.param("fix\rEXTRA=1", id="carriage-return"),
+        pytest.param("fix\r\nEXTRA=1", id="crlf"),
+        pytest.param(" padded ", id="surrounding-space"),
+    ],
+)
+def test_set_env_include_keeps_toml_value(tox_project: ToxProjectCreator, mocker: MockerFixture, value: str) -> None:
+    config: Final[str] = f"""
+    [env_run_base]
+    package = "skip"
+    [env.tests.set_env]
+    TITLE = {json.dumps(value)}
+    [env.docs]
+    set_env = "{{[env.tests]set_env}}"
+    """
+
+    result: Final[ToxRunOutcome] = tox_project({"tox.toml": textwrap.dedent(config)}).run(
+        "c", "-e", "tests,docs", "-k", "set_env"
+    )
+
+    result.assert_success()
+    assert {env: _configured(result, env) for env in ("tests", "docs")} == {
+        env: _expected(mocker, env, {"TITLE": value}) for env in ("tests", "docs")
+    }
+
+
+@pytest.mark.parametrize(
+    ("include", "title"),
+    [
+        pytest.param("{env:UNSET_NAME:{[testenv:tests]set_env}}", "{value}", id="env-default"),
+        pytest.param("{posargs:{[testenv:tests]set_env}}", "{value}", id="posargs-default"),
+        pytest.param("{[testenv:tests]set_env}{[testenv:tests]set_env}", "{value}TITLE={value}", id="twice"),
+    ],
+)
+@pytest.mark.parametrize("separator", _LINE_SEPARATORS)
+def test_set_env_wrapped_include_keeps_environment_file_value(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, include: str, title: str, separator: str
+) -> None:
+    value: Final[str] = f"fix{separator}EXTRA=1"
+    config: Final[str] = f"""
+    [testenv]
+    package = skip
+    set_env = file|ci.env
+    [testenv:tests]
+    [testenv:docs]
+    set_env = {include}
+    """
+    project: Final[ToxProject] = tox_project({"tox.ini": textwrap.dedent(config), "ci.env": f"TITLE={value}\n"})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "docs", "-k", "set_env")
+
+    result.assert_success()
+    assert _configured(result, "docs") == _expected(mocker, "docs", {"TITLE": title.format(value=value)})
+
+
+def test_set_env_include_resolves_toml_replace_tables(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, mocker: MockerFixture
+) -> None:
+    monkeypatch.setenv("HOST_VALUE", "host")
+    config: Final[str] = """
+    [env_run_base]
+    package = "skip"
+    [env.tests.set_env]
+    FROM_ENV = { replace = "env", name = "HOST_VALUE" }
+    FROM_GLOB = { replace = "glob", pattern = "*.cfg" }
+    [env.docs]
+    set_env = "{[env.tests]set_env}"
+    """
+    project: Final[ToxProject] = tox_project({"tox.toml": textwrap.dedent(config), "a.cfg": ""})
+
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "tests,docs", "-k", "set_env")
+
+    result.assert_success()
+    configured: Final[dict[str, str]] = {"FROM_ENV": "host", "FROM_GLOB": str(project.path / "a.cfg")}
+    assert {env: _configured(result, env) for env in ("tests", "docs")} == {
+        env: _expected(mocker, env, configured) for env in ("tests", "docs")
+    }
 
 
 @pytest.mark.parametrize(
