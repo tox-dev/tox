@@ -189,6 +189,9 @@ def _force_root_deps(env_conf: EnvConfigSet, forced: dict[NormalizedName, Requir
     to_force = forced.copy()
     as_root_args = env_conf.get("deps", PythonDeps).as_root_args
     for at, entry in enumerate(as_root_args):
+        # plain requirements sort first; after them come editables, options and option values that can read as a name
+        if entry.startswith("-"):
+            break
         try:
             req = Requirement(entry)
         except InvalidRequirement:
