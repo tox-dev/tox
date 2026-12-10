@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import re
+from itertools import chain, product
+from timeit import repeat
+from typing import Final
+
 import pytest
 
 from tox.util.redact import redact_argv, redact_text, redact_value
@@ -214,3 +219,85 @@ def test_redact_argv_masks_when_a_newline_precedes_the_keyword(argv: list[str], 
 )
 def test_redact_text(text: str, expected: str) -> None:
     assert redact_text(text) == expected
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        pytest.param(";-", id="semicolon-dash"),
+        pytest.param("\n-", id="newline-dash"),
+        pytest.param("a", id="scheme-letters"),
+    ],
+)
+def test_redact_argv_time_grows_linearly_with_token_length(piece: str) -> None:
+    small, large = (f"{piece * count}@" for count in (1_000, 16_000))
+    # The fastest of several runs ignores scheduler pauses; a 16 times longer token costs about 16 times more when
+    # masking is linear and about 256 times more when every dash or letter restarts a scan to the end of the token.
+    small_time, large_time = (
+        min(repeat(lambda token=token: redact_argv([token]), number=1)) for token in (small, large)
+    )
+    assert large_time / small_time < 64
+
+
+def test_redact_argv_masks_like_patterns_that_try_every_start() -> None:
+    # The patterns try only the start of each run of flag or scheme characters; that must mask exactly what trying
+    # every dash and letter masks, here for every mix of three pieces the cases above are built from.
+    pieces = ["--key", "-x", ";-x", "key;", "=v", "\n", "\r", " ", "'", "a://", "1", "u:p@", "w[", "\\n", ":", "/", "@"]
+    tokens = ["".join(combination) for combination in product(pieces, repeat=3)]
+    assert [token for token in tokens if redact_argv([token]) != [_reference_redact(token)]] == []
+
+
+def _reference_redact(token: str) -> str:
+    end = token.rfind("@") + 1
+    redacted = (
+        _REFERENCE_URL_USERINFO_REGEX.sub(
+            lambda match: f"{match['scheme']}{'*' * len(match['userinfo'])}@", token[:end]
+        )
+        + token[end:]
+    )
+    mask_from = min(
+        (
+            match.end()
+            for match in chain(
+                _REFERENCE_INLINE_FLAG_REGEX.finditer(token), _REFERENCE_INLINE_FLAG_REGEX.finditer(redacted)
+            )
+            if redact_value(match.group(), "x") == "*"
+        ),
+        default=len(redacted),
+    )
+    return f"{redacted[:mask_from]}{'*' * (len(redacted) - mask_from)}"
+
+
+_REFERENCE_INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?:
+        (?<! [\w\-/] )        # not inside a word, after a dash, or in a URL path segment
+        (?<! \w\[ )           # not in a bracketed test id
+        | (?<= \\[tnr] )      # or after escaped whitespace
+        | (?<= \\x (?: 0[bc] | 1[c-f] | 85 | a0 ) )
+        | (?<= \\u (?: 1680 | 200[0-9a] | 202[89f] | 205f | 3000 ) )
+    )
+    -                         # the dash that starts the flag, tried at every dash
+    (?: [^\s'"=] | [\r\n] )*  # the flag name
+    =                         # the equals sign that ends the flag
+    """,
+    re.VERBOSE,
+)
+_REFERENCE_URL_USERINFO_REGEX: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?P<scheme> [a-zA-Z] [a-zA-Z0-9+.-]* :// )  # the URL scheme, tried at every letter
+    (?P<userinfo>
+        (?! / [a-zA-Z] : / )                     # not a drive path
+        (?:
+            [^:\s]* : [^@\s]*                    # the user and password
+            | [^:/]* : [^@/\s]*                  # whitespace in the user, with no /
+            | [^:/\s]* : [^@/]*                  # whitespace in the password, with no /
+        )
+        (?: @ [^/\s]* )?                         # the rest of a password holding @
+        |
+        [^/?#\s]+                                # a user without a password
+    )
+    @                                            # the separator before the host
+    """,
+    re.VERBOSE,
+)
