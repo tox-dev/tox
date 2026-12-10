@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from textwrap import dedent
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
@@ -144,36 +144,50 @@ def test_source_ini_content_bom_inside_a_value_is_kept(tmp_path: Path) -> None:
     assert loader.load_raw("description", None, None) == "a\ufeffb"
 
 
+def test_source_ini_generative_section_before_envs_are_listed(tmp_path: Path) -> None:
+    loader = IniSource(tmp_path, content="[testenv:{a,b}]\ndescription = env").get_loader(IniSection.test_env("b"), {})
+    assert loader is not None
+    assert loader.load_raw("description", None, None) == "env"
+
+
+def test_source_ini_env_named_like_core_keeps_core_section(tox_project: ToxProjectCreator) -> None:
+    ini = """
+        [tox]
+        env_list = a
+        no_package = true
+        [testenv:{tox,a}]
+        env_list = b
+        """
+    outcome = tox_project({"tox.ini": dedent(ini)}).run("l", "-d", "--no-desc")
+    outcome.assert_success()
+    assert outcome.out == "a\n"
+
+
+_EARLY_REFERENCE: Final[str] = dedent(
+    """
+    env_list = a, b
+    no_package = true
+    temp_dir = {tox_root}{/}tmp-{[tox:b]x:1}
+    [testenv:{a,b}]
+    description = env
+    """
+)
+
+
 @pytest.mark.parametrize(
-    ("content", "section", "expected"),
+    "files",
     [
-        pytest.param("[testenv:{a,b}]\ndescription = env", IniSection.test_env("b"), "env", id="generative-section"),
+        pytest.param({"tox.ini": f"[tox]{_EARLY_REFERENCE}"}, id="tox-ini"),
+        pytest.param({"setup.cfg": f"[tox:tox]{_EARLY_REFERENCE}"}, id="setup-cfg"),
         pytest.param(
-            "[tox]\ndescription = core\n[testenv:{tox,a}]\ndescription = env",
-            IniSection(None, "tox"),
-            "core",
-            id="env-named-like-core",
+            {"pyproject.toml": f'[tool.tox]\nlegacy_tox_ini = """\n[tox]{_EARLY_REFERENCE}"""\n'}, id="legacy-tox-ini"
         ),
     ],
 )
-def test_source_ini_loader_before_envs_are_listed(
-    tmp_path: Path, content: str, section: IniSection, expected: str
+def test_source_ini_core_reference_keeps_generative_section(
+    tox_project: ToxProjectCreator, files: dict[str, str]
 ) -> None:
-    loader = IniSource(tmp_path, content=content).get_loader(section, {})
-    assert loader is not None
-    assert loader.load_raw("description", None, None) == expected
-
-
-def test_source_ini_core_reference_keeps_generative_section(tox_project: ToxProjectCreator) -> None:
-    ini = """
-        [tox]
-        env_list = a, b
-        no_package = true
-        temp_dir = {tox_root}{/}tmp-{[tox:b]x:1}
-        [testenv:{a,b}]
-        description = env
-        """
-    outcome = tox_project({"tox.ini": dedent(ini)}).run("c", "-e", "b", "-k", "description")
+    outcome = tox_project(files).run("c", "-e", "b", "-k", "description")
     outcome.assert_success()
     assert outcome.out == "[testenv:b]\ndescription = env\n"
 
