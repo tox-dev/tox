@@ -6,6 +6,22 @@
 
 .. towncrier release notes start
 
+.. _release-4-68-3:
+
+*********************
+ 4.68.3 (2026-12-10)
+*********************
+
+.. _release-4-68-3-fixed:
+
+Fixed
+-----
+
+- Refuse to generate a ``tox.ini`` with ``tox quickstart`` when an existing configuration file cannot be loaded
+  (:pr:`4590`) by :user:`gaborbernat`.
+- Reject ``-m`` and ``-f`` with legacy ``--devenv`` instead of creating the environment under ``.tox`` while reporting
+  the requested path (:pr:`4591`) by :user:`bunnyloop7`.
+
 .. _release-4-68-2:
 
 *********************
