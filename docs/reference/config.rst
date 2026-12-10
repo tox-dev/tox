@@ -600,7 +600,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     :keys: config_file_path
     :constant:
 
-    A constant holding the path of the configuration file tox loaded.
+    A constant holding the absolute path of the configuration file tox loaded, also when tox starts elsewhere with a
+    relative ``-c`` or ``--root``.
 
 .. conf::
     :keys: tox_root_name
