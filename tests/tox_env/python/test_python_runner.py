@@ -566,6 +566,41 @@ def test_dependency_groups_extra_keeps_self_reference_marker(
     assert resolve(project.path, {"test"}) == {Requirement(requirement) for requirement in expected}
 
 
+@pytest.mark.parametrize(
+    ("group", "expected"),
+    [
+        pytest.param('["demo-pkg==1.0", "second>=2"]', {"demo-pkg==1.0", "second>=2"}, id="version"),
+        pytest.param(
+            '["Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"]',
+            {"Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"},
+            id="url",
+        ),
+        pytest.param('["demo-pkg[dev]==1.0"]', {"demo-pkg[dev]==1.0"}, id="version-with-extra"),
+        pytest.param(
+            """["demo-pkg[pinned]; sys_platform == 'win32'"]""",
+            {"demo-pkg==1.0; sys_platform == 'win32' and python_version >= '3.10'"},
+            id="through-extra",
+        ),
+        pytest.param('["demo-pkg", "demo-pkg[dev]"]', {"first>=1"}, id="self-reference"),
+    ],
+)
+def test_dependency_groups_keeps_release_of_project(
+    tox_project: ToxProjectCreator, group: str, expected: set[str]
+) -> None:
+    project: Final[ToxProject] = tox_project({
+        "pyproject.toml": f"""
+            [project]
+            name = "demo-pkg"
+            [project.optional-dependencies]
+            dev = ["first>=1"]
+            pinned = ["demo-pkg==1.0; python_version >= '3.10'"]
+            [dependency-groups]
+            test = {group}
+        """,
+    })
+    assert resolve(project.path, {"test"}) == {Requirement(requirement) for requirement in expected}
+
+
 def test_dependency_groups_pyproject_with_utf8_bom(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"pyproject.toml": '\ufeff[dependency-groups]\ntest = ["first>=1"]\n'})
     assert resolve(project.path, {"test"}) == {Requirement("first>=1")}

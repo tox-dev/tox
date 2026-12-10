@@ -2022,6 +2022,10 @@ Python run
     A marker on the self-reference applies to every requirement it expands to, so with
     ``"demo-pkg[extra-1]; sys_platform == 'win32'"`` the group resolves to ``pytest>=8; sys_platform == "win32"``.
 
+    A requirement on the project's name with a version or a URL, such as ``demo-pkg==1.0`` or
+    ``demo-pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl``, names a release instead of the checkout. It is
+    not a self-reference: tox passes it to the installer as written, extras included.
+
     For example:
 
      .. tab:: TOML

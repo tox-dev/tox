@@ -187,7 +187,8 @@ def _unwrap_nested_extras(
     resolved: Final[set[Requirement]] = set()
     while pending:
         dependency, markers = pending.pop()
-        if canonicalize_name(dependency.name) != project_name:
+        # a version or URL names a release of the project, not the checkout, so the installer has to provide it
+        if dependency.specifier or dependency.url or canonicalize_name(dependency.name) != project_name:
             if markers:  # the self-reference this came from only applies where its own marker does
                 dependency.marker = Marker(
                     " and ".join(f"({marker})" for marker in (*sorted(markers, key=str), dependency.marker) if marker)
