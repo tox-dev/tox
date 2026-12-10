@@ -9,9 +9,12 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from tox.config.cli.parser import Parsed
 from tox.config.loader.api import Override
 from tox.config.loader.memory import MemoryLoader
+from tox.config.main import Config
 from tox.config.sets import ConfigSet
+from tox.config.source.tox_ini import ToxIni
 from tox.config.types import EnvList
 from tox.report import HandledError
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
@@ -22,7 +25,6 @@ if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
     from tests.conftest import ToxIniCreator
-    from tox.config.main import Config
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
 
 
@@ -57,14 +59,14 @@ commands = [["python", "-c", "pass", { replace = "posargs", extend = true }]]
     original_exists: Final[Callable[[Path], bool]] = Path.exists
 
     def exists(path: Path) -> bool:
-        if str(path) == "--token=hunter2":
+        if str(path) == "a=--token=hunter2":
             raise OSError(errno.ENAMETOOLONG, "File name too long")
         return original_exists(path)
 
     mocker.patch.object(Path, "exists", autospec=True, side_effect=exists)
-    result: Final[ToxRunOutcome] = project.run("r", "-vv", "-e", "py", "--", "--token=hunter2")
+    result: Final[ToxRunOutcome] = project.run("r", "-vv", "-e", "py", "--", "a=--token=hunter2")
     result.assert_success()
-    assert "could not check if '--token=*******' is an existing path" in result.out
+    assert "could not check if 'a=--token=*******' is an existing path" in result.out
     assert "hunter2" not in result.out
 
 
@@ -498,6 +500,55 @@ def test_args_are_paths_keeps_program_name(tox_project: ToxProjectCreator, name:
     assert result.out == f"[testenv:py]\ncommands = {flag}python w{os.sep}python w{os.sep}a.txt\n"
 
 
+@pytest.mark.parametrize("prefix", ["-", "!"])
+@pytest.mark.parametrize(
+    ("name", "config"),
+    [
+        pytest.param("tox.ini", "[testenv]\ncommands={posargs}", id="ini"),
+        pytest.param("tox.toml", f"env_run_base.commands = [{_POSARGS}]", id="toml"),
+        pytest.param("tox.toml", f"env_run_base.commands = [[{_POSARGS_EXTEND}]]", id="toml-extend"),
+    ],
+)
+def test_args_are_paths_keeps_program_name_after_exit_code_prefix(
+    tox_project: ToxProjectCreator, name: str, config: str, prefix: str
+) -> None:
+    project: Final[ToxProject] = tox_project({name: config, "w": {"python": "", "a.txt": ""}})
+    (project.path / "w" / "python").chmod(0o755)
+    result: Final[ToxRunOutcome] = project.run(
+        "c", "-e", "py", "-k", "commands", "--", prefix, "python", "a.txt", from_cwd=project.path / "w"
+    )
+    result.assert_success()
+    assert result.out == f"[testenv:py]\ncommands = {prefix} python w{os.sep}a.txt\n"
+
+
+def test_args_are_paths_rewrites_data_after_exit_code_prefix(tox_project: ToxProjectCreator) -> None:
+    project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\ncommands=a {posargs}", "w": {"python": ""}})
+    result: Final[ToxRunOutcome] = project.run(
+        "c", "-e", "py", "-k", "commands", "--", "-", "python", from_cwd=project.path / "w"
+    )
+    result.assert_success()
+    assert result.out == f"[testenv:py]\ncommands = a - w{os.sep}python\n"
+
+
+@pytest.mark.parametrize("prefix", ["-", "!"])
+def test_pos_args_rewrites_data_after_exit_code_prefix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prefix: str
+) -> None:
+    (tmp_path / "tox.ini").write_text("[testenv]\n")
+    (tmp_path / "w").mkdir()
+    (tmp_path / "w" / _EXECUTABLE_NAME).touch(mode=0o755)
+    config: Final[Config] = Config(
+        ToxIni(tmp_path / "tox.ini"),
+        options=Parsed(override=[]),
+        root=tmp_path,
+        pos_args=[prefix, _EXECUTABLE_NAME],
+        work_dir=tmp_path,
+        extra_envs=(),
+    )
+    monkeypatch.chdir(tmp_path / "w")
+    assert config.pos_args(tmp_path) == (prefix, f"w{os.sep}{_EXECUTABLE_NAME}")
+
+
 def test_args_are_paths_keeps_install_program_name(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({
         "tox.toml": f"env_run_base.install_command = [{_POSARGS_EXTEND}]",
@@ -669,6 +720,45 @@ def test_args_are_paths_rewrite_does_not_become_bare_name(
     assert result.out == f"[testenv:py]\n{key} = {prefix}{expected}\n"
 
 
+_NO_COLON_IN_NAMES: Final[pytest.MarkDecorator] = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows file names cannot hold a colon"
+)
+
+
+@pytest.mark.parametrize(
+    "arg",
+    [
+        pytest.param("-m", id="short-option"),
+        pytest.param("--strict", id="long-option"),
+        pytest.param("--config=a.cfg", id="option-value"),
+        pytest.param("-", id="standard-input"),
+        pytest.param("http://h/a.whl", id="url", marks=_NO_COLON_IN_NAMES),
+        pytest.param("git+https://h/r", id="vcs-url", marks=_NO_COLON_IN_NAMES),
+        pytest.param("a@file://h/a.whl", id="direct-reference", marks=_NO_COLON_IN_NAMES),
+    ],
+)
+@pytest.mark.parametrize(
+    ("name", "config", "program"),
+    [
+        pytest.param("tox.ini", "[testenv]\ncommands=python {posargs}", (), id="ini"),
+        pytest.param("tox.toml", f'env_run_base.commands = [["python", {_POSARGS_EXTEND}]]', (), id="toml"),
+        pytest.param("tox.ini", "[testenv]\ncommands={posargs}", ("python",), id="ini-program"),
+    ],
+)
+def test_args_are_paths_keeps_option_and_url(
+    tox_project: ToxProjectCreator, name: str, config: str, program: tuple[str, ...], arg: str
+) -> None:
+    project: Final[ToxProject] = tox_project({name: config, "w": {"a.txt": ""}})
+    entry: Final[Path] = project.path / "w" / arg
+    entry.parent.mkdir(parents=True, exist_ok=True)
+    entry.touch()
+    result: Final[ToxRunOutcome] = project.run(
+        "c", "-e", "py", "-k", "commands", "--", *program, arg, "a.txt", from_cwd=project.path / "w"
+    )
+    result.assert_success()
+    assert result.out == f"[testenv:py]\ncommands = python {arg} w{os.sep}a.txt\n"
+
+
 def test_args_are_paths_falls_back_to_absolute_path(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     project: Final[ToxProject] = tox_project({
         "tox.ini": "[testenv]\npackage=skip\ncommands=echo {posargs}\nchange_dir=w",
@@ -700,6 +790,31 @@ def test_args_are_paths_when_change_dir_behind_link(
     result: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", "commands", "--", "a.py")
     result.assert_success()
     assert result.out == f"[testenv:py]\ncommands = echo ../../../{project.path.name}/a.py\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows, and .. is unrolled lexically")
+@pytest.mark.parametrize(
+    ("arg", "expected"),
+    [
+        pytest.param("current/../a.py", "../releases/a.py", id="parent-of-link"),
+        pytest.param("current/../42/../a.py", "../releases/a.py", id="parent-of-link-twice"),
+        pytest.param("w/../current/../a.py", "../releases/a.py", id="parent-of-link-after-parent"),
+        pytest.param("current/../42", "../releases/42", id="link-target-after-parent"),
+        pytest.param("w/../current/b.py", "../current/b.py", id="link-after-parent"),
+        pytest.param("current/b.py", "../current/b.py", id="link-without-parent"),
+    ],
+)
+def test_args_are_paths_parent_of_link(tox_project: ToxProjectCreator, arg: str, expected: str) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\ncommands=echo {posargs}\nchange_dir=w",
+        "w": {},
+        "a.py": "",
+        "releases": {"a.py": "", "42": {"b.py": ""}},
+    })
+    (project.path / "current").symlink_to(project.path / "releases" / "42", target_is_directory=True)
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", "commands", "--", arg)
+    result.assert_success()
+    assert result.out == f"[testenv:py]\ncommands = echo {expected}\n"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks requires privileges on Windows")
