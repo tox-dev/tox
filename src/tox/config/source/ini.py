@@ -15,6 +15,7 @@ __lazy_modules__ = [
 from collections import defaultdict
 from configparser import ConfigParser
 from configparser import Error as ConfigParserError
+from functools import cached_property
 from itertools import chain
 from typing import TYPE_CHECKING
 
@@ -62,7 +63,6 @@ class IniSource(Source):
             # configparser errors do not derive from ValueError, unlike tomllib ones, so translate them to let
             # config discovery report them as a handled error instead of leaking a traceback
             raise ValueError(exc) from exc
-        self._section_mapping: defaultdict[str, list[str]] = defaultdict(list)
 
     @override
     def transform_section(self, section: Section) -> Section:
@@ -70,8 +70,9 @@ class IniSource(Source):
 
     @override
     def get_loader(self, section: Section, override_map: OverrideMap) -> IniLoader | None:
-        # look up requested section name in the generative testenv mapping to find the real config source
-        for key in self._section_mapping.get(section.name) or []:
+        # look up requested section name in the generative testenv mapping to find the real config source; the core
+        # section is not an environment, so [testenv:{tox,a}] must not stand in for [tox]
+        for key in [] if section.key == self.CORE_SECTION.key else self._section_mapping.get(section.name, []):
             if section.prefix is None or Section.from_key(key).prefix == section.prefix:
                 break
         else:
@@ -87,6 +88,22 @@ class IniSource(Source):
                 section_key=key,
             )
         return None
+
+    @cached_property
+    def _section_mapping(self) -> defaultdict[str, list[str]]:
+        # built from the headers rather than while listing environments: the provision environment and environments a
+        # core setting refers to are configured before that listing ends, and would miss their generative section
+        mapping: defaultdict[str, list[str]] = defaultdict(list)
+        for section in self.sections():
+            if section.is_test_env:
+                for name in section.names:
+                    mapping[name].append(section.key)
+        return mapping
+
+    @override
+    def sections(self) -> Iterator[IniSection]:
+        for section in self._parser.sections():
+            yield IniSection.from_key(section)
 
     @override
     def get_core_section(self) -> Section:
@@ -128,18 +145,11 @@ class IniSource(Source):
         for section in self.sections():
             if section.is_test_env:
                 register_factors(section.names)
-                for name in section.names:
-                    self._section_mapping[name].append(section.key)
-                    yield name
+                yield from section.names
         # add all conditional markers that are not part of the explicitly defined sections
         for section in self.sections():
             if self._is_tox_section(section):
                 yield from self._discover_from_section(section, known_factors)
-
-    @override
-    def sections(self) -> Iterator[IniSection]:
-        for section in self._parser.sections():
-            yield IniSection.from_key(section)
 
     def _is_tox_section(self, section: IniSection) -> bool:
         if section.is_test_env or section == self.CORE_SECTION:
