@@ -1200,6 +1200,7 @@ Base options
       ``C:\tools\\;C:\bin`` sets ``C:\tools\;C:\bin``,
     - a ``;`` inside balanced quotes stays in the value, and so do the quotes,
     - ``\"`` does not close a quote, while ``\\"`` does, so ``"C:\tools;C:\bin\\"`` is one value.
+    - a line ends at LF, CRLF or CR; another separator, such as U+2028 or a form feed, is part of the value.
 
     Available markers include ``sys_platform``, ``os_name``, ``platform_machine``, ``platform_system``,
     ``python_version``, ``implementation_name``, and others as defined in PEP-508.
@@ -1223,7 +1224,7 @@ Base options
        including environment, so ``{env_name}`` and ``{posargs}`` refer to that environment. Naming an environment whose
        section has no ``set_env`` of its own includes the lines that environment inherits. When tox has to read
        that environment's ``set_env`` to include it (an inherited or overridden one, or the TOML string form
-       ``"{[env.NAME]set_env}"``), each value arrives exactly as that environment holds it, even one containing a line
+       ``"{[env.NAME]set_env}"``), each value arrives as that environment holds it, even one containing a line
        separator.
     4. When two lines set the same key, a key written directly in a ``set_env`` wins over the same key from an included
        section, and a later included section wins over an earlier one. The rule applies again inside every included
