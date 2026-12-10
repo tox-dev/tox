@@ -311,6 +311,41 @@ def test_pip_install_deps_substitution_cannot_add_option(
     "files",
     [
         pytest.param(
+            {"tox.toml": '[env_run_base]\npackage="skip"\ndeps=["./packages/{env:COMPONENT}"]'}, id="toml-substitution"
+        ),
+        pytest.param({"tox.ini": "[testenv]\npackage=skip\ndeps=./packages/{env:COMPONENT}"}, id="ini-substitution"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("component", "expected"),
+    [
+        pytest.param("core", f"packages{os.sep}core", id="plain"),
+        pytest.param(
+            '../core; os_name not in "/"', f'.{os.sep}core; os_name not in "{os.sep}"', id="marker-holding-separator"
+        ),
+        pytest.param("../core @ file:/c.whl", f".{os.sep}core @ file:{os.sep}c.whl", id="direct-reference"),
+    ],
+)
+def test_pip_install_substituted_local_path_stays_local(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str],
+    component: str,
+    expected: str,
+) -> None:
+    monkeypatch.setenv("COMPONENT", component)
+    project: Final[ToxProject] = tox_project(files)
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r", "-e", "py").assert_success()
+
+    assert execute_calls.call_args[0][3].cmd == ["python", "-I", "-m", "pip", "install", expected]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
             {"tox.toml": '[env_run_base]\npackage="skip"\nconstraints=["constraints/{env:PART}.txt"]'},
             id="toml",
         ),

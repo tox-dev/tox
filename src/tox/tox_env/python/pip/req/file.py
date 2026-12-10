@@ -105,6 +105,14 @@ _EXTRA_ELEMENT: Final[re.Pattern[str]] = re.compile(
     """,
     re.VERBOSE,
 )
+# pip reads the text up to the first ";", "@" or ":" before it looks for a path separator
+_PLAIN_FOLDER: Final[re.Pattern[str]] = re.compile(
+    r"""
+    [\w.]          # not an option, a comment, or whitespace pip would strip
+    [\w.# +-]*     # no marker, URL, extra or version syntax
+    """,
+    re.VERBOSE,
+)
 _VERSION_SPECIFIER: Final[re.Pattern[str]] = re.compile(
     r"""
     [><=!~] =   # two-char operators: >=, <=, ==, !=, ~=
@@ -708,7 +716,8 @@ def _local_requirement(req: str, from_file: str) -> str:
     extra_part = f"[{','.join(sorted(extras))}]" if extras else ""
     try:
         rel_path = str(path.resolve().relative_to(root))
-        if rel_path != "." and (os.sep not in rel_path or rel_path.startswith("-")):
+        first, sep, _ = rel_path.partition(os.sep)
+        if rel_path != "." and not (sep and _PLAIN_FOLDER.fullmatch(first)):
             rel_path = f".{os.sep}{rel_path}"
     except ValueError:
         rel_path = str(path.resolve())
