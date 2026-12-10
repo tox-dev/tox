@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from timeit import repeat
+
 import pytest
 
 from tox.util.redact import redact_argv, redact_text, redact_value
@@ -94,6 +96,8 @@ def test_redact_argv_masks_short_flag() -> None:
             "git+ssh://********************************@v1",
             id="user-port-and-at-in-path",
         ),
+        pytest.param("1https://user:pass@host", "1https://*********@host", id="digit-before-scheme"),
+        pytest.param("-ihttps://user:pass@host", "-ihttps://*********@host", id="dash-and-letter-before-scheme"),
     ],
 )
 def test_redact_argv_masks_url_userinfo(token: str, expected: str) -> None:
@@ -146,6 +150,7 @@ def test_redact_argv_does_not_mask_space_separated_value() -> None:
         pytest.param("'a\\n--token=abc'", "'a\\n--token=****", id="after-escaped-line-feed"),
         pytest.param("'a\\x0b--token=abc'", "'a\\x0b--token=****", id="after-escaped-vertical-tab"),
         pytest.param("'a\\u2028--token=abc'", "'a\\u2028--token=****", id="after-escaped-line-separator"),
+        pytest.param("--key;-x=v", "--key;-x=*", id="keyword-before-later-flag-dash"),
     ],
 )
 def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -> None:
@@ -169,6 +174,7 @@ def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -
         pytest.param("--args=prod,build-token=abc", id="dash-inside-word-after-comma"),
         pytest.param("https://example.invalid/group/-/raw?token=abc", id="dash-url-path-segment"),
         pytest.param("C:\\new\\x-token=1", id="backslash-escape-not-whitespace"),
+        pytest.param("key;-x=v", id="keyword-before-flag"),
     ],
 )
 def test_redact_argv_leaves_token_without_secret_flag_alone(token: str) -> None:
@@ -214,3 +220,21 @@ def test_redact_argv_masks_when_a_newline_precedes_the_keyword(argv: list[str], 
 )
 def test_redact_text(text: str, expected: str) -> None:
     assert redact_text(text) == expected
+
+
+@pytest.mark.parametrize(
+    "piece",
+    [
+        pytest.param(";-", id="semicolon-dash"),
+        pytest.param("\n-", id="newline-dash"),
+        pytest.param("a", id="scheme-letters"),
+    ],
+)
+def test_redact_argv_time_grows_linearly_with_token_length(piece: str) -> None:
+    small, large = (f"{piece * count}@" for count in (1_000, 16_000))
+    # The fastest of several runs ignores scheduler pauses; a 16 times longer token costs about 16 times more when
+    # masking is linear and about 256 times more when every dash or letter restarts a scan to the end of the token.
+    small_time, large_time = (
+        min(repeat(lambda token=token: redact_argv([token]), number=1)) for token in (small, large)
+    )
+    assert large_time / small_time < 64
