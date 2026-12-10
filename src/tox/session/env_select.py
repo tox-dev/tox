@@ -123,6 +123,10 @@ class _CliEnvAction(argparse.Action):
         values: Any,
         option_string: str | None = None,
     ) -> None:
+        # argparse rejects -m and -f next to -e, so these hold defaults from TOX_LABELS, TOX_FACTORS or the user config
+        for dest in ("labels", "factors"):
+            if getattr(namespace, dest, None):
+                setattr(namespace, dest, [])
         new = CliEnv(values)
         existing = getattr(namespace, self.dest, None)
         if existing is not None and isinstance(existing, CliEnv) and existing is not self.default:
