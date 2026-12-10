@@ -570,6 +570,7 @@ def test_dependency_groups_extra_keeps_self_reference_marker(
     ("group", "expected"),
     [
         pytest.param('["demo-pkg==1.0", "second>=2"]', {"demo-pkg==1.0", "second>=2"}, id="version"),
+        pytest.param('["demo-pkg>=0"]', {"demo-pkg>=0"}, id="version-checkout-satisfies"),
         pytest.param(
             '["Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"]',
             {"Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"},
