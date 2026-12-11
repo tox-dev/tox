@@ -708,7 +708,13 @@ def test_set_env_environment_file_utf8_bom(tox_project: ToxProjectCreator) -> No
     assert project.run("c", "-e", "py", "-k", "set_env").env_conf("py")["set_env"].load("MAGIC") == "1"
 
 
-@pytest.mark.parametrize("nested", [pytest.param(False, id="direct"), pytest.param(True, id="nested")])
+@pytest.mark.parametrize(
+    ("section", "following"),
+    [
+        pytest.param("[testenv:py]", "", id="direct"),
+        pytest.param("[shared]", "[testenv:py]\nset_env = {[shared]set_env}\n", id="nested"),
+    ],
+)
 @pytest.mark.parametrize(
     ("lines", "expected"),
     [
@@ -719,13 +725,10 @@ def test_set_env_environment_file_utf8_bom(tox_project: ToxProjectCreator) -> No
     ],
 )
 def test_set_env_include_file_precedence(
-    eval_set_env: EvalSetEnv, nested: bool, lines: tuple[str, ...], expected: str
+    eval_set_env: EvalSetEnv, section: str, following: str, lines: tuple[str, ...], expected: str
 ) -> None:
-    config = "[testenv]\npackage = skip\n[pins]\nset_env = SUITE = unit\n"
-    config += "[shared]\n" if nested else "[testenv:py]\n"
-    config += "set_env =\n" + "".join(f"    {line}\n" for line in lines)
-    if nested:
-        config += "[testenv:py]\nset_env = {[shared]set_env}\n"
+    config = f"[testenv]\npackage = skip\n[pins]\nset_env = SUITE = unit\n{section}\nset_env =\n"
+    config += "".join(f"    {line}\n" for line in lines) + following
     set_env = eval_set_env(config, extra_files={"ci.env": "SUITE=from-file", "other.env": "OTHER=1"})
     assert set_env.load("SUITE") == expected
 
