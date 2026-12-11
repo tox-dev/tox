@@ -345,44 +345,50 @@ def test_missing_interpreter_skip_off(tox_project: ToxProjectCreator) -> None:
 
 @pytest.mark.slow
 @pytest.mark.timeout(120)
-def test_missing_interpreter_skip_set_env_substitution_ini(tox_project: ToxProjectCreator) -> None:
-    ini = """\
+@pytest.mark.parametrize(("skip", "exit_code", "outcome"), [("true", 0, "SKIP"), ("false", 1, "FAIL code 1")])
+def test_missing_interpreter_skip_set_env_substitution_ini(
+    tox_project: ToxProjectCreator, skip: str, exit_code: int, outcome: str
+) -> None:
+    ini = f"""\
 [tox]
 env_list = ok, bad
-skip_missing_interpreters = true
+skip_missing_interpreters = {skip}
 [testenv]
 package = skip
 set_env =
-    DATA_DIR={envsitepackagesdir}
+    DATA_DIR={{envsitepackagesdir}}
 [testenv:bad]
 base_python = missing-interpreter
 set_env =
-    {[testenv]set_env}
+    {{[testenv]set_env}}
     EXTRA=yes
 """
     result = tox_project({"tox.ini": ini}).run("r")
-    result.assert_success()
-    assert "bad: SKIP" in result.out
+    assert result.code == exit_code
+    assert f"bad: {outcome}" in result.out
     assert "ok: OK" in result.out
 
 
 @pytest.mark.slow
 @pytest.mark.timeout(120)
-def test_missing_interpreter_skip_set_env_substitution_toml(tox_project: ToxProjectCreator) -> None:
-    toml = """\
+@pytest.mark.parametrize(("skip", "exit_code", "outcome"), [("true", 0, "SKIP"), ("false", 1, "FAIL code 1")])
+def test_missing_interpreter_skip_set_env_substitution_toml(
+    tox_project: ToxProjectCreator, skip: str, exit_code: int, outcome: str
+) -> None:
+    toml = f"""\
 env_list = ["ok", "bad"]
-skip_missing_interpreters = true
+skip_missing_interpreters = {skip}
 
 [env_run_base]
 package = "skip"
 
 [env.bad]
 base_python = ["missing-interpreter"]
-set_env = {DATA_DIR = "{envsitepackagesdir}", EXTRA = "yes"}
+set_env = {{DATA_DIR = "{{env_bin_dir}}", EXTRA = "yes"}}
 """
     result = tox_project({"tox.toml": toml}).run("r")
-    result.assert_success()
-    assert "bad: SKIP" in result.out
+    assert result.code == exit_code
+    assert f"bad: {outcome}" in result.out
     assert "ok: OK" in result.out
 
 
