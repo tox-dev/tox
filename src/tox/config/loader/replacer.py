@@ -510,7 +510,9 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
         """Check whether a character came from a host value.
 
         :param position: the character offset
+
         :returns: whether a host span contains the character
+
         """
         index = bisect_right(self.spans, position, key=itemgetter(0))
         return bool(index) and position < self.spans[index - 1][1]
@@ -520,7 +522,9 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
         """Keep substituted dashes distinct from exit-code prefixes.
 
         :param text: the rendered command argument
+
         :returns: the text with its dashes marked as data
+
         """
         spans = tuple((at, at + 1) for at, char in enumerate(text) if char == "-")
         return cls(text, spans=spans) if spans else str(text)

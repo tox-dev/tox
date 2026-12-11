@@ -1,2 +1,2 @@
-An INI command keeps a leading dash supplied by an environment variable or positional argument as part of its
-program name. A dash written in the command still tells tox to ignore the exit code.
+An INI command keeps a leading dash supplied by an environment variable or positional argument as part of its program
+name. A dash written in the command still tells tox to ignore the exit code.
