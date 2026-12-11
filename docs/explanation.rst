@@ -273,9 +273,9 @@ tox) to filter packages at install time. When no dependency groups are selected,
 ``default-groups`` are used, as :PEP:`751` specifies.
 
 **How it works today:** pip does not yet support installing from ``pylock.toml`` directly. tox parses the lock file
-using the ``packaging.pylock`` module, evaluates markers to filter packages, transpiles matching packages to a temporary
-requirements file (``{env_dir}/pylock.txt``), and passes it to pip with ``--no-deps``. The ``--no-deps`` flag prevents
-pip from re-resolving transitive dependencies, ensuring the exact versions from the lock file are installed.
+using the ``packaging.pylock`` module, evaluates markers to filter packages, writes matching packages to a temporary
+UTF-8 requirements file (``{env_dir}/pylock.txt``), and passes it to pip with ``--no-deps``. The ``--no-deps`` flag
+prevents pip from re-resolving transitive dependencies, ensuring the exact versions from the lock file are installed.
 
 tox rejects whitespace and control characters in source and hash fields written to the pip requirements file because
 those characters could add another requirement or pip option. A VCS ``requested-revision`` remains informational;

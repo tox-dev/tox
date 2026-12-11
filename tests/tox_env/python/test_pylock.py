@@ -681,13 +681,13 @@ def pylock_run_base() -> str:
                 version = "1.0"
 
                 [packages.archive]
-                url = "https://example.com/my-archive-pkg-1.0.tar.gz"
+                url = "https://example.com/Łódź/my-archive-pkg-1.0.tar.gz"
 
                 [packages.archive.hashes]
                 sha256 = "abc123"
             """),
-            "my-archive-pkg @ https://example.com/my-archive-pkg-1.0.tar.gz --hash=sha256:abc123",
-            id="archive installs from the locked url with its hash",
+            "my-archive-pkg @ https://example.com/Łódź/my-archive-pkg-1.0.tar.gz --hash=sha256:abc123",
+            id="archive installs from the locked UTF-8 URL with its hash",
         ),
         pytest.param(
             dedent("""\
@@ -717,7 +717,7 @@ def test_pylock_locked_sources_install_as_locked(
     project.patch_execute()
 
     project.run("r", "-e", "py").assert_success()
-    assert (project.path / ".tox" / "py" / "pylock.txt").read_text() == expected.format(
+    assert (project.path / ".tox" / "py" / "pylock.txt").read_text(encoding="utf-8") == expected.format(
         project_uri=project.path.as_uri()
     )
 
