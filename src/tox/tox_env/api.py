@@ -610,13 +610,17 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         # set PATH here in case setting and environment variable requires access to the environment variable PATH
         result["PATH"] = self._make_path()
         self._env_vars.resolving = True
+        set_path = False
         try:
             for key in set_env:
-                result[key] = set_env.load(key)
+                # Windows ignores the case of variable names, so a Path or path key sets the PATH built above
+                name = "PATH" if sys.platform == "win32" and key.upper() == "PATH" else key
+                result[name] = set_env.load(key)
+                set_path = set_path or name == "PATH"
         finally:
             self._env_vars.resolving = False
         # if set_env modified PATH, re-prepend virtual-env paths (deduped) so they always come first
-        if self._paths and "PATH" in set_env:
+        if self._paths and set_path:
             result["PATH"] = self._make_path(result["PATH"])
         if (ci := os.environ.get("CI")) is not None:
             result["__TOX_ENVIRONMENT_VARIABLE_ORIGINAL_CI"] = ci

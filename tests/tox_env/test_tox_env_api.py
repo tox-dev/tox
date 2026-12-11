@@ -795,6 +795,19 @@ def test_setenv_path_venv_paths_first(tox_project: ToxProjectCreator) -> None:
     assert tox_idx < trailing_idx, f"venv paths should precede trailing path: {path_line}"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows variable names ignore case")
+@pytest.mark.parametrize("key", ["Path", "path"])
+def test_setenv_path_any_case_keeps_venv_paths_first_windows(tox_project: ToxProjectCreator, key: str) -> None:
+    ini: Final[str] = (
+        f"[testenv]\npackage=skip\nset_env={key}=C:/extra{{:}}{{env:PATH}}\n"
+        "commands=python -c 'import os; print(os.environ[\"PATH\"])'"
+    )
+    result = tox_project({"tox.ini": ini}).run("r", "-e", "py")
+    result.assert_success()
+    entries = next(line for line in result.out.splitlines() if "C:/extra" in line).split(os.pathsep)
+    assert (".tox" in entries[0], entries[1]) == (True, "C:/extra")
+
+
 def test_cachedir_tag_created(tox_project: ToxProjectCreator) -> None:
     prj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     prj.run("r").assert_success()
