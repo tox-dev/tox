@@ -513,6 +513,29 @@ def test_dependency_groups_nested_extra_names(tox_project: ToxProjectCreator) ->
 
 
 @pytest.mark.parametrize(
+    "group",
+    [
+        pytest.param('["demo[a]", "demo[c]"]', id="separate-requirements"),
+        pytest.param('["demo[a,c]"]', id="multiple-extras"),
+    ],
+)
+def test_dependency_groups_stable_cycle_requirements(tox_project: ToxProjectCreator, group: str) -> None:
+    project = tox_project({
+        "pyproject.toml": f"""
+            [project]
+            name = "demo"
+            [project.optional-dependencies]
+            a = ["leaf", "demo[b]; os_name == 'nt'"]
+            b = ["demo[a]; python_version >= '3.10'"]
+            c = ["demo[b]; os_name == 'nt'"]
+            [dependency-groups]
+            test = {group}
+        """,
+    })
+    assert resolve(project.path, {"test"}) == {Requirement("leaf")}
+
+
+@pytest.mark.parametrize(
     ("extras", "group", "expected"),
     [
         pytest.param(

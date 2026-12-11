@@ -200,8 +200,9 @@ def _unwrap_nested_extras(
     dependencies: set[Requirement],
 ) -> set[Requirement]:
     seen_extras: Final[set[tuple[str, frozenset[Marker]]]] = set()
+    # The first path to an extra and marker set determines which cycle edges are skipped.
     pending: Final[list[tuple[Requirement, frozenset[Marker], frozenset[str]]]] = [
-        (dep, frozenset(), frozenset()) for dep in dependencies
+        (dep, frozenset(), frozenset()) for dep in sorted(dependencies, key=str, reverse=True)
     ]
     resolved: Final[set[Requirement]] = set()
     while pending:
@@ -216,7 +217,7 @@ def _unwrap_nested_extras(
             continue
         if dependency.marker is not None:
             markers |= {dependency.marker}
-        for extra in dependency.extras:
+        for extra in sorted(dependency.extras, reverse=True):
             target = canonicalize_name(extra)
             state = (target, markers)
             if target in path or state in seen_extras:
