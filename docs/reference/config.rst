@@ -2673,7 +2673,12 @@ configuration file and its access (section/table + key) are needed. Here we demo
  Overriding configuration from the command line
 ************************************************
 
-You can override options in the configuration file, from the command line. For example, given this config:
+The section name in a command-line override depends on the configuration format. Use ``env_run_base`` or ``env.<name>``
+in ``tox.toml``. For native ``pyproject.toml`` configuration, include the ``tool.tox.`` prefix, as in
+``-x tool.tox.env_run_base.deps+=pytest-xdist``. Without the prefix, tox silently ignores this override. For INI
+configuration, use ``testenv`` or ``testenv:<name>``.
+
+The following examples use this configuration:
 
 .. tab:: TOML
 
@@ -2722,12 +2727,6 @@ You could add additional dependencies by running:
     .. code-block:: bash
 
        tox --override testenv.deps+=pytest-xdist
-
-The section an override names is the section the configuration file writes. In a ``tox.toml`` file that is
-``env_run_base``, or ``env.<name>`` for a single environment. In a ``pyproject.toml`` file the same tables live under
-``tool.tox``, so the override is ``tool.tox.env_run_base`` or ``tool.tox.env.<name>``. An override that names no section
-of the configuration is ignored, so ``-x env_run_base.deps+=pytest-xdist`` changes nothing in a ``pyproject.toml``
-project.
 
 An append override aimed at one environment, such as ``env.py.deps+=pytest-xdist`` or ``testenv:py.deps+=pytest-xdist``,
 adds to the value that environment inherits from ``env_run_base`` or ``[testenv]`` when it does not set the key itself.
