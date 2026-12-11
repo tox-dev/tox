@@ -94,7 +94,7 @@ def url_to_path(url: str) -> str:
 
     """
     _, netloc, path, _, _ = urlsplit(url)
-    if not netloc or netloc == "localhost":  # According to RFC 8089, same as empty authority.
+    if not netloc or netloc.lower() == "localhost":  # According to RFC 8089, same as empty authority.
         netloc = ""
     else:
         msg = f"non-local file URIs are not supported on this platform: {url!r}"
