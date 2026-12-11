@@ -1034,9 +1034,12 @@ def test_relative_lookup_unverified(
     result: bool | None,
 ) -> None:
     mocker.patch("shutil.which", autospec=True, return_value=None)
-    mocker.patch(boundary, autospec=True, side_effect=error, return_value=result)
-    with pytest.raises(Fail, match="checks/tool is not allowed"):
-        _ = relative_program.cmd
+    lookup = mocker.patch(boundary, autospec=True, side_effect=error, return_value=result)
+    try:
+        with pytest.raises(Fail, match="checks/tool is not allowed"):
+            _ = relative_program.cmd
+    finally:
+        mocker.stop(lookup)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX relative command lookup")
