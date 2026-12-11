@@ -318,7 +318,8 @@ def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
     probe = (
         "from importlib.metadata import version\n"
         "from importlib.util import find_spec\n"
-        "if find_spec('virtualenv') is None:\n"
+        "spec = find_spec('virtualenv')\n"
+        "if spec is None or spec.origin is None:\n"
         "    raise SystemExit(1)\n"
         "print(version('virtualenv'))"
     )
