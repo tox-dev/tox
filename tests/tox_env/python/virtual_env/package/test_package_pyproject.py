@@ -10,7 +10,9 @@ from textwrap import dedent
 from typing import TYPE_CHECKING, Any, Final, Protocol, cast
 
 import pytest
+from packaging.version import Version
 from pyproject_api import BackendFailed
+from pyproject_api import __version__ as pyproject_api_version
 
 from tox.execute.local_sub_process import LocalSubprocessExecuteStatus
 from tox.tox_env.python.virtual_env.package import pyproject as pyproject_pkg
@@ -135,6 +137,37 @@ def test_invalid_pyproject_fails_cleanly(
     assert (
         f"py: failed with invalid pyproject.toml at {project.path / 'pkg' / 'pyproject.toml'}: {reason}" in result.out
     )
+
+
+@pytest.fixture
+def separated_backend_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> ToxProject:
+    folder = f"app{os.pathsep}release"
+    return tox_project({
+        "tox.ini": f"[testenv]\npackage=wheel\n[testenv:.pkg]\npackage_root={{tox_root}}/{folder}",
+        folder: {
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8"),
+            "build.py": (demo_pkg_inline / "build.py").read_text(encoding="utf-8"),
+        },
+    })
+
+
+@pytest.mark.skipif(Version(pyproject_api_version) < Version("1.13"), reason="requires backend path list support")
+def test_package_backend_under_path_separator(separated_backend_project: ToxProject) -> None:
+    separated_backend_project.run("r", "--notest").assert_success()
+    assert list(separated_backend_project.path.rglob("demo_pkg_inline-1.0.0.dist-info"))
+
+
+def test_package_backend_under_path_separator_older_frontend(
+    separated_backend_project: ToxProject, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(pyproject_pkg, "pyproject_api_version", "1.12.7")
+
+    result = separated_backend_project.run("r", "--notest")
+
+    result.assert_failed(code=1)
+    path = separated_backend_project.path / f"app{os.pathsep}release"
+    assert f"backend-path {str(path)!r} contains the path separator {os.pathsep!r}" in result.out
+    assert "Upgrade pyproject-api to 1.13 or later in the environment running tox." in result.out
 
 
 def test_package_root_via_testenv(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
