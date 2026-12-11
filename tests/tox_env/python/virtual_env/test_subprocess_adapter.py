@@ -268,6 +268,21 @@ def test_has_correct_virtualenv_nonexistent(tmp_path: Path) -> None:
     assert _has_correct_virtualenv(tmp_path / "nonexistent", "virtualenv") is False
 
 
+def test_has_correct_virtualenv_requires_package_code(tmp_path: Path) -> None:
+    create_venv(str(tmp_path), with_pip=False, symlinks=os.name == "posix")
+    python = tmp_path / ("Scripts" if sys.platform == "win32" else "bin") / _EXECUTABLE_NAME
+    site_packages = Path(
+        subprocess.check_output(
+            [str(python), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], text=True
+        ).strip()
+    )
+    metadata = site_packages / "virtualenv-20.21.1.dist-info"
+    metadata.mkdir()
+    (metadata / "METADATA").write_text("Metadata-Version: 2.1\nName: virtualenv\nVersion: 20.21.1\n", encoding="utf-8")
+
+    assert _has_correct_virtualenv(python, "virtualenv<20.22.0") is False
+
+
 def test_has_correct_virtualenv_matching(tmp_path: Path, mocker: MockerFixture) -> None:
     python = tmp_path / "python"
     python.touch()

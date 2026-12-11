@@ -315,9 +315,16 @@ def _bin_dir(base: Path) -> Path:
 def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
     if not python.exists():
         return False
+    probe = (
+        "from importlib.metadata import version\n"
+        "from importlib.util import find_spec\n"
+        "if find_spec('virtualenv') is None:\n"
+        "    raise SystemExit(1)\n"
+        "print(version('virtualenv'))"
+    )
     try:
         result = subprocess.run(
-            [str(python), "-c", "from importlib.metadata import version; print(version('virtualenv'))"],
+            [str(python), "-I", "-c", probe],
             capture_output=True,
             text=True,
             timeout=30,
