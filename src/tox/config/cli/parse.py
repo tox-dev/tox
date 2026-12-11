@@ -61,7 +61,7 @@ def _completion_args(args: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
     try:
         from argcomplete import lexers  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
     except ImportError:
-        return args, ""
+        raise SystemExit(0) from None
     if "COMP_LINE" not in os.environ or "COMP_POINT" not in os.environ:
         raise SystemExit(0)
     _, current, _, words, _ = lexers.split_line(os.environ["COMP_LINE"], int(os.environ["COMP_POINT"]))
