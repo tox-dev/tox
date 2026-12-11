@@ -754,6 +754,82 @@ def test_set_env_file_value_read_while_expanding(eval_set_env: EvalSetEnv, lines
     assert {key: set_env.load(key) for key in expected} == expected
 
 
+@pytest.mark.parametrize(
+    ("entries", "color"),
+    [
+        pytest.param(("{[pins]set_env}", "file|{env:SUITE}.env"), "blue", id="included-selector"),
+        pytest.param(("{[pins]set_env}", "file|{env:ALIAS}.env"), "blue", id="included-selector-through-alias"),
+        pytest.param(("file|{env:SUITE}.env", "{[pins]set_env}"), "gray", id="selector-before-include"),
+        pytest.param(("{[pins]set_env}", "file|{env_name}.env"), "gray", id="selector-without-environment-variable"),
+        pytest.param(("{[pins]set_env}", "file|{env:SELECTOR_FILE:local.env}"), "gray", id="selector-without-pin"),
+    ],
+)
+def test_set_env_file_selector_and_included_dynamic_key(
+    eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch, entries: tuple[str, str], color: str
+) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    lines = "\n    ".join(entries)
+    config = (
+        "[pins]\nset_env =\n    SUITE = unit\n    {env:ENV_KEY} = active\n"
+        f"[testenv]\nset_env =\n    ALIAS = {{env:SUITE}}\n    {lines}"
+    )
+    files = {
+        "unit.env": "COLOR=blue\nENV_KEY=FEATURE",
+        "local.env": "COLOR=gray\nENV_KEY=FEATURE",
+        "py.env": "COLOR=gray\nENV_KEY=FEATURE",
+    }
+    set_env = eval_set_env(config, extra_files=files)
+    assert (set_env.load("COLOR"), set_env.load("FEATURE"), set_env.load("ALIAS")) == (color, "active", "unit")
+
+
+def test_set_env_nested_file_selector_uses_included_key(eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    config = (
+        "[pins]\nset_env = SUITE = unit\n[shared]\nset_env =\n    {[pins]set_env}\n    file|{env:SUITE}.env\n"
+        "[testenv]\nset_env = {[shared]set_env}"
+    )
+    set_env = eval_set_env(config, extra_files={"unit.env": "COLOR=blue", "local.env": "COLOR=gray"})
+    assert set_env.load("COLOR") == "blue"
+
+
+def test_set_env_file_selector_from_an_included_file(eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("NAME", "local")
+    config = (
+        "[pins]\nset_env = NAME = unit\n[style]\nset_env = file|{env:NAME}.env\n"
+        "[testenv]\nset_env =\n    {[pins]set_env}\n    {[style]set_env}\n    file|{env:STYLE}.settings"
+    )
+    files = {
+        "unit.env": "STYLE=dark",
+        "local.env": "STYLE=light",
+        "dark.settings": "COLOR=blue",
+        "light.settings": "COLOR=gray",
+    }
+    set_env = eval_set_env(config, extra_files=files)
+    assert (set_env.load("STYLE"), set_env.load("COLOR")) == ("dark", "blue")
+
+
+@pytest.mark.parametrize(
+    ("pin", "entries", "color"),
+    [
+        pytest.param("old", ("{[pins]set_env}", "file|mode.env"), "blue", id="later-file"),
+        pytest.param(
+            "inactive; sys_platform == 'nonexistent'",
+            ("file|mode.env", "{[pins]set_env}"),
+            "gray",
+            id="later-inactive-pin",
+        ),
+    ],
+)
+def test_set_env_file_selector_respects_previous_file_and_marker(
+    eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch, pin: str, entries: tuple[str, str], color: str
+) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    lines = "\n    ".join(entries)
+    config = f"[pins]\nset_env = SUITE = {pin}\n[testenv]\nset_env =\n    {lines}\n    file|{{env:SUITE}}.env"
+    files = {"mode.env": "SUITE=unit", "unit.env": "COLOR=blue", "local.env": "COLOR=gray", "old.env": "COLOR=red"}
+    assert eval_set_env(config, extra_files=files).load("COLOR") == color
+
+
 def test_set_env_reuses_lookup_while_expanding_key(eval_set_env: EvalSetEnv, mocker: MockerFixture) -> None:
     mocker.patch("glob.glob", autospec=True, side_effect=[["first"], ["second"]])
     config = "[testenv]\nset_env =\n    VALUE = {glob:*.stamp}\n    LABEL_{env:VALUE}_{env:VALUE} = selected"

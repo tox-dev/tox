@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "bisect",
     "contextlib",
     "itertools",
+    "operator",
     "packaging.markers",
     "pathlib",
     "tox.report",
@@ -11,7 +13,9 @@ __lazy_modules__ = [
     f"{__spec__.parent}.set_env_line",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
+import operator
 import re
+from bisect import bisect_right
 from contextlib import suppress
 from dataclasses import dataclass
 from itertools import chain
@@ -307,18 +311,23 @@ class SetEnv:
         self.changed = True  # loading while iterating can cause these values to be missed
 
     def _resolve_lines(self, parents: tuple[str, ...], args: ConfigLoadArgs) -> None:
-        file_positions = self._resolve_files(args)
+        file_positions = self._resolve_files(parents, args)
         for line, files_before in self._pending.lines:
             self._merge_entries({
                 key: entry
-                for key, entry in self._expand(line, parents, args).items()
+                for key, entry in self._expand(line, parents, args, requested=None).items()
                 if key not in self._defined_keys and file_positions.get(key, -1) < files_before
             })
 
-    def _resolve_files(self, args: ConfigLoadArgs) -> dict[str, int]:
+    def _resolve_files(self, parents: tuple[str, ...], args: ConfigLoadArgs) -> dict[str, int]:
         file_positions: dict[str, int] = {}
         for position, (filename, keys_after) in enumerate(self._pending.env_files):
-            for key, value in self._stream_env_file(filename, args):
+            file_args = args.copy()
+            preceding = bisect_right(self._pending.lines, position, key=operator.itemgetter(1))
+            file_args.file_variable = self._file_variable_lookup(
+                _FileScope(preceding, file_positions, parents, args.file_variable)
+            )
+            for key, value in self._stream_env_file(filename, file_args):
                 if key not in keys_after and key not in self._pending.override_keys and key not in self._exported:
                     file_positions[key] = position
                     self._raw[key] = value
@@ -329,11 +338,40 @@ class SetEnv:
         self._pending.env_files.clear()
         return file_positions
 
+    def _file_variable_lookup(self, scope: _FileScope) -> Callable[[SetEnv, str, ConfigLoadArgs], str | None]:
+        def lookup(consumer: SetEnv, key: str, args: ConfigLoadArgs) -> str | None:
+            if (
+                key not in consumer._exported
+                and key not in consumer._defined_keys
+                and (entry := self._file_variable(key, scope, args)) is not None
+            ):
+                value, marker = entry
+                return self._replacer(value, args) if marker is None or marker.evaluate() else None
+            if scope.outer is not None:
+                return scope.outer(consumer, key, args)
+            return consumer.load(key, args) if key in consumer else None
+
+        return lookup
+
+    def _file_variable(
+        self, key: str, scope: _FileScope, args: ConfigLoadArgs
+    ) -> tuple[SetEnvValue, Marker | None] | None:
+        if key not in self._defined_keys:
+            for index in reversed(range(scope.line_count)):
+                line, files_before = self._pending.lines[index]
+                if files_before <= scope.file_positions.get(key, -1):
+                    break
+                nested = args.copy()
+                nested.file_variable = self._file_variable_lookup(scope._replace(line_count=index))
+                if (entry := self._expand(line, scope.parents, nested, requested=key).get(key)) is not None:
+                    return entry
+        return (self._raw[key], self._markers.get(key)) if key in self._raw else None
+
     def _stream_env_file(self, filename: SetEnvValue, args: ConfigLoadArgs) -> Iterator[tuple[str, str]]:
         # Our rules in the documentation, some upstream environment file rules (we follow mostly the docker one):
         # - https://www.npmjs.com/package/dotenv#rules
         # - https://docs.docker.com/compose/env-file/
-        env_file = Path(self._replacer(filename, args.copy()))  # apply any replace options
+        env_file = Path(self._replacer(filename, args))  # apply any replace options
         env_file = env_file if env_file.is_absolute() else self._origin.root / env_file
         if not env_file.is_file():
             msg = f"{env_file} {'is not a file' if env_file.exists() else 'does not exist'} for set_env"
@@ -364,12 +402,15 @@ class SetEnv:
         return key, value.strip()
 
     def _expand(
-        self, line: str, parents: tuple[str, ...], args: ConfigLoadArgs
+        self, line: str, parents: tuple[str, ...], args: ConfigLoadArgs, *, requested: str | None
     ) -> dict[str, tuple[SetEnvValue, Marker | None]]:
+        key, separator, rest = self._partition_key(line)
+        # An interpolated key can need the unread file. Its name is not yet available to select that file.
+        if requested is not None and (separator or not line.startswith("{[")):
+            return {}
         if line in parents:
             msg = f"circular set_env reference {' -> '.join((*parents, line))}"
             raise HandledError(msg)
-        key, separator, rest = self._partition_key(line)
         if separator:
             key = key.strip()
             expanded_key = self._replacer(key, args)
@@ -391,8 +432,7 @@ class SetEnv:
             return {key: (value, Marker(marker) if marker else None)}
         block = SetEnv(text, *self._origin, substituted=True)
         block.use_replacer(self._replacer, args)
-        block._resolve_lines((*parents, line), args)
-        return {key: (value, block._markers.get(key)) for key, value in block._raw.items()}
+        return block._included_entries((*parents, line), args, requested)
 
     @staticmethod
     def _partition_key(line: str) -> tuple[str, str, str]:
@@ -426,6 +466,17 @@ class SetEnv:
         if key not in self._markers:
             return True
         return self._markers[key].evaluate()
+
+    def _included_entries(
+        self, parents: tuple[str, ...], args: ConfigLoadArgs, requested: str | None
+    ) -> dict[str, tuple[SetEnvValue, Marker | None]]:
+        if requested is not None:
+            files = self._resolve_files(parents, args)
+            scope = _FileScope(len(self._pending.lines), files, parents, args.file_variable)
+            entry = self._file_variable(requested, scope, args)
+            return {} if entry is None else {requested: entry}
+        self._resolve_lines(parents, args)
+        return {key: (value, self._markers.get(key)) for key, value in self._raw.items()}
 
     def use_replacer(self, value: Replacer, args: ConfigLoadArgs) -> None:
         """Use a replacer to expand the values of the environment variables.
@@ -563,6 +614,13 @@ class _Assignment(NamedTuple):
     key: str
     value: str
     marker: str
+
+
+class _FileScope(NamedTuple):
+    line_count: int
+    file_positions: dict[str, int]
+    parents: tuple[str, ...]
+    outer: Callable[[SetEnv, str, ConfigLoadArgs], str | None] | None
 
 
 class SetEnvLines(LoadedText):
