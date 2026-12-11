@@ -634,42 +634,32 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
 
 
 @pytest.mark.parametrize(
-    "optional_dependencies",
+    ("dynamic", "message"),
     [
-        pytest.param("", id="no-static-extras"),
-        pytest.param('[project.optional-dependencies]\nother = ["first>=1"]', id="extra-not-listed"),
+        pytest.param(
+            '["optional-dependencies"]',
+            "cannot expand extra 'testing' in a dependency group: {path} declares optional-dependencies as dynamic."
+            " Dependency groups can only expand extras listed in [project.optional-dependencies].",
+            id="dynamic-extras",
+        ),
+        pytest.param(
+            '"optional-dependencies"',
+            "project.dynamic in {path} does not have the shape the pyproject.toml specification gives it",
+            id="mistyped-dynamic",
+        ),
     ],
 )
-def test_dependency_groups_extra_of_dynamic_optional_dependencies(
-    tox_project: ToxProjectCreator, optional_dependencies: str
-) -> None:
+def test_dependency_groups_dynamic_extra(tox_project: ToxProjectCreator, dynamic: str, message: str) -> None:
     project: Final[ToxProject] = tox_project({
         "pyproject.toml": f"""
             [project]
             name = "demo-pkg"
-            dynamic = ["optional-dependencies"]
-            {optional_dependencies}
+            dynamic = {dynamic}
             [dependency-groups]
             test = ["demo-pkg[testing]"]
         """,
     })
-    with pytest.raises(
-        Fail, match=r"cannot read extra 'testing' for a dependency group: .* marks optional-dependencies"
-    ):
-        resolve(project.path, {"test"})
-
-
-def test_dependency_groups_extra_with_mistyped_dynamic(tox_project: ToxProjectCreator) -> None:
-    project: Final[ToxProject] = tox_project({
-        "pyproject.toml": """
-            [project]
-            name = "demo-pkg"
-            dynamic = "optional-dependencies"
-            [dependency-groups]
-            test = ["demo-pkg[testing]"]
-        """,
-    })
-    with pytest.raises(Fail, match=r"project\.dynamic in .* does not have the shape"):
+    with pytest.raises(Fail, match=re.escape(message.format(path=project.path / "pyproject.toml"))):
         resolve(project.path, {"test"})
 
 

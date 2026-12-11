@@ -184,11 +184,10 @@ def _raise_missing_extra(
 ) -> NoReturn:
     _require_shape(pyproject, pyproject_file, "dynamic")
     if "optional-dependencies" in project.get("dynamic", []):
-        # the build backend fills in dynamic extras, but dependency groups resolve before any build
         msg = (
-            f"cannot read extra {extra!r} for a dependency group: {pyproject_file} marks optional-dependencies as"
-            " dynamic, and tox reads the extras a dependency group takes from the project itself only from"
-            " [project.optional-dependencies]; list the extra there or use the extras setting"
+            f"cannot expand extra {extra!r} in a dependency group: {pyproject_file} declares"
+            " optional-dependencies as dynamic. Dependency groups can only expand extras listed in"
+            " [project.optional-dependencies]."
         )
     else:
         msg = f"extra {extra!r} not found in [project.optional-dependencies] of {pyproject_file}"

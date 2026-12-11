@@ -2038,6 +2038,10 @@ Python run
         [dependency-groups]
         test = ["Demo.Pkg[extra-1]"]
 
+    Dependency groups can only expand extras listed in ``[project.optional-dependencies]``. If the build backend
+    supplies an extra dynamically, remove the self-reference from the group and select the extra with :ref:`extras` in
+    environments that install the project's dependencies. To keep the requirements in a group, list them there directly.
+
     A marker on the self-reference applies to every requirement it expands to, so with
     ``"demo-pkg[extra-1]; sys_platform == 'win32'"`` the group resolves to ``pytest>=8; sys_platform == "win32"``.
 
