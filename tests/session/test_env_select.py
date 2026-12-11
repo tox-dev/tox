@@ -404,6 +404,37 @@ def test_cli_env_wins_over_group_selection_defaults(
     outcome.assert_out_err("[testenv:docs]\nenv_name = docs\n", "")
 
 
+@pytest.mark.parametrize(
+    ("env_var", "value", "args", "expected"),
+    [
+        pytest.param("TOX_FACTORS", "a", ("-f", "lint"), "lint", id="factors-over-factors"),
+        pytest.param("TOX_FACTORS", "a", ("-f", "lint", "-f", "docs"), "lint\ndocs", id="repeated-factors"),
+        pytest.param("TOX_FACTORS", "a", ("-m", "check"), "lint", id="labels-over-factors"),
+        pytest.param("TOX_LABELS", "check", ("-f", "a"), "a", id="factors-over-labels"),
+        pytest.param("TOX_USER_CONFIG_FILE", "user.ini", ("-f", "docs"), "docs", id="factors-over-user-config"),
+        pytest.param("TOX_USER_CONFIG_FILE", "user.ini", ("-m", "doc"), "docs", id="labels-over-user-config"),
+    ],
+)
+def test_cli_group_selection_wins_over_defaults(
+    tox_project: ToxProjectCreator,
+    monkeypatch: MonkeyPatch,
+    env_var: str,
+    value: str,
+    args: tuple[str, ...],
+    expected: str,
+) -> None:
+    monkeypatch.setenv(env_var, value)
+    project = tox_project({
+        "tox.ini": "[tox]\nenv_list = a, lint\n[testenv:lint]\nlabels = check\n[testenv:docs]\nlabels = doc\n",
+        "user.ini": "[tox]\nlabels = check\nfactors = a\n",
+    })
+
+    outcome = project.run("l", "--no-desc", *args)
+
+    outcome.assert_success()
+    outcome.assert_out_err(f"{expected}\n", "")
+
+
 def test_tox_skip_env(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("TOX_SKIP_ENV", "m[y]py")
     outcome = tox_project({"tox.ini": "[tox]\nenv_list = py3{10,9},mypy"}).run("l", "--no-desc", "-q")

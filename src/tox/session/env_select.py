@@ -47,7 +47,7 @@ from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
     from argparse import Action, ArgumentParser, Namespace
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Sequence
     from pathlib import Path
     from typing import Self
 
@@ -93,7 +93,16 @@ def register_env_select_flags(
             cast("_CliEnvAction", action).completer = _env_completer
     if multiple:
         help_msg = "labels to evaluate"
-        add_to.add_argument("-m", dest="labels", metavar="label", help=help_msg, default=[], type=str, nargs="+")
+        add_to.add_argument(
+            "-m",
+            dest="labels",
+            metavar="label",
+            help=help_msg,
+            default=[],
+            type=str,
+            nargs="+",
+            action=_CliLabelsAction,
+        )
         help_msg = (
             "factors to evaluate (passing multiple factors means 'AND', passing this option multiple times means 'OR')"
         )
@@ -105,7 +114,7 @@ def register_env_select_flags(
             default=[],
             type=str,
             nargs="+",
-            action="append",
+            action=_CliFactorsAction,
         )
     help_msg = "exclude all environments selected that match this regular expression"
     option_group.add_argument("--skip-env", dest="skip_env", metavar="re", help=help_msg, default="", type=str)
@@ -236,6 +245,35 @@ def _env_completer(
         return []
     else:
         return ["ALL", *conf]
+
+
+class _CliLabelsAction(argparse.Action):
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        namespace.factors = []
+        namespace.labels = values
+
+
+class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        namespace.labels = []
+        # argparse copies the default on the first append, so later -f flags accumulate in a separate list.
+        if namespace.factors is self.default:
+            namespace.factors = []
+        super().__call__(parser, namespace, values, option_string)
 
 
 _DEFAULT_ENV: Final[str] = "py"  #: run when no environment is selected

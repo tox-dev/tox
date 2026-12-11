@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "itertools",
     "logging",
     "packaging.requirements",
+    "packaging.utils",
     "pathlib",
     "tarfile",
     "threading",
@@ -33,6 +34,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, SupportsIndex, cast
 
 from cachetools import cached
 from packaging.requirements import Requirement
+from packaging.utils import InvalidSdistFilename, parse_sdist_filename, parse_wheel_filename
 from pyproject_api import (
     BackendFailed,
     CmdStatus,
@@ -51,6 +53,7 @@ from tox.tox_env.python.package import (
     EditablePackage,
     PythonPackageToxEnv,
     SdistPackage,
+    SelfRequirements,
     WheelPackage,
 )
 from tox.tox_env.python.virtual_env.api import VirtualEnv
@@ -67,6 +70,7 @@ if TYPE_CHECKING:
     from tox.execute.api import ExecuteStatus
     from tox.tox_env.api import ToxEnvCreateArgs
     from tox.tox_env.package import Package, PackageToxEnv
+    from tox.tox_env.python.package import PythonPathPackageWithDeps
     from tox.tox_env.register import ToxEnvRegister
     from tox.tox_env.runner import RunToxEnv
 
@@ -314,17 +318,18 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
     @override
     def perform_packaging(self, for_env: EnvConfigSet) -> list[Package]:
         """Build the package to install."""
+        self_requirements = SelfRequirements()
         try:
-            deps = self._load_deps(for_env)
+            deps = self._load_deps(for_env, self_requirements)
         except _BuildEditableNotSupportedError:
             self._fallback_to_editable_legacy()
-            deps = self._load_deps(for_env)
+            deps = self._load_deps(for_env, self_requirements)
         if (of_type := for_env.get("package", str)) == "editable-legacy":
             self.setup()
             config_settings = self.conf.get_optional("config_settings_get_requires_for_build_sdist", dict[str, Any])
             sdist_requires = self._frontend.get_requires_for_build_sdist(config_settings=config_settings).requires
             deps = [*self.requires(), *sdist_requires, *deps]
-            package: Package = EditableLegacyPackage(self.root, deps)
+            package: PythonPathPackageWithDeps = EditableLegacyPackage(self.root, deps)
         elif of_type == "sdist":
             self.setup()
             with self._pkg_lock:
@@ -365,19 +370,20 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
         else:  # pragma: no cover # for when we introduce new packaging types and don't implement
             msg = f"cannot handle package type {of_type}"
             raise TypeError(msg)  # pragma: no cover  # untested error path
+        if self_requirements.references:
+            package.version_constraints = self._local_version(package, for_env), self_requirements
         return [package]
 
-    def _load_deps(self, for_env: EnvConfigSet) -> list[Requirement]:
+    def _load_deps(self, for_env: EnvConfigSet, self_requirements: SelfRequirements | None) -> list[Requirement]:
         # first check if this is statically available via PEP-621
-        deps = self._load_deps_from_static(for_env)
+        deps = resolve_extras_static(self.root, for_env.get("extras", set[str]), self_requirements=self_requirements)
         if deps is None:
-            deps = self._load_deps_from_built_metadata(for_env)
+            deps = self._load_deps_from_built_metadata(for_env, self_requirements)
         return deps
 
-    def _load_deps_from_static(self, for_env: EnvConfigSet) -> list[Requirement] | None:
-        return resolve_extras_static(self.root, for_env.get("extras", set[str]))
-
-    def _load_deps_from_built_metadata(self, for_env: EnvConfigSet) -> list[Requirement]:
+    def _load_deps_from_built_metadata(
+        self, for_env: EnvConfigSet, self_requirements: SelfRequirements | None
+    ) -> list[Requirement]:
         # dependencies might depend on the python environment we're running in => if we build a wheel use that env
         # to calculate the package metadata, otherwise ourselves
         of_type = for_env.get("package", str)
@@ -401,7 +407,9 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
             reqs = self.get_package_dependencies(for_env)
             name = self.get_package_name(for_env)
             available = self.get_package_extras(for_env)
-        return dependencies_with_extras(reqs, for_env.get("extras", set[str]), name, available_extras=available)
+        return dependencies_with_extras(
+            reqs, for_env.get("extras", set[str]), name, available_extras=available, self_requirements=self_requirements
+        )
 
     def get_package_dependencies(self, for_env: EnvConfigSet) -> list[Requirement]:
         """Get the dependencies of the package, for a run environment.
@@ -442,7 +450,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
     def meta_folder(self) -> Path:
         """The folder where the build metadata is written, from the ``meta_dir`` setting.
 
-        :raises tox.tox_env.errors.Fail: when the metadata folder, or a directory leading to it, is a link
+        :raises tox.tox_env.errors.Fail: when a file or link occupies the metadata folder or one of its parents
 
         """
         meta_folder = self.conf.get("meta_dir", Path)
@@ -453,7 +461,11 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
             msg = f"{meta_folder} is a link where the package metadata should live; delete it"
             raise Fail(msg)
         self._refuse_link_above(meta_folder)
-        meta_folder.mkdir(exist_ok=True)
+        try:
+            meta_folder.mkdir(parents=True, exist_ok=True)
+        except (FileExistsError, NotADirectoryError) as exc:
+            msg = f"cannot create the metadata directory {meta_folder}: a file is in the way"
+            raise Fail(msg) from exc
         return meta_folder
 
     @staticmethod
@@ -588,9 +600,31 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
             return meta_folder
         return None
 
+    def _local_version(self, package: PythonPathPackageWithDeps, for_env: EnvConfigSet) -> str:
+        if isinstance(package, (WheelPackage, EditablePackage)):
+            return str(parse_wheel_filename(package.path.name)[1])
+        if isinstance(package, SdistPackage):
+            try:
+                return str(parse_sdist_filename(package.path.name)[1])
+            except InvalidSdistFilename:
+                pass  # older build backends can use a non-standard sdist filename
+        return self.get_package_version(for_env)
+
+    def get_package_version(self, for_env: EnvConfigSet) -> str:
+        """Get the package version from the build backend.
+
+        :param for_env: the configuration of the run environment
+
+        :returns: the package version
+
+        """
+        with self._pkg_lock:
+            self._ensure_meta_present(for_env)
+            return cast("PathDistribution", self._distribution_meta).version
+
     @override
     def load_deps_for_env(self, for_env: EnvConfigSet) -> list[Requirement]:
-        return self._load_deps(for_env)
+        return self._load_deps(for_env, None)
 
 
 class Pep517VirtualEnvFrontend(Frontend):

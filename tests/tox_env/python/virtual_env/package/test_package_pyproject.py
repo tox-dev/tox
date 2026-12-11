@@ -215,6 +215,36 @@ def test_meta_dir_link_fails_without_touching_target(
     assert [(entry.name, entry.read_text()) for entry in outside.iterdir()] == [("keep", "keep")]
 
 
+def test_meta_dir_creates_missing_parents(nested_meta_project: ToxProject) -> None:
+    nested_meta_project.run("r", "--notest").assert_success()
+
+    assert (nested_meta_project.path / "out" / "meta" / "demo_pkg_inline-1.0.0.dist-info" / "METADATA").is_file()
+
+
+@pytest.mark.parametrize("blocked", [pytest.param("out/meta", id="metadata"), pytest.param("out", id="parent")])
+def test_meta_dir_blocked_by_file(nested_meta_project: ToxProject, blocked: str) -> None:
+    blocker = nested_meta_project.path / blocked
+    blocker.parent.mkdir(exist_ok=True)
+    blocker.write_text("in the way")
+
+    result = nested_meta_project.run("r", "--notest")
+
+    result.assert_failed(code=1)
+    meta_dir = nested_meta_project.path / "out" / "meta"
+    assert f"cannot create the metadata directory {meta_dir}: a file is in the way" in result.out
+    assert blocker.read_text() == "in the way"
+
+
+@pytest.fixture
+def nested_meta_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> ToxProject:
+    project = tox_project({
+        "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
+        "[testenv:.pkg]\nmeta_dir={tox_root}/out/meta\n",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    return project
+
+
 @pytest.mark.parametrize(
     "create_link",
     [
@@ -587,6 +617,85 @@ def test_pyproject_deps_static_with_dynamic(
 
     args = execute_calls.call_args_list[-3][0][3].cmd
     assert args == ["python", "-I", "-m", "pip", "install", *deps]
+
+
+@pytest.mark.parametrize("package", ["wheel", "sdist", "sdist-wheel", "editable", "editable-legacy"])
+def test_install_rejects_incompatible_self_requirement(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, package: str
+) -> None:
+    project = tox_project(
+        {
+            "tox.ini": (
+                f"[testenv]\npackage = {package}\nset_env =\n  PIP_NO_INDEX=1\n  BACKEND_HAS_EDITABLE=1\n"
+                "[testenv:.pkg]\nset_env =\n  BACKEND_HAS_EDITABLE=1\n"
+                "  METADATA_EXTRA=Requires-Dist: demo-pkg-inline>=2"
+            )
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
+
+
+@pytest.mark.parametrize("inactive_pin", ["demo-pkg-inline>=1", "demo-pkg-inline>=2"])
+def test_install_satisfies_self_requirement_offline(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, inactive_pin: str
+) -> None:
+    metadata = (
+        '[project]\nname = "demo-pkg-inline"\nversion = "1.0.0"\n'
+        'dependencies = ["Demo_Pkg_Inline[inner]==1.0.0"]\n'
+        "[project.optional-dependencies]\ninner = [\"demo-pkg-inline[never]; python_version < '2'\"]\n"
+        f'never = ["{inactive_pin}"]'
+    )
+    project = tox_project(
+        {
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text() + metadata,
+            "tox.ini": "[testenv]\npackage=wheel\nset_env=PIP_NO_INDEX=1\ncommands=python -c 'import demo_pkg_inline'",
+        },
+        base=demo_pkg_inline,
+    )
+    project.run("r", "-e", "py").assert_success()
+
+
+def test_legacy_sdist_checks_backend_version(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    project = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=sdist\n[testenv:.pkg]\n"
+            "set_env=METADATA_EXTRA=Requires-Dist: demo-pkg-inline>=2",
+            "build.py": (demo_pkg_inline / "build.py")
+            .read_text()
+            .replace('f"{name}-{version}.tar.gz"', '"legacy.tar.gz"'),
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
+
+
+def test_base_self_requirement_selects_dynamic_extra(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        "METADATA_EXTRA",
+        "Requires-Dist: demo-pkg-inline[docs]\nProvides-Extra: docs\n"
+        "Requires-Dist: demo-pkg-inline>=2; extra == 'docs'",
+    )
+    project = tox_project(
+        {
+            "pyproject.toml": (
+                f"{(demo_pkg_inline / 'pyproject.toml').read_text()}[project]\n"
+                'name = "demo-pkg-inline"\ndependencies = ["demo-pkg-inline[docs]"]\n'
+                'dynamic = ["optional-dependencies", "version"]'
+            ),
+            "tox.ini": "[testenv]\npackage=wheel\n[testenv:.pkg]\npass_env=METADATA_EXTRA",
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
 
 
 def test_pyproject_no_build_editable_fallback(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:

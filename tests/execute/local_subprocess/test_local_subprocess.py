@@ -13,7 +13,6 @@ import subprocess
 import sys
 from io import TextIOWrapper
 from pathlib import Path
-from threading import Event
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final, NamedTuple, NoReturn
 
@@ -554,32 +553,41 @@ def test_get_stream_file_no_closes_each_pty_fd_once(mocker: MockerFixture) -> No
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="overlapped I/O reader is Windows-only")
-def test_read_via_thread_windows_stops_while_read_pending(mocker: MockerFixture) -> None:
-    # A never-completing overlapped read must not keep the reader thread alive after stop is set.
-    pending = OSError()
-    pending.winerror = read_via_thread_windows.ERROR_IO_INCOMPLETE
-    entered = Event()
+@pytest.mark.parametrize(
+    ("completion", "output"),
+    [
+        pytest.param(OSError(0, "The I/O operation has been aborted", None, 995), b"", id="canceled"),
+        pytest.param(b"last chunk", b"last chunk", id="completed"),
+    ],
+)
+def test_read_via_thread_windows_finishes_pending_read(
+    mocker: MockerFixture, completion: OSError | bytes, output: bytes
+) -> None:
+    captured = bytearray()
 
-    def read_pending(_wait: bool) -> NoReturn:
-        entered.set()
-        raise pending
+    def capture(chunk: bytes) -> int:
+        captured.extend(chunk)
+        return len(chunk)
 
-    overlapped = mocker.create_autospec(read_via_thread_windows._overlapped.Overlapped, instance=True)  # ruff:ignore[private-member-access]  # the module under test binds it
-    overlapped.getresult.side_effect = read_pending
-    overlapped_module = mocker.create_autospec(read_via_thread_windows._overlapped)  # ruff:ignore[private-member-access]  # the module under test binds it
+    reader = read_via_thread_windows.ReadViaThreadWindows(file_no=0, handler=capture, name="pending", drain=False)
+    overlapped_module = mocker.create_autospec(read_via_thread_windows._overlapped)  # ruff:ignore[private-member-access]  # patch the OS binding
+    overlapped = mocker.create_autospec(read_via_thread_windows._overlapped.Overlapped, instance=True)  # ruff:ignore[private-member-access]  # patch the OS binding
     overlapped_module.Overlapped.return_value = overlapped
     mocker.patch.object(read_via_thread_windows, "_overlapped", overlapped_module)
+    overlapped.ReadFile.side_effect = lambda _handle, _size: reader.stop.set()
+    pending = OSError()
+    pending.winerror = read_via_thread_windows.ERROR_IO_INCOMPLETE
+    overlapped.getresult.side_effect = [pending, completion]
 
-    reader = read_via_thread_windows.ReadViaThreadWindows(
-        file_no=0, handler=lambda _chunk: 0, name="pending", drain=False
-    )
-    reader.thread.start()
-    entered.wait(timeout=5)
-    reader.stop.set()
-    reader.thread.join(timeout=5)
+    reader.thread.run()
 
-    assert entered.is_set()
-    assert not reader.thread.is_alive()
+    assert overlapped.mock_calls == [
+        mocker.call.ReadFile(0, 32768),
+        mocker.call.getresult(False),
+        mocker.call.cancel(),
+        mocker.call.getresult(True),
+    ]
+    assert captured == output
 
 
 @pytest.mark.parametrize("tty_mode", [pytest.param("on", id="on"), pytest.param("off", id="off")])
