@@ -2580,7 +2580,7 @@ Pip installer
 
 .. conf::
     :keys: list_dependencies_command
-    :default: python -m pip freeze --all
+    :default: pip freeze --all (with isolated Python imports)
     :version_added: 2.4
 
     The ``list_dependencies_command`` setting is used for listing the packages installed into the virtual environment.
