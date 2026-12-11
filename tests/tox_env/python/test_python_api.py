@@ -108,6 +108,36 @@ def test_blank_base_python_entries_skipped(tox_project: ToxProjectCreator) -> No
     assert "base_python = python3\n" in result.out
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({"tox.ini": "[testenv:magic]\npackage=skip\nbase_python=cpython==SECRET"}, id="ini"),
+        pytest.param({"tox.toml": '[env.magic]\npackage = "skip"\nbase_python = "cpython==SECRET"'}, id="toml"),
+        pytest.param({"tox.ini": "[testenv:magic]\npackage=skip\ndefault_base_python=cpython==SECRET"}, id="default"),
+    ],
+)
+def test_malformed_base_python_fails(tox_project: ToxProjectCreator, files: dict[str, str]) -> None:
+    result: Final[ToxRunOutcome] = tox_project(files).run(
+        "c", "-e", "magic", "-k", "base_python", raise_on_config_fail=False
+    )
+    result.assert_failed(code=-1)
+    assert "base_python for env magic is not a valid Python specifier" in result.out
+    assert "SECRET" not in result.out
+
+
+@pytest.mark.parametrize(
+    "env",
+    [pytest.param("py39", id="env-name-factor"), pytest.param("magic", id="no-factor")],
+)
+def test_malformed_base_python_fails_without_traceback(tox_project: ToxProjectCreator, env: str) -> None:
+    ini: Final[str] = f"[testenv:{env}]\npackage=skip\nbase_python=cpython==SECRET\n"
+    result: Final[ToxRunOutcome] = tox_project({"tox.ini": ini}).run("r", "-e", env)
+    result.assert_failed(code=1)
+    assert f"base_python for env {env} is not a valid Python specifier" in result.out
+    assert "internal error" not in result.out
+    assert "SECRET" not in result.out
+
+
 def test_validate_base_python_conflicting_factors_ignore() -> None:
     result = Python._validate_base_python(  # ruff:ignore[private-member-access]  # internal state
         "unit-py3.10-2.16", ["python3"], ignore_base_python_conflict=True

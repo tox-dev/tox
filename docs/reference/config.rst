@@ -1844,7 +1844,8 @@ Python options
     ``3.13``. If the name does not match this pattern, :ref:`default_base_python` is consulted, and if that is also not
     set, the same Python version tox is installed into will be used.
     An explicitly configured empty value fails during configuration. Empty entries in a list are ignored when another
-    interpreter remains.
+    interpreter remains. A malformed version constraint such as ``cpython==x`` fails during configuration, including
+    when it comes from :ref:`default_base_python`.
     A base interpreter ending with ``t`` means that only free threaded Python implementations are accepted.
     When the environment name specifies an implementation (such as ``pypy39``), validation compares it with the
     interpreter's reported implementation without regard to case. Version and build constraints still apply.
