@@ -1503,6 +1503,67 @@ def test_pip_install_requirements_file_token_rotation(
     assert execute_calls.call_count == 0
 
 
+@pytest.mark.parametrize(
+    ("settings", "line", "prefix"),
+    [
+        pytest.param("deps=-r pins.txt", "sdk==${CLIENT_VERSION}", "", id="dependency-pin"),
+        pytest.param("deps=-r pins.txt", "${CLIENT_VERSION}", "sdk==", id="whole-requirement"),
+        pytest.param("deps=sdk\nconstraints=pins.txt", "sdk==${CLIENT_VERSION}", "", id="constraint"),
+    ],
+)
+def test_masked_version_change_recreates_env(
+    settings: str, line: str, prefix: str, tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({
+        "tox.ini": f"[testenv]\nskip_install=true\npass_env=CLIENT_VERSION\n{settings}",
+        "pins.txt": line,
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_VERSION", f"{prefix}1.0.0")
+    project.run("r").assert_success()
+    monkeypatch.setenv("CLIENT_VERSION", f"{prefix}2.0.0")
+    changed = project.run("r")
+    changed.assert_success()
+    assert "recreate env because masked dependency version changed" in changed.out
+    cached = project.run("r")
+    cached.assert_success()
+    assert "install_deps>" not in cached.out
+
+
+def test_adding_masked_pin_keeps_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\nskip_install=true\npass_env=CLIENT_VERSION\ndeps=-r pins.txt",
+        "pins.txt": "sdk==${CLIENT_VERSION}",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_VERSION", "1.0.0")
+    project.run("r").assert_success()
+    (project.path / "pins.txt").write_text("sdk==${CLIENT_VERSION}\nother==${CLIENT_VERSION}", encoding="utf-8")
+    result = project.run("r")
+    result.assert_success()
+    assert "install_deps>" in result.out
+    assert "recreate env because" not in result.out
+
+
+def test_swapping_masked_dependency_and_constraint_recreates_env(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\nskip_install=true\npass_env=CLIENT_*\ndeps=-r deps.txt\nconstraints=pins.txt",
+        "deps.txt": "${CLIENT_DEP}",
+        "pins.txt": "${CLIENT_BOUND}",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_DEP", "aaa==1")
+    monkeypatch.setenv("CLIENT_BOUND", "bbb==1")
+    project.run("r").assert_success()
+    monkeypatch.setenv("CLIENT_DEP", "bbb==1")
+    monkeypatch.setenv("CLIENT_BOUND", "aaa==1")
+    result = project.run("r")
+    result.assert_success()
+    assert "recreate env because masked dependency version changed" in result.out
+
+
 def test_pip_install_legacy_secret_cache_migration(
     secret_requirements_project: ToxProject, monkeypatch: pytest.MonkeyPatch
 ) -> None:

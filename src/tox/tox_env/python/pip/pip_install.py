@@ -34,7 +34,7 @@ from collections import defaultdict
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
 
@@ -236,6 +236,8 @@ class Pip(PythonInstallerListDependencies):
             "constraint_options": constraint_options,
             "env": self._install_env_vars(),
         }
+        if pins := self._masked_pins(arguments):
+            new["masked_pins"] = pins
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
             if not eq and self._payload_changed(old, new):
@@ -284,6 +286,18 @@ class Pip(PythonInstallerListDependencies):
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
 
+    def _masked_pins(self, arguments: PythonDeps) -> list[str]:
+        masked_pins: list[str] = []
+        for source in (arguments, self.constraints):
+            for entry in source.requirements:
+                requirement = entry.requirement
+                if isinstance(requirement, Requirement) and requirement.specifier:
+                    pin = str(requirement)
+                    if source.redact(pin) != pin:
+                        record = f"-c {pin}" if entry.options.get("is_constraint") else pin
+                        masked_pins.append(hashlib.sha256(record.encode()).hexdigest())
+        return sorted(masked_pins)
+
     @staticmethod
     def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
         if old is None:
@@ -293,6 +307,9 @@ class Pip(PythonInstallerListDependencies):
             return False
         if old.get("redaction_format") != new["redaction_format"]:
             msg = "install cache format changed"
+            raise Recreate(msg)
+        if set(cast("list[str]", old.get("masked_pins", []))).difference(cast("list[str]", new.get("masked_pins", []))):
+            msg = "masked dependency version changed"
             raise Recreate(msg)
         return True
 
