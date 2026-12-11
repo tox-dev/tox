@@ -253,7 +253,7 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
 
     :returns: the path of the bootstrap
 
-    :raises tox.tox_env.errors.Fail: when the cache directory of the bootstrap cannot be created
+    :raises tox.tox_env.errors.Fail: when the cache directory is unsafe or virtualenv cannot be installed
 
     """
     _version_specifier(virtualenv_spec)
@@ -343,7 +343,7 @@ def _build_bootstrap(base: Path, virtualenv_spec: str) -> None:
     )
     if result.returncode != 0:
         msg: Final[str] = f"failed to install {virtualenv_spec} into bootstrap env: {result.stderr}"
-        raise RuntimeError(msg)
+        raise Fail(msg)
 
 
 def _remove_stale_bootstrap(base: Path) -> None:
