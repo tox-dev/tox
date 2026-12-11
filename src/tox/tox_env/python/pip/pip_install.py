@@ -373,10 +373,10 @@ class Pip(PythonInstallerListDependencies):
 
     def _write_constraints(self, constraints: Sequence[str]) -> None:
         # pip reads a line starting with a dash as options such as --index-url, and a line feed in a URL that pip freeze
-        # reports splits off such a line; pip freeze writes editables as -e, which pip refuses as a constraint
-        if any(
-            spans_lines(line) or (line.lstrip().startswith("-") and not line.startswith("-e ")) for line in constraints
-        ):
+        # reports splits off such a line; pip freeze writes editables as -e, which pip refuses as a constraint, so those
+        # are left out
+        constraints = [line for line in constraints if not line.startswith("-e ")]
+        if any(spans_lines(line) or line.lstrip().startswith("-") for line in constraints):
             msg = "a constraint cannot contain a line break, end in a backslash or start with a pip option"
             raise Fail(msg)
         # pip decodes the file as UTF-8, where text written in a locale encoding such as cp1252 can decode to U+2028
