@@ -41,7 +41,7 @@ from urllib.parse import parse_qs, urlsplit
 from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
 
-from tox.config.types import Command
+from tox.config.types import Command, InstallCommand, InstallLiteral, InstallPlaceholder
 from tox.execute.request import StdinSource
 from tox.tox_env.errors import Fail, Recreate
 from tox.tox_env.installer import InstallArguments, Installer
@@ -165,7 +165,15 @@ class Pip(PythonInstallerListDependencies):
 
         """
         isolated_flag = "-E" if self._env.base_python.version_info.major == 2 else "-I"  # ruff:ignore[magic-value-comparison]  # Python 2 only takes -E
-        return Command(["python", isolated_flag, "-m", "pip", "install", "{opts}", "{packages}"])
+        return InstallCommand([
+            "python",
+            isolated_flag,
+            "-m",
+            "pip",
+            "install",
+            InstallPlaceholder("{opts}"),
+            InstallPlaceholder("{packages}"),
+        ])
 
     def post_process_install_command(self, cmd: Command) -> Command:
         """Add the options that the configuration asks for to the install command.
@@ -177,17 +185,25 @@ class Pip(PythonInstallerListDependencies):
         """
         install_command = cmd.args
         pip_pre = self._env.conf.get("pip_pre", bool)
-        try:
-            opts_at = install_command.index("{opts}")
-        except ValueError:
+        if (opts_at := self._install_slot(cmd, "{opts}")) == len(install_command):
             if pip_pre:
                 install_command.append("--pre")
+        elif pip_pre:
+            install_command[opts_at] = "--pre"
         else:
-            if pip_pre:
-                install_command[opts_at] = "--pre"
-            else:
-                install_command.pop(opts_at)
+            install_command.pop(opts_at)
         return cmd
+
+    @staticmethod
+    def _install_slot(command: Command, placeholder: str) -> int:
+        return next(
+            (
+                index
+                for index, arg in enumerate(command.args)
+                if arg == placeholder and not isinstance(arg, InstallLiteral)
+            ),
+            len(command.args),
+        )
 
     @override
     def freeze_cmd(self) -> list[str]:
@@ -364,11 +380,9 @@ class Pip(PythonInstallerListDependencies):
         :returns: the install command
 
         """
-        install_command = self._env.conf.get("install_command", Command).args
-        try:
-            opts_at = install_command.index("{packages}")
-        except ValueError:
-            opts_at = len(install_command)
+        command = self._env.conf.get("install_command", Command)
+        install_command = command.args
+        opts_at = self._install_slot(command, "{packages}")
         return install_command[:opts_at] + list(args) + install_command[opts_at + 1 :]
 
     def _write_constraints(self, constraints: Sequence[str]) -> None:
