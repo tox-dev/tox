@@ -39,7 +39,7 @@ from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
 from tox.tox_env.python.pip.req.util import reads_as_path
-from tox.util.path import ensure_private_dir
+from tox.util.path import ensure_private_dir, is_junction
 
 if TYPE_CHECKING:
     from packaging.specifiers import SpecifierSet
@@ -317,6 +317,9 @@ def _bin_dir(base: Path) -> Path:
 def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
     if not python.exists():
         return False
+    entry = python.parent.parent
+    if not entry.resolve().is_relative_to(entry.parent.resolve()):
+        return False
     probe = textwrap.dedent("""\
         from importlib.metadata import version
         from importlib.util import find_spec
@@ -359,6 +362,8 @@ def _build_bootstrap(base: Path, virtualenv_spec: str) -> None:
 def _remove_stale_bootstrap(base: Path) -> None:
     if base.is_symlink() or (base.exists() and not base.is_dir()):
         base.unlink()
+    elif is_junction(base):
+        base.rmdir()
     elif base.exists():
         shutil.rmtree(base)
 
