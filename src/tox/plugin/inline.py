@@ -12,8 +12,6 @@ if TYPE_CHECKING:
 
 
 def load_inline(path: Path) -> ModuleType | None:
-    # nox uses here the importlib.machinery.SourceFileLoader but I consider this similarly good, and we can keep any
-    # name for the tox file, its content will always be loaded in this module from a system point of view
     """Load the ``toxfile.py`` or ``☣.py`` module next to the project configuration.
 
     :param path: the path of the project configuration file
@@ -36,16 +34,21 @@ def _load_plugin(path: Path) -> ModuleType:
         raise ImportError(msg)
     module = importlib.util.module_from_spec(spec)
     in_folder = str(path.parent)
-    # last on the path, so the standard library and installed modules win over same-named files next to the toxfile
+    position = len(sys.path)
     sys.path.append(in_folder)
     sys.modules[module_name] = module
     try:
         spec.loader.exec_module(module)
-    except BaseException:
-        del sys.modules[module_name]
+    except BaseException:  # Match import cleanup even when the plugin stops the interpreter.
+        sys.modules.pop(module_name, None)
         raise
     finally:
-        del sys.path[len(sys.path) - 1 - sys.path[::-1].index(in_folder)]
+        # Start at the insertion point in case the plugin copied our entry to the front.
+        for offset in range(len(sys.path)):
+            index = (position + offset) % len(sys.path)
+            if sys.path[index] is in_folder:
+                del sys.path[index]
+                break
     return module
 
 

@@ -1,0 +1,2 @@
+Append the project directory to the import path while loading an inline plugin. Existing import paths take precedence
+over sibling helpers. Keep changes the plugin makes to the import path.

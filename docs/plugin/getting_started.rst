@@ -22,7 +22,10 @@ Create a ``toxfile.py`` that adds a ``--magic`` flag to the tox CLI:
         parser.add_argument("--magic", action="store_true", help="enable magic mode")
 
 Place this file next to your ``tox.toml`` or ``tox.ini``. When tox starts, it discovers and loads ``toxfile.py``
-automatically. When you specify ``-c``/``--conf`` or ``--root``, put it before options defined by ``toxfile.py``.
+automatically. To use a helper module from the same directory, import it at the top of your plugin. tox appends this
+directory to Python's import path while loading the file, so existing import paths take precedence.
+
+When you specify ``-c``/``--conf`` or ``--root``, put it before options defined by ``toxfile.py``.
 
 ************************
  Appending version info
