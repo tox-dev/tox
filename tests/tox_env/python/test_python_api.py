@@ -672,12 +672,25 @@ def test_usedevelop_with_nonexistent_basepython(tox_project: ToxProjectCreator) 
 def test_relative_base_python_path_uses_project_root(
     setting: str, tox_project: ToxProjectCreator, tmp_path: Path
 ) -> None:
-    project = tox_project({"tox.toml": f'[env_run_base]\npackage = "skip"\n{setting} = "tools/python"\n[env.lint]\n'})
+    project = tox_project({
+        "tox.toml": f'[env_run_base]\npackage = "skip"\n{setting} = "tools/python"\n[env.lint]\n'
+        'commands = [["python", "-c", "import sys; print(sys.executable)"]]\n'
+    })
     executable = project.path / "tools" / "python"
     executable.parent.mkdir()
     executable.symlink_to(sys.executable)
 
-    project.run("-c", str(project.path / "tox.toml"), "r", "-e", "lint", from_cwd=tmp_path).assert_success()
+    result = project.run(
+        "-c",
+        str(project.path / "tox.toml"),
+        "r",
+        "-e",
+        "lint",
+        from_cwd=tmp_path,
+    )
+
+    result.assert_success()
+    assert "lint: OK" in result.out
 
 
 def test_default_base_python_used_when_no_factor(tox_project: ToxProjectCreator) -> None:
