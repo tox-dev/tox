@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sys
 from pathlib import Path
 from textwrap import dedent
@@ -131,15 +130,23 @@ def test_virtualenv_system_site_packages_change_recreates(
 def test_virtualenv_moved_env_dir_recreates(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     proj.run("r", "-e", "py").assert_success()
-
-    # a copy at another path keeps the old absolute paths inside its scripts
     moved = tmp_path / "moved"
-    shutil.copytree(proj.path, moved, symlinks=True)
-    shutil.rmtree(proj.path / ".tox")
-    result = tox_project({}).run("r", "-e", "py", "-c", str(moved / "tox.ini"), "--workdir", str(moved / ".tox"))
+    proj.path.rename(moved)
+    result = proj.run("r", "-e", "py", from_cwd=moved)
 
     result.assert_success()
     assert "recreate env because python changed env_dir=" in result.out
+
+
+def test_virtualenv_equivalent_env_dir_reused(tox_project: ToxProjectCreator) -> None:
+    proj = tox_project({"tox.ini": "[testenv]\npackage=skip", "sub": {}})
+    proj.run("r", "-e", "py").assert_success()
+    marker = proj.path / ".tox" / "py" / "marker"
+    marker.touch()
+
+    proj.run("r", "-e", "py", "-x", "testenv.env_dir=sub/../.tox/py").assert_success()
+
+    assert marker.is_file()
 
 
 @pytest.mark.parametrize(

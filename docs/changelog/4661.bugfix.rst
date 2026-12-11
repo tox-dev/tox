@@ -1,2 +1,2 @@
-Recreate a virtual environment that was moved or copied to another path, instead of reusing it with console scripts that
-still point at the old interpreter.
+Recreate virtual environments moved or copied to another directory so their console scripts use the new interpreter
+path. tox recreates existing virtual environments once after this upgrade.
