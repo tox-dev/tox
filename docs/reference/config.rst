@@ -1472,8 +1472,8 @@ Run
     :default: <empty list>
     :version_added: 3.7
 
-    tox environments that this environment depends on (must be run after those). Supports glob patterns using
-    :py:mod:`fnmatch` syntax to match environment names dynamically:
+    tox environments that this environment depends on (must be run after those). Each entry first matches an exact name
+    among the environments selected for the run. If there is no exact match, tox uses :py:mod:`fnmatch` glob syntax:
 
     - ``*`` matches everything (e.g. ``3.*`` matches ``3.12``, ``3.13``, ``3.14``)
     - ``?`` matches any single character (e.g. ``py?`` matches ``py3`` but not ``py314``)
