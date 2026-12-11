@@ -676,3 +676,23 @@ def test_show_config_output_file_parent_is_a_file(tox_project: ToxProjectCreator
 
     outcome.assert_failed(code=-2)
     assert f"HandledError| could not write the configuration to {out}:" in outcome.out
+
+
+@pytest.mark.parametrize("referenced_env", [".other", ".pkg"])
+def test_pkg_env_referenced_before_registration_uses_pkg_base(
+    tox_project: ToxProjectCreator, referenced_env: str
+) -> None:
+    files = {
+        "tox.toml": dedent(f"""\
+            env_list = ["py-{{[env.{referenced_env}]x:unit}}"]
+            [env_run_base]
+            package = "wheel"
+            set_env.MARKER = "from_run_base"
+            [env_pkg_base]
+            set_env.MARKER = "from_pkg_base"
+        """),
+        "pyproject.toml": "",
+    }
+    outcome = tox_project(files).run("c", "-e", "py-unit,.pkg", "-k", "set_env")
+    outcome.assert_success()
+    assert outcome.state.conf.get_env(".pkg")["set_env"].load("MARKER") == "from_pkg_base"
