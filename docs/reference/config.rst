@@ -2683,7 +2683,12 @@ configuration file and its access (section/table + key) are needed. Here we demo
  Overriding configuration from the command line
 ************************************************
 
-You can override options in the configuration file, from the command line. For example, given this config:
+The section name in a command-line override depends on the configuration format. Use ``env_run_base`` or ``env.<name>``
+in ``tox.toml``. For native ``pyproject.toml`` configuration, include the ``tool.tox.`` prefix, as in ``-x
+tool.tox.env_run_base.deps+=pytest-xdist``. Without the prefix, tox silently ignores this override. For INI
+configuration, use ``testenv`` or ``testenv:<name>``.
+
+The following examples use this configuration:
 
 .. tab:: TOML
 
