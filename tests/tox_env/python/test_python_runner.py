@@ -543,7 +543,6 @@ def test_dependency_groups_nested_extra_names(tox_project: ToxProjectCreator) ->
             """["demo-pkg[one]; sys_platform == 'win32'"]""",
             {
                 "first>=1; sys_platform == 'win32'",
-                "first>=1; python_version >= '3.10' and sys_platform == 'win32'",
                 "second>=2; python_version >= '3.10' and sys_platform == 'win32'",
             },
             id="cycle",

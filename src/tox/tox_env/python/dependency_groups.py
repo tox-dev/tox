@@ -200,10 +200,12 @@ def _unwrap_nested_extras(
     dependencies: set[Requirement],
 ) -> set[Requirement]:
     seen_extras: Final[set[tuple[str, frozenset[Marker]]]] = set()
-    pending: Final[list[tuple[Requirement, frozenset[Marker]]]] = [(dep, frozenset()) for dep in dependencies]
+    pending: Final[list[tuple[Requirement, frozenset[Marker], frozenset[str]]]] = [
+        (dep, frozenset(), frozenset()) for dep in dependencies
+    ]
     resolved: Final[set[Requirement]] = set()
     while pending:
-        dependency, markers = pending.pop()
+        dependency, markers, path = pending.pop()
         # a version or URL names a release of the project, not the checkout, so the installer has to provide it
         if dependency.specifier or dependency.url or canonicalize_name(dependency.name) != project_name:
             if markers:  # the self-reference this came from only applies where its own marker does
@@ -215,22 +217,14 @@ def _unwrap_nested_extras(
         if dependency.marker is not None:
             markers |= {dependency.marker}
         for extra in dependency.extras:
-            _add_extra_to_deps(read_extra, pending, extra, markers, seen_extras)
+            target = canonicalize_name(extra)
+            state = (target, markers)
+            if target in path or state in seen_extras:
+                continue
+            seen_extras.add(state)
+            next_path = path | {target}
+            pending.extend((_parse_requirement(requirement), markers, next_path) for requirement in read_extra(target))
     return resolved
-
-
-def _add_extra_to_deps(
-    read_extra: Callable[[NormalizedName], list[str]],
-    pending: list[tuple[Requirement, frozenset[Marker]]],
-    extra: str,
-    markers: frozenset[Marker],
-    seen_extras: set[tuple[str, frozenset[Marker]]],
-) -> None:
-    normalized_extra: Final[NormalizedName] = canonicalize_name(extra)
-    if (normalized_extra, markers) in seen_extras:
-        return
-    seen_extras.add((normalized_extra, markers))
-    pending.extend((_parse_requirement(requirement), markers) for requirement in read_extra(normalized_extra))
 
 
 __all__ = [
