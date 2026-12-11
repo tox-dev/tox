@@ -1472,8 +1472,8 @@ Run
     :default: <empty list>
     :version_added: 3.7
 
-    tox environments that this environment depends on (must be run after those). Supports glob patterns using
-    :py:mod:`fnmatch` syntax to match environment names dynamically:
+    Environments that must run before this one. An entry such as ``lint-[ab]`` matches only that environment if it is
+    selected for the run. Otherwise, tox treats the entry as a :py:mod:`fnmatch` pattern.
 
     - ``*`` matches everything (e.g. ``3.*`` matches ``3.12``, ``3.13``, ``3.14``)
     - ``?`` matches any single character (e.g. ``py?`` matches ``py3`` but not ``py314``)
@@ -1494,10 +1494,8 @@ Run
           [testenv:coverage]
           depends = 3.*
 
-    This matches all environments whose name starts with ``3.`` (e.g. ``3.12``, ``3.13``, ``3.14``). Glob patterns are
-    resolved at runtime against the set of environments being run, so adding a new environment to ``env_list``
-    automatically includes it in the dependency without updating ``depends``. Self-matches are excluded, so
-    ``depends = *`` will depend on all other environments without creating a cycle.
+    For a run with ``3.12``, ``3.13``, ``3.14``, and ``coverage``, all three Python environments run before ``coverage``.
+    Adding ``3.15`` to the run includes it in the dependency. An environment never depends on itself.
 
     .. warning::
 
