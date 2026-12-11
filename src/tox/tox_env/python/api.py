@@ -14,6 +14,7 @@ __lazy_modules__ = [
 ]
 
 import logging
+import os
 import platform
 import re
 import sys
@@ -183,7 +184,9 @@ class Python(ToxEnv, ABC):
         self._base_python_explicitly_set = True  # track whether base_python was explicitly configured
 
         def validate_base_python(value: list[str] | str) -> list[str]:
-            result: Final[list[str]] = [entry for entry in _ensure_list(value) if entry.strip()]
+            result: Final[list[str]] = [
+                self._anchor_base_python(entry) for entry in _ensure_list(value) if entry.strip()
+            ]
             if self._base_python_explicitly_set and self.conf["base_python_file"]:
                 msg = "cannot set both base_python and base_python_file"
                 raise Fail(msg)
@@ -229,6 +232,14 @@ class Python(ToxEnv, ABC):
         self.conf.add_constant("py_impl", "python implementation", value=self.py_impl)
         self.conf.add_constant("py_free_threaded", "is no-gil interpreted", value=self.py_free_threaded)
         self.conf.add_constant("py_debug", "is a debug build", value=self.py_debug)
+
+    def _anchor_base_python(self, entry: str) -> str:
+        # a relative interpreter path with a directory part, such as ``tools/python``, names a file of the project
+        if not any(sep in entry for sep in (os.sep, os.altsep) if sep) or entry.startswith("~"):
+            return entry
+        if PythonSpec.from_string_spec(entry).path is None or Path(entry).anchor:
+            return entry
+        return str(self.core.get("tox_root", Path) / entry)
 
     @classmethod
     def _validate_base_python(

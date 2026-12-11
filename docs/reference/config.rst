@@ -1846,6 +1846,8 @@ Python options
     set, the same Python version tox is installed into will be used.
     An explicitly configured empty value fails during configuration. Empty entries in a list are ignored when another
     interpreter remains.
+    tox resolves a relative path with a directory part, such as ``tools/python``, against :ref:`tox_root`, including
+    when tox starts elsewhere with ``-c``. A bare name such as ``python3`` is still looked up as an interpreter name.
     A base interpreter ending with ``t`` means that only free threaded Python implementations are accepted.
     When the environment name specifies an implementation (such as ``pypy39``), validation compares it with the
     interpreter's reported implementation without regard to case. Version and build constraints still apply.

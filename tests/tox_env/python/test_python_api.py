@@ -1168,3 +1168,66 @@ def test_base_python_file_not_used_when_not_set(tox_project: ToxProjectCreator) 
     result = tox_project({"tox.toml": toml}).run("c", "-e", "lint", "-k", "base_python")
     result.assert_success()
     assert sys.executable in result.out
+
+
+@pytest.mark.parametrize(
+    ("entry", "relative"),
+    [
+        pytest.param("tools/python", Path("tools", "python"), id="dir-part"),
+        pytest.param("./python", Path("python"), id="dot-slash"),
+        pytest.param("../shared/python", Path("..", "shared", "python"), id="parent"),
+    ],
+)
+def test_relative_base_python_path_is_anchored_to_tox_root(
+    tox_project: ToxProjectCreator, tmp_path: Path, entry: str, relative: Path
+) -> None:
+    project = tox_project({"tox.toml": f'[env.lint]\npackage = "skip"\nbase_python = ["{entry}"]\n'})
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+
+    result = project.run(
+        "c", "-c", str(project.path / "tox.toml"), "-e", "lint", "-k", "base_python", from_cwd=elsewhere
+    )
+
+    result.assert_success()
+    assert f"base_python = {project.path / relative}\n" in result.out
+
+
+@pytest.mark.parametrize("entry", ["python3", "py311", "~/bin/python"])
+def test_base_python_name_not_anchored(tox_project: ToxProjectCreator, tmp_path: Path, entry: str) -> None:
+    project = tox_project({"tox.toml": f'[env.lint]\npackage = "skip"\nbase_python = ["{entry}"]\n'})
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+
+    result = project.run(
+        "c", "-c", str(project.path / "tox.toml"), "-e", "lint", "-k", "base_python", from_cwd=elsewhere
+    )
+
+    result.assert_success()
+    assert f"base_python = {entry}\n" in result.out
+
+
+def test_absolute_base_python_path_kept(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": f'[env.lint]\npackage = "skip"\nbase_python = [{sys.executable!r}]\n'})
+
+    result = project.run("c", "-e", "lint", "-k", "base_python")
+
+    result.assert_success()
+    assert f"base_python = {sys.executable}\n" in result.out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_relative_base_python_path_found_from_another_directory(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    project = tox_project({
+        "tox.toml": '[env.lint]\npackage = "skip"\nbase_python = ["tools/python"]\n'
+        'commands = [["python", "-c", "print(\'ran\')"]]\n'
+    })
+    (project.path / "tools").mkdir()
+    (project.path / "tools" / "python").symlink_to(sys.executable)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+
+    result = project.run("r", "-c", str(project.path / "tox.toml"), "-e", "lint", from_cwd=elsewhere)
+
+    result.assert_success()
+    assert "ran" in result.out
