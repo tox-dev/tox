@@ -613,7 +613,6 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         set_path = False
         try:
             for key in set_env:
-                # Windows ignores the case of variable names, so a Path or path key sets the PATH built above
                 name = "PATH" if sys.platform == "win32" and key.upper() == "PATH" else key
                 result[name] = set_env.load(key)
                 set_path = set_path or name == "PATH"
@@ -634,7 +633,10 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     def _make_path(self, existing: str | None = None) -> str:
         values = dict.fromkeys(str(i) for i in self._paths)
-        values.update(dict.fromkeys((existing or os.environ.get("PATH", "")).split(os.pathsep)))
+        if existing is None:
+            existing = os.environ.get("PATH", "")
+        if existing:
+            values.update(dict.fromkeys(existing.split(os.pathsep)))
         return os.pathsep.join(values)
 
     @property

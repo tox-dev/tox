@@ -131,8 +131,9 @@ External commands need to be explicitly allowed via :ref:`allowlist_externals`.
 2. **disallow_pass_env** -- exclusion patterns are applied to remove specific variables after ``pass_env`` expansion.
 3. **PATH** -- tox prepends the virtual environment's binary directory to ``PATH``, so commands resolve inside the
    virtualenv first.
-4. **set_env** -- values defined here are applied last and can override anything from the previous steps, including
-   ``PATH``.
+4. **set_env** -- these values override the host variables. When you set ``PATH``, tox prepends the environment's binary
+   directory to your value. An empty value leaves only the binary directory on the search path. On Windows this also
+   applies to spellings such as ``Path`` and ``path``.
 5. **Injected variables** -- tox adds ``TOX_ENV_NAME``, ``TOX_WORK_DIR``, ``TOX_ENV_DIR``, ``VIRTUAL_ENV``,
    ``PIP_USER=0``, and ``PYTHONIOENCODING=utf-8``. These cannot be overridden.
 
@@ -140,17 +141,15 @@ tox also uses this environment when expanding ``${NAME}`` in dependency entries,
 files. A variable absent from the composed environment stays literal; ``disallow_pass_env`` can exclude it, and
 ``set_env`` can define it after that exclusion.
 
-**PATH behavior**: because tox prepends the virtualenv ``bin/`` directory to ``PATH`` at step 3, commands like
-``python`` and ``pip`` resolve to the virtualenv versions. If you override ``PATH`` in ``set_env``, be aware that this
-replaces the composed ``PATH`` entirely -- you should include ``{env_bin_dir}`` in your custom value to preserve
-virtualenv resolution:
+For example, this configuration makes commands look first in :ref:`env_bin_dir`, then in ``/usr/local/bin``, and finally
+on the host's ``PATH``:
 
 .. tab:: TOML
 
     .. code-block:: toml
 
        [env_run_base]
-       set_env.PATH = "{env_bin_dir}{:}/usr/local/bin{:}{env:PATH}"
+       set_env.PATH = "/usr/local/bin{:}{env:PATH}"
 
 .. tab:: INI (deprecated)
 
@@ -158,7 +157,7 @@ virtualenv resolution:
 
        [testenv]
        set_env =
-           PATH = {env_bin_dir}{:}/usr/local/bin{:}{env:PATH}
+           PATH = /usr/local/bin{:}{env:PATH}
 
 **Conditional environment variables**: in INI, ``set_env`` supports PEP 508-style markers separated by ``;`` to
 conditionally set variables based on platform:
