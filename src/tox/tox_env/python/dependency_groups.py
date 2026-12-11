@@ -25,14 +25,16 @@ from ._pyproject import mistyped_project_field
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
+    from typing import Final, NoReturn
 
     from packaging.utils import NormalizedName
 
     from ._pyproject import TomlValue
 
     _ProjectMetadata = TypedDict(
-        "_ProjectMetadata", {"name": str, "optional-dependencies": dict[str, list[str]]}, total=False
+        "_ProjectMetadata",
+        {"name": str, "dynamic": list[str], "optional-dependencies": dict[str, list[str]]},
+        total=False,
     )
 
 
@@ -81,10 +83,10 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
         return result
     optional_dependencies: Final[dict[str, list[str]]] = project.get("optional-dependencies", {})
 
-    def read_extra(extra: NormalizedName) -> list[str] | None:
+    def read_extra(extra: NormalizedName) -> list[str]:
         _require_shape(pyproject, pyproject_file, "optional-dependencies", ())
         if (key := next((key for key in optional_dependencies if canonicalize_name(key) == extra), None)) is None:
-            return None
+            _raise_missing_extra(pyproject, pyproject_file, project, extra)
         _require_shape(pyproject, pyproject_file, "optional-dependencies", (key,))
         return optional_dependencies[key]
 
@@ -177,8 +179,24 @@ def _require_shape(
         raise Fail(msg)
 
 
+def _raise_missing_extra(
+    pyproject: dict[str, TomlValue], pyproject_file: Path, project: _ProjectMetadata, extra: NormalizedName
+) -> NoReturn:
+    _require_shape(pyproject, pyproject_file, "dynamic")
+    if "optional-dependencies" in project.get("dynamic", []):
+        # the build backend fills in dynamic extras, but dependency groups resolve before any build
+        msg = (
+            f"cannot read extra {extra!r} for a dependency group: {pyproject_file} marks optional-dependencies as"
+            " dynamic, and tox reads the extras a dependency group takes from the project itself only from"
+            " [project.optional-dependencies]; list the extra there or use the extras setting"
+        )
+    else:
+        msg = f"extra {extra!r} not found in [project.optional-dependencies] of {pyproject_file}"
+    raise Fail(msg)
+
+
 def _unwrap_nested_extras(
-    read_extra: Callable[[NormalizedName], list[str] | None],
+    read_extra: Callable[[NormalizedName], list[str]],
     project_name: NormalizedName,
     dependencies: set[Requirement],
 ) -> set[Requirement]:
@@ -203,7 +221,7 @@ def _unwrap_nested_extras(
 
 
 def _add_extra_to_deps(
-    read_extra: Callable[[NormalizedName], list[str] | None],
+    read_extra: Callable[[NormalizedName], list[str]],
     pending: list[tuple[Requirement, frozenset[Marker]]],
     extra: str,
     markers: frozenset[Marker],
@@ -213,10 +231,7 @@ def _add_extra_to_deps(
     if (normalized_extra, markers) in seen_extras:
         return
     seen_extras.add((normalized_extra, markers))
-    if (requirements := read_extra(normalized_extra)) is None:
-        msg = f"extra {extra!r} not found in dependency groups"
-        raise Fail(msg)
-    pending.extend((_parse_requirement(requirement), markers) for requirement in requirements)
+    pending.extend((_parse_requirement(requirement), markers) for requirement in read_extra(normalized_extra))
 
 
 __all__ = [
