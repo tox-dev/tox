@@ -209,7 +209,7 @@ class PythonRun(Python, RunToxEnv, ABC):
         if (discovered := self.base_python.marker_environment) is None:
             python: Final[Path] = self.env_python()
             interpreter: Final[DiscoveredPythonInfo | None] = DiscoveredPythonInfo.from_exe(
-                str(python), raise_on_error=False, resolve_to_host=False, env=self.environment_variables
+                str(python), raise_on_error=False, resolve_to_host=False, env=self._discovery_env()
             )
             if interpreter is None:
                 msg = f"failed to determine the marker environment of {python}"

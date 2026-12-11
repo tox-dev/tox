@@ -228,7 +228,7 @@ class VirtualEnv(Python, ABC):
         :returns: the environment variables
 
         """
-        env = self.environment_variables.copy()
+        env = self._discovery_env()
         if "VIRTUALENV_NO_PERIODIC_UPDATE" not in env:
             env["VIRTUALENV_NO_PERIODIC_UPDATE"] = "True"
         env["VIRTUALENV_CLEAR"] = "False"

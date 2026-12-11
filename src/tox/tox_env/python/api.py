@@ -14,6 +14,7 @@ __lazy_modules__ = [
 ]
 
 import logging
+import os
 import platform
 import re
 import sys
@@ -554,6 +555,24 @@ class Python(ToxEnv, ABC):
 
         """
         return self.base_python.debug
+
+    def _discovery_env(self) -> dict[str, str]:
+        env = self.environment_variables.copy()
+        for key, value in env.items():
+            if value and os.path.normcase(key) == os.path.normcase("PYTHONPATH"):
+                root = self.core.get("tox_root", Path)
+                paths = []
+                for position, entry in enumerate(value.split(os.pathsep), 1):
+                    path = root / entry
+                    if not path.is_absolute():
+                        msg = f"PYTHONPATH entry {position} is relative to another drive. Use an absolute path."
+                        raise Fail(msg)
+                    if os.pathsep in (resolved := str(path)):
+                        msg = f"Cannot resolve PYTHONPATH entry {position}: use a tox_root without {os.pathsep!r}."
+                        raise Fail(msg)
+                    paths.append(resolved)
+                env[key] = os.pathsep.join(paths)
+        return env
 
     @override
     def _default_set_env(self) -> dict[str, str]:

@@ -989,6 +989,26 @@ def test_pylock_discovery_fallback_uses_target_interpreter(
     assert _pylock_txt(pylock_target_project) == "target==1.0 --hash=sha256:abc"
 
 
+@pytest.mark.usefixtures("without_discovery_markers")
+def test_pylock_discovery_pythonpath(
+    tox_project: ToxProjectCreator, pylock_run_base: str, tmp_path: Path, mocker: MockerFixture
+) -> None:
+    project = tox_project({
+        "tox.toml": f'{pylock_run_base}set_env.PYTHONPATH = "modules"\n',
+        "pylock.toml": _PYLOCK_TOML,
+    })
+    project.patch_execute()
+    discovery = mocker.spy(PythonInfo, "from_exe")
+
+    project.run("r", "-c", str(project.path), "-e", "py", from_cwd=tmp_path).assert_success()
+
+    assert [
+        call.kwargs["env"]["PYTHONPATH"]
+        for call in discovery.call_args_list
+        if call.kwargs.get("resolve_to_host") is False
+    ] == [str(project.path / "modules")]
+
+
 @pytest.fixture
 def without_discovery_markers(mocker: MockerFixture) -> None:
     mocker.patch.object(
