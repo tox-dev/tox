@@ -497,6 +497,7 @@ def test_replace_within_dict_entry_cannot_add_setting(
     ("settings", "value", "expected"),
     [
         pytest.param("build-tag={env:VALUE}", "7", {"build-tag": "7"}, id="value"),
+        pytest.param("build-tag={env:VALUE}", "a=b", {"build-tag": "a=b"}, id="equals-in-value"),
         pytest.param('options={"jobs": [{env:VALUE}]}', "4, 5", {"options": '{"jobs": [4, 5]}'}, id="within-braces"),
     ],
 )
@@ -514,6 +515,35 @@ def test_replace_alone_in_dict_entry_can_expand(example: EnvConfigCreator, monke
     env_config: Final[ConfigSet] = example("settings = {env:VALUE}")
     env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
     assert env_config["settings"] == {"build-tag": "7", "other": "one"}
+
+
+@pytest.mark.parametrize(
+    "key",
+    [pytest.param("build.{env:FEATURE}", id="plain"), pytest.param("build.{type-{env:FEATURE}}", id="braces")],
+)
+def test_substituted_dictionary_key_with_equals(
+    example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch, key: str
+) -> None:
+    monkeypatch.setenv("FEATURE", "format=pdf")
+    env_config = example(f"settings =\n  switch = off\n  {key} = on")
+    env_config.add_config(keys="settings", of_type=dict[str, str], default={}, desc="settings")
+    with pytest.raises(HandledError, match="a substitution in a dictionary key cannot add an equals sign"):
+        env_config["settings"]
+
+
+def test_substituted_label_members_stay_on_one_row(example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MEMBERS", "html\npdf")
+    env_config = example("groups = docs = man, {env:MEMBERS}")
+    env_config.add_config(keys="groups", of_type=dict[str, EnvList], default={}, desc="groups")
+    with pytest.raises(HandledError, match="a substitution within an entry cannot add an entry separator"):
+        env_config["groups"]
+
+
+def test_substituted_label_members_accept_commas(example: EnvConfigCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MEMBERS", "html,pdf")
+    env_config = example("groups = docs = man, {env:MEMBERS}")
+    env_config.add_config(keys="groups", of_type=dict[str, EnvList], default={}, desc="groups")
+    assert env_config["groups"] == {"docs": EnvList(["man", "html", "pdf"])}
 
 
 @pytest.mark.parametrize(
