@@ -87,7 +87,8 @@ class Pep723Mixin(Python, RunToxEnv):
         ) -> list[Command]:
             if script := self.conf["script"]:
                 args = ["python", str(self.core.get("tox_root", Path) / script)]
-                if (pos_args := conf.pos_args(None)) is not None:
+                change_dir = self.conf.get("change_dir", Path) if self.conf["args_are_paths"] else None
+                if (pos_args := conf.pos_args(change_dir)) is not None:
                     args.extend(pos_args)
                 return [Command(args)]
             return []

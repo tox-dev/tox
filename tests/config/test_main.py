@@ -15,7 +15,7 @@ from tox.config.loader.memory import MemoryLoader
 from tox.config.main import Config
 from tox.config.sets import ConfigSet
 from tox.config.source.tox_ini import ToxIni
-from tox.config.types import EnvList
+from tox.config.types import Command, EnvList
 from tox.report import HandledError
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
@@ -438,6 +438,46 @@ def test_args_are_paths_when_with_change_dir(tox_project: ToxProjectCreator) -> 
     result = project.run("c", "-e", "py", "-k", "commands", "--", *args)
     result.assert_success()
     assert result.out == f"[testenv:py]\ncommands = magic.py {project.path} ..{os.sep}tox.ini .{os.sep}a.txt . ..\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "config"),
+    [
+        pytest.param(
+            "tox.ini",
+            "[testenv]\nchange_dir = tests\ndeps = -r{posargs}\nset_env = file|{posargs}\ncommands = python {posargs}",
+            id="ini",
+        ),
+        pytest.param(
+            "tox.toml",
+            '[env.py]\nchange_dir = "tests"\ndeps = ["-r{posargs}"]\nset_env = { file = "{posargs}" }\n'
+            'commands = [["python", {replace = "posargs", extend = true}]]',
+            id="toml",
+        ),
+    ],
+)
+def test_args_are_paths_in_dependency_and_env_files(tox_project: ToxProjectCreator, name: str, config: str) -> None:
+    project = tox_project({name: config, "input files": {"vars.txt": "VALUE=ok"}, "tests": {}})
+    outcome = project.run(
+        "c", "-e", "py", "-k", "deps", "set_env", "commands", "--", "vars.txt", from_cwd=project.path / "input files"
+    )
+    outcome.assert_success()
+    assert "VALUE=ok" in outcome.out
+    env = outcome.env_conf("py")
+    assert env.get("deps", PythonDeps).as_root_args == ["-r", str(Path("input files", "vars.txt"))]
+    assert env.get("commands", list[Command]) == [Command(["python", str(Path("..", "input files", "vars.txt"))])]
+
+
+@pytest.mark.parametrize(
+    ("enabled", "expected"),
+    [pytest.param(True, f"work{os.sep}data.txt", id="enabled"), pytest.param(False, "data.txt", id="disabled")],
+)
+def test_args_are_paths_in_script_defaults(tox_project: ToxProjectCreator, enabled: bool, expected: str) -> None:
+    config = f"[testenv]\nrunner = virtualenv-pep-723\nscript = show.py\nargs_are_paths = {enabled}"
+    project = tox_project({"tox.ini": config, "show.py": "", "work": {"data.txt": ""}})
+    outcome = project.run("c", "-e", "py", "-k", "commands", "--", "data.txt", from_cwd=project.path / "work")
+    outcome.assert_success()
+    assert f"commands = python {project.path / 'show.py'} {expected}" in outcome.out
 
 
 _POSARGS: Final[str] = '{ replace = "posargs" }'

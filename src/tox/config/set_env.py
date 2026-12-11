@@ -333,7 +333,9 @@ class SetEnv:
         # Our rules in the documentation, some upstream environment file rules (we follow mostly the docker one):
         # - https://www.npmjs.com/package/dotenv#rules
         # - https://docs.docker.com/compose/env-file/
-        env_file = Path(self._replacer(filename, args.copy()))  # apply any replace options
+        file_args = args.copy()
+        file_args.posargs_target = "env_file"
+        env_file = Path(self._replacer(filename, file_args))
         env_file = env_file if env_file.is_absolute() else self._origin.root / env_file
         if not env_file.is_file():
             msg = f"{env_file} {'is not a file' if env_file.exists() else 'does not exist'} for set_env"
