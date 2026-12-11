@@ -2127,6 +2127,9 @@ Python run
     - a `constraint file <https://pip.pypa.io/en/stable/user_guide/#constraints-files>`_ when the value starts with
       ``-c`` (followed by a file path or URL).
 
+    In ``deps``, a relative ``--find-links`` path starts at :ref:`tox_root`, including when the same line contains
+    ``-r`` or ``-c``. For example, ``--find-links "wheels" -r requirements/test.txt`` uses ``{tox_root}/wheels``.
+
     A requirement or constraint file written as a ``scheme://`` URL must use the ``http``, ``https`` or ``file`` scheme.
     tox rejects other schemes, such as ``ftp://`` or ``git+https://``, before reading the file. A value without ``://``,
     such as ``ftp:host/c.txt``, is read as a file path.
