@@ -442,7 +442,8 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
     def meta_folder(self) -> Path:
         """The folder where the build metadata is written, from the ``meta_dir`` setting.
 
-        :raises tox.tox_env.errors.Fail: when the metadata folder, or a directory leading to it, is a link
+        :raises tox.tox_env.errors.Fail: when the metadata folder, or a directory leading to it, is a link, or a file
+            takes its place
 
         """
         meta_folder = self.conf.get("meta_dir", Path)
@@ -453,7 +454,11 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
             msg = f"{meta_folder} is a link where the package metadata should live; delete it"
             raise Fail(msg)
         self._refuse_link_above(meta_folder)
-        meta_folder.mkdir(exist_ok=True)
+        try:
+            meta_folder.mkdir(parents=True, exist_ok=True)
+        except (FileExistsError, NotADirectoryError) as exc:
+            msg = f"{meta_folder} is not a directory where the package metadata should live; delete it"
+            raise Fail(msg) from exc
         return meta_folder
 
     @staticmethod

@@ -215,6 +215,33 @@ def test_meta_dir_link_fails_without_touching_target(
     assert [(entry.name, entry.read_text()) for entry in outside.iterdir()] == [("keep", "keep")]
 
 
+def test_meta_dir_missing_parents_is_created(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
+        "[testenv:.pkg]\nmeta_dir={tox_root}/out/meta\n",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r", "--notest").assert_success()
+
+    assert (project.path / "out" / "meta").is_dir()
+
+
+def test_meta_dir_blocked_by_file(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    project: Final[ToxProject] = tox_project({
+        "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
+        "[testenv:.pkg]\nmeta_dir={tox_root}/a_file\n",
+        "a_file": "in the way",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result: Final[ToxRunOutcome] = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{project.path / 'a_file'} is not a directory where the package metadata should live" in result.out
+    assert (project.path / "a_file").read_text() == "in the way"
+
+
 @pytest.mark.parametrize(
     "create_link",
     [
