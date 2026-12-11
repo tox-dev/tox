@@ -18,6 +18,8 @@ import pytest
 from filelock import FileLock
 from packaging.requirements import Requirement
 
+from tox.tox_env.python.pip.req.file import protect_env_variables
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
 
@@ -576,6 +578,50 @@ def test_provision_invalid_platform_regex(tox_project: ToxProjectCreator) -> Non
     result.assert_failed(-2)
     msg = "ROOT: HandledError| invalid platform regular expression 'linux(': missing ), unterminated subpattern"
     assert msg in result.out
+
+
+@pytest.mark.parametrize(
+    ("name", "config"),
+    [
+        pytest.param(
+            "tox.ini",
+            "[tox]\nrequires =\n  other\n  sample @ file:///dist/{env:ARTIFACT}/${LABEL}\n",
+            id="ini",
+        ),
+        pytest.param(
+            "tox.toml",
+            'requires = ["other", "sample @ file:///dist/{env:ARTIFACT}/${LABEL}"]',
+            id="toml",
+        ),
+    ],
+)
+def test_provision_preserves_substituted_requirement_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, name: str, config: str
+) -> None:
+    monkeypatch.setenv("ARTIFACT", "${LABEL}")
+    monkeypatch.delenv("LABEL", raising=False)
+    result = tox_project({name: config}).run("list", "--no-provision")
+    result.assert_failed(-2)
+    assert str(result.state.conf.core["requires"][1]) == "sample @ file:///dist/${LABEL}/${LABEL}"
+    deps = result.state.envs[".tox"].conf["deps"]
+    protected = protect_env_variables("${LABEL}")
+    assert deps.lines(preserve_host_values=True)[1] == f"sample @ file:///dist/{protected}/${{LABEL}}"
+
+
+def test_provision_preserves_substituted_marker_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BUILD_LABEL", "${LABEL}")
+    monkeypatch.delenv("LABEL", raising=False)
+    result = tox_project({"tox.ini": """[tox]\nrequires = sample; sys_platform != "{env:BUILD_LABEL}"\n"""}).run(
+        "list", "--no-provision"
+    )
+    result.assert_failed(-2)
+    assert str(result.state.conf.core["requires"][0]) == 'sample; sys_platform != "${LABEL}"'
+    protected = protect_env_variables("${LABEL}")
+    assert result.state.envs[".tox"].conf["deps"].lines(preserve_host_values=True)[0] == (
+        f'sample; sys_platform != "{protected}"'
+    )
 
 
 def test_provision_no_recreate(tox_project: ToxProjectCreator) -> None:

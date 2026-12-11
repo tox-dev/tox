@@ -187,6 +187,11 @@ def test_deps_add_keeps_environment_provider(tmp_path: Path, monkeypatch: pytest
     ]
 
 
+def test_provision_requirement_rejects_non_string() -> None:
+    with pytest.raises(TypeError, match="requires entries must be strings, got int"):
+        PythonDeps.provision_requirement(1)
+
+
 def test_deps_factory_invalid_list(tmp_path: Path) -> None:
     with pytest.raises(TypeError, match="deps expected str, list\\[str\\], or list\\[Requirement\\]") as exc_info:
         PythonDeps.factory(tmp_path, ["ok", 42, "also-ok"])

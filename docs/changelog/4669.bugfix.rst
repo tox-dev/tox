@@ -1,0 +1,1 @@
+Provisioning keeps environment-variable references literal when a substitution supplies them in ``requires``.
