@@ -472,7 +472,7 @@ class Pip(PythonInstallerListDependencies):
                     config_settings.update(arg.config_settings)
             elif isinstance(arg, EditableLegacyPackage):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
-                groups["dev_pkg"].append(str(arg.path))
+                groups["dev_pkg"].append(arg.path.as_uri() if arg.path.name.endswith("]") else str(arg.path))
             else:
                 logging.warning("pip cannot install %r", arg)
                 raise SystemExit(1)
