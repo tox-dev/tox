@@ -677,9 +677,9 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     Directory for tox temporary files. Each package build creates a separate copy here so parallel runs do not share the
     same staged package.
 
-    If this directory is a symlink inside :ref:`work_dir`, tox replaces the link with a directory. A configured path
-    outside :ref:`work_dir` may remain a symlink. On POSIX, package staging rejects a path that an account unable to
-    change the project directory can rename. A work directory left writable by such accounts is made private and emptied
+    If this directory is a symlink or Windows junction inside :ref:`work_dir`, tox replaces the link with a directory.
+    A configured path outside :ref:`work_dir` may remain a link. On POSIX, package staging rejects a path that an
+    account unable to change the project directory can rename. A work directory left writable by such accounts is made private and emptied
     once at the start of a run, so tox recreates its environments. Before emptying it, tox removes group and other write
     access from every directory inside it. If an entry is owned by such an account or cannot be removed, this and later
     runs fail, with the work directory closed to other accounts, until it is empty. New work, temporary or staging

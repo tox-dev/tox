@@ -41,6 +41,7 @@ from tox.util.path import (
     ensure_gitignore,
     ensure_private_dir,
     is_junction,
+    unlink_if_link,
 )
 from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
@@ -456,8 +457,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     def _handle_core_tmp_dir(self) -> None:
         temp_dir: Final[Path] = self.core.get("temp_dir", Path)
-        if self.core.get("work_dir", Path) in temp_dir.parents and temp_dir.is_symlink():
-            temp_dir.unlink()
+        if self.core.get("work_dir", Path) in temp_dir.parents:
+            unlink_if_link(temp_dir)
         ensure_private_dir(temp_dir)
         ensure_cachedir_tag(self.core["work_dir"])
         ensure_gitignore(self.core.get("work_dir", Path))

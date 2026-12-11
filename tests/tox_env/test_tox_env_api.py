@@ -103,6 +103,18 @@ def test_package_env_dir_blocked_by_file(tox_project: ToxProjectCreator) -> None
     assert f"cannot create the directory {project.path / '.tox' / '.pkg'}: a file is in the way" in result.out
 
 
+def test_package_env_junction_skips_directory_and_lock(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    project = tox_project({"tox.ini": "[tox]\nenv_list = py", "setup.py": ""})
+    package_env = project.path / ".tox" / ".pkg"
+    mocker.patch("tox.tox_env.package.is_junction", autospec=True, side_effect=package_env.__eq__)
+
+    result = project.run("list")
+
+    result.assert_success()
+    assert "py" in result.out
+    assert not package_env.exists()
+
+
 def test_env_tmp_dir_holding_a_file_is_reset(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     tmp_dir: Final[Path] = project.path / ".tox" / "py" / "tmp"

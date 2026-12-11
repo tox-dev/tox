@@ -45,6 +45,18 @@ def test_create_session_view_copies(tmp_path: Path, package: Path) -> None:
     assert result.parent.parent == tmp_path / "temp"
 
 
+def test_create_session_view_replaces_junction(tmp_path: Path, package: Path, mocker: MockerFixture) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir()
+    mocker.patch("tox.util.path.is_junction", autospec=True, side_effect=staging.__eq__)
+    rmdir = mocker.spy(Path, "rmdir")
+
+    view = create_session_view(package, staging, tmp_path)
+
+    rmdir.assert_called_once_with(staging)
+    assert view.read_bytes() == package.read_bytes()
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
 def test_ensure_private_path_missing_trust_root_accepts_private_path(tmp_path: Path) -> None:
     path: Final[Path] = tmp_path / "work"

@@ -31,6 +31,19 @@ if TYPE_CHECKING:
         def __call__(self, path: str | os.PathLike[str], *, dir_fd: int | None = None) -> None: ...
 
 
+def test_empty_directory_removes_nested_junction(tmp_path: Path, mocker: MockerFixture) -> None:
+    child = tmp_path / "child"
+    child.mkdir()
+    mocker.patch.object(rmtree, "avoids_symlink_attacks", False)
+    mocker.patch("tox.util.path.is_junction", autospec=True, side_effect=child.__eq__)
+    rmdir = mocker.spy(Path, "rmdir")
+
+    ensure_empty_dir(tmp_path)
+
+    rmdir.assert_called_once_with(child)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_ensure_cachedir_tag_creates_file(tmp_path: Path) -> None:
     ensure_cachedir_tag(tmp_path)
     tag = tmp_path / "CACHEDIR.TAG"
