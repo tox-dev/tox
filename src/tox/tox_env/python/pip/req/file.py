@@ -41,7 +41,7 @@ from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
 
 from .args import build_parser
-from .util import VCS, get_url_scheme, handle_binary_option, is_url, reads_as_path, url_to_path
+from .util import VCS, check_url_directory, get_url_scheme, handle_binary_option, is_url, reads_as_path, url_to_path
 
 if TYPE_CHECKING:
     from io import BufferedIOBase
@@ -188,6 +188,9 @@ class RequirementsFile:
         for parsed_line in self._parse_and_recurse(str(self._path), self.is_constraint, recurse):
             if parsed_line.is_requirement:
                 parsed_req = self._handle_requirement_line(parsed_line)
+                if isinstance(requirement := parsed_req.requirement, Requirement):
+                    argument = str(requirement) if parsed_req.from_file == str(self.path) else parsed_line.requirement
+                    check_url_directory(requirement, argument, self.path.parent)
                 if (key := str(parsed_req)) not in found:
                     found.add(key)
                     result.append(parsed_req)
