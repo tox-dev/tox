@@ -119,7 +119,7 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
 class ConfigLoadArgs:
     """Arguments that help loading a configuration value.
 
-    :ivar glob_pattern: whether path references expand inside a glob pattern
+    :var glob_pattern: whether path references expand inside a glob pattern
 
     """
 
@@ -136,6 +136,7 @@ class ConfigLoadArgs:
 
     def copy(self, *, glob_pattern: bool | None = None) -> ConfigLoadArgs:
         """:param glob_pattern: override whether to quote path substitutions
+
         :returns: a copy of the object
 
         """
