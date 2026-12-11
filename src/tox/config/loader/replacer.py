@@ -785,7 +785,7 @@ def _replace_env(conf: Config | None, args: list[str], conf_args: ConfigLoadArgs
 
 def _load_set_env(conf: Config, env_name: str, conf_args: ConfigLoadArgs, key: str) -> str | None:
     conf_args.chain.append(f"env:{key}")
-    env_conf = conf.get_env(env_name)
+    env_conf = conf.get_env(env_name, package=None)
     try:
         set_env: SetEnv = env_conf.load("set_env", chain=conf_args.chain)
     except CircularChainError:
@@ -837,7 +837,7 @@ def load_posargs(conf: Config, conf_args: ConfigLoadArgs, *, program_first: bool
     """
     to_path: Path | None = None
     if conf_args.env_name is not None:  # pragma: no branch  # other outcome untested
-        env_conf = conf.get_env(conf_args.env_name)
+        env_conf = conf.get_env(conf_args.env_name, package=None)
         try:
             # other outcome untested
             if env_conf["args_are_paths"] and not any(  # pragma: no branch  # change_dir is set in most runs

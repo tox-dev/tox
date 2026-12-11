@@ -1,1 +1,1 @@
-Use the package base settings even when a substitution reads a package environment before registration.
+Keep :ref:`packaging environments <packaging-env-config>` on their package base when :ref:`env_list` references them.

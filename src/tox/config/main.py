@@ -303,14 +303,15 @@ class Config:
         self,
         item: str,
         # keeps the existing signature
-        package: bool = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        package: bool | None = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
         loaders: Sequence[Loader[Any]]  # simplint: ignore[imprecise-annotation]  # loaders read raw values of any type
         | None = None,
     ) -> EnvConfigSet:
         """Return the configuration for a given tox environment (will create if not exist yet).
 
         :param item: the name of the environment is
-        :param package: a flag indicating if the environment is of type packaging or not (only used for creation)
+        :param package: use the package base on creation when true. Pass ``None`` for a reference that must not choose
+            the environment's role.
         :param loaders: loaders to use for this configuration (only used for creation)
 
         :returns: the tox environments config
@@ -327,7 +328,8 @@ class Config:
             for_env=item,
             loaders=loaders,
         )
-        self._env_to_conf_set[item] = result
+        if package is not None:
+            self._env_to_conf_set[item] = result
         return result
 
     def get_section_config(
