@@ -1229,7 +1229,8 @@ Base options
        separator.
     4. When two lines set the same key, a key written directly in a ``set_env`` wins over the same key from an included
        section, and a later included section wins over an earlier one. The rule applies again inside every included
-       section. In the TOML list form, the later entry wins.
+       section. If an INI section and a ``file|`` entry both supply a key, the one listed later wins. In the TOML list
+       form, the later entry wins.
     5. A ``{ replace = "env" }`` table resolves like the ``{env:...}`` string it stands for, so rule 1 applies to it too.
     6. A section that includes itself, directly or through other sections, a TOML ``ref`` that refers to itself, and
        values that refer to each other (``A = {env:B}``, ``B = {env:A}``) fail the environment with an error that names

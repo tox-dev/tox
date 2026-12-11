@@ -720,6 +720,9 @@ def test_set_env_environment_file_utf8_bom(tox_project: ToxProjectCreator) -> No
     [
         pytest.param(("file|ci.env", "{[pins]set_env}"), "unit", id="later-include"),
         pytest.param(("{[pins]set_env}", "file|ci.env"), "from-file", id="later-file"),
+        pytest.param(
+            ("LABEL_{env:SUITE} = active", "{[pins]set_env}", "file|ci.env"), "from-file", id="later-file-already-read"
+        ),
         pytest.param(("file|ci.env", "{[pins]set_env}", "file|other.env"), "unit", id="later-unrelated-file"),
         pytest.param(("file|ci.env", "SUITE = local", "{[pins]set_env}"), "local", id="explicit-key"),
     ],
@@ -727,10 +730,35 @@ def test_set_env_environment_file_utf8_bom(tox_project: ToxProjectCreator) -> No
 def test_set_env_include_file_precedence(
     eval_set_env: EvalSetEnv, section: str, following: str, lines: tuple[str, ...], expected: str
 ) -> None:
-    config = f"[testenv]\npackage = skip\n[pins]\nset_env = SUITE = unit\n{section}\nset_env =\n"
-    config += "".join(f"    {line}\n" for line in lines) + following
+    entries = "\n    ".join(lines)
+    config = f"[testenv]\n[pins]\nset_env = SUITE = unit\n{section}\nset_env =\n    {entries}\n{following}"
     set_env = eval_set_env(config, extra_files={"ci.env": "SUITE=from-file", "other.env": "OTHER=1"})
     assert set_env.load("SUITE") == expected
+
+
+@pytest.mark.parametrize(
+    ("lines", "label"),
+    [
+        pytest.param(("{[pins]set_env}", "LABEL_{env:ALIAS} = 1"), "LABEL_unit", id="include-first"),
+        pytest.param(("LABEL_{env:ALIAS} = 1", "{[pins]set_env}"), "LABEL_file", id="label-first"),
+    ],
+)
+def test_set_env_file_value_read_while_expanding(eval_set_env: EvalSetEnv, lines: tuple[str, str], label: str) -> None:
+    entries = "\n    ".join(lines)
+    config = (
+        "[pins]\nset_env = SUITE = unit\n[testenv]\n"
+        f"set_env =\n    file|ci.env\n    ALIAS = {{env:SUITE}}\n    {entries}"
+    )
+    set_env = eval_set_env(config, extra_files={"ci.env": "SUITE=file"})
+    expected = {label: "1", "ALIAS": "unit", "SUITE": "unit"}
+    assert {key: set_env.load(key) for key in expected} == expected
+
+
+def test_set_env_reuses_lookup_while_expanding_key(eval_set_env: EvalSetEnv, mocker: MockerFixture) -> None:
+    mocker.patch("glob.glob", autospec=True, side_effect=[["first"], ["second"]])
+    config = "[testenv]\nset_env =\n    VALUE = {glob:*.stamp}\n    LABEL_{env:VALUE}_{env:VALUE} = selected"
+    set_env = eval_set_env(config)
+    assert (set_env.load("LABEL_first_first"), set_env.load("VALUE")) == ("selected", "second")
 
 
 # https://github.com/tox-dev/tox/issues/2435
