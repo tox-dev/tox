@@ -76,6 +76,33 @@ def test_tox_install_pkg_sdist(tox_project: ToxProjectCreator, pkg_with_extras_p
     ]
 
 
+@pytest.mark.parametrize("kind", ["wheel", "sdist"])
+def test_installpkg_rejects_self_constraint(
+    tox_project: ToxProjectCreator,
+    pkg_builder: Callable[[Path, Path, list[str], bool], Path],
+    tmp_path: Path,
+    kind: str,
+) -> None:
+    project = tox_project({
+        "tox.toml": '[env.py]\nextras=["docs"]',
+        "pyproject.toml": """
+            [build-system]
+            requires = ["setuptools"]
+            build-backend = "setuptools.build_meta"
+            [project]
+            name = "demo"
+            version = "1.0"
+            [project.optional-dependencies]
+            docs = ["demo>=2"]
+        """,
+        "demo.py": "",
+    })
+    artifact = pkg_builder(tmp_path / "dist", project.path, [kind], False)
+    result = project.run("r", "-e", "py", "--installpkg", str(artifact))
+    result.assert_failed()
+    assert "local package demo 1.0 does not satisfy its own requirement demo>=2" in result.out
+
+
 @pytest.mark.parametrize("mode", ["p", "le"])  # no need for r as is tested above
 def test_install_pkg_via(tox_project: ToxProjectCreator, mode: str, pkg_with_extras_project_wheel: Path) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=wheel"})
@@ -267,6 +294,8 @@ def test_tox_install_pkg_bad_wheel(tox_project: ToxProjectCreator, tmp_path: Pat
         pytest.param("invalid_utf8-1.0-py3-none-any.whl", "the metadata of", id="invalid-metadata-encoding"),
         pytest.param("bad_requires-1.0-py3-none-any.whl", "the metadata of", id="invalid-requirement"),
         pytest.param("missing_name-1.0-py3-none-any.whl", "no Name in the metadata of", id="missing-name"),
+        pytest.param("no_version-1.0-py3-none-any.whl", "no Version", id="missing-self-version"),
+        pytest.param("bad_version-1.0-py3-none-any.whl", "invalid Version", id="invalid-self-version"),
         pytest.param("no_metadata-1.0-py3-none-any.whl", "the metadata of", id="missing-wheel-metadata"),
     ],
     indirect=["malformed_install_pkg_artifact"],
@@ -304,6 +333,18 @@ def malformed_install_pkg_artifact(tmp_path: Path, request: pytest.FixtureReques
             wheel.writestr(
                 "bad_requires-1.0.dist-info/METADATA",
                 "Metadata-Version: 2.1\nName: bad_requires\nVersion: 1.0\nRequires-Dist: requests => 2.0\n",
+            )
+    elif filename == "bad_version-1.0-py3-none-any.whl":
+        with ZipFile(str(artifact), "w") as wheel:
+            wheel.writestr(
+                "bad_version-1.0.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: bad-version\nVersion: unknown\nRequires-Dist: bad-version>=2",
+            )
+    elif filename == "no_version-1.0-py3-none-any.whl":
+        with ZipFile(str(artifact), "w") as wheel:
+            wheel.writestr(
+                "no_version-1.0.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: no-version\nRequires-Dist: no-version>=2",
             )
     elif filename == "missing_name-1.0-py3-none-any.whl":
         with ZipFile(str(artifact), "w") as wheel:

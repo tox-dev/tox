@@ -6,17 +6,20 @@ import sys
 import sysconfig
 from pathlib import Path
 from textwrap import dedent
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, NamedTuple
 
 import pytest
 from python_discovery import normalize_isa
 
-from tox.config.loader.replacer import MatchError
+from tox.config.loader.replacer import quote_args
+from tox.config.set_env import SetEnv
 from tox.config.types import Command, EnvList
 
 _MACHINE_ISA: Final[str] = normalize_isa(sysconfig.get_platform().rsplit("-", 1)[-1])
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
 
 
@@ -155,6 +158,226 @@ def test_config_in_toml_replace_posargs_str_literal(
     outcome: Final[ToxRunOutcome] = project.run("c", "-e", "A", "-k", "commands", "--", "{env_name}")
     outcome.assert_success()
     assert shlex.split(outcome.env_conf("A")["commands"][0].args[1]) == ["{env_name}"]
+
+
+_SET_ENV_REF_ENVS: Final[tuple[str, ...]] = (
+    "direct",
+    "nested",
+    "listed",
+    "fallback",
+    "marked",
+    "conditional",
+    "shared",
+    "raw",
+    "included",
+)
+
+
+class _HostTextSource(NamedTuple):
+    env_name: str
+    config: str
+    files: Callable[[str], dict[str, dict[str, str]]]
+    relative: Callable[[str], str]
+
+
+_GLOB: Final[_HostTextSource] = _HostTextSource(
+    "src",
+    '[tool.tox.env.src]\nchange_dir = "{glob:unpacked/*}"',
+    lambda text: {"unpacked": {text: ""}},
+    "unpacked/{}".format,
+)
+_POSARGS: Final[_HostTextSource] = _HostTextSource(
+    "src", '[tool.tox.env.src]\nchange_dir = "{posargs}"', lambda _: {}, lambda text: quote_args([text])
+)
+_FACTOR: Final[_HostTextSource] = _HostTextSource(
+    "src-a",
+    '[tool.tox.env_base.src]\nfactors = [{ kind = ["a"] }]\nchange_dir = "{factor:kind}"',
+    lambda _: {},
+    str,
+)
+_HOST: Final[_HostTextSource] = _HostTextSource(
+    "src", '[tool.tox.env.src]\nchange_dir = "{env:HOST_VALUE}"', lambda _: {}, str
+)
+_NOT_WINDOWS_FILE_NAME: Final[pytest.MarkDecorator] = pytest.mark.skipif(
+    sys.platform == "win32", reason="not a valid Windows file name"
+)
+
+
+# A file name cannot hold a path separator, a positional argument is quoted onto one line, and a host variable is
+# substituted again by design, so only its line break is data.
+@pytest.mark.parametrize(
+    ("source", "text"),
+    [
+        pytest.param(_GLOB, "{env:SECRET}", id="glob-env", marks=_NOT_WINDOWS_FILE_NAME),
+        pytest.param(_GLOB, "{posargs}", id="glob-posargs"),
+        pytest.param(_GLOB, "{tty:on:off}", id="glob-tty", marks=_NOT_WINDOWS_FILE_NAME),
+        pytest.param(_GLOB, "{[tool.tox.shared]value}", id="glob-section-reference"),
+        pytest.param(_GLOB, r"\{env:SECRET\}", id="glob-backslash-escape", marks=_NOT_WINDOWS_FILE_NAME),
+        pytest.param(_GLOB, "first\nINJECTED=1", id="glob-line-break", marks=_NOT_WINDOWS_FILE_NAME),
+        pytest.param(_POSARGS, "{env:SECRET}", id="posargs-env"),
+        pytest.param(_POSARGS, "{posargs}", id="posargs-posargs"),
+        pytest.param(_POSARGS, "{tty:on:off}", id="posargs-tty"),
+        pytest.param(_POSARGS, "{/}", id="posargs-slash"),
+        pytest.param(_POSARGS, "{[tool.tox.shared]value}", id="posargs-section-reference"),
+        pytest.param(_POSARGS, r"\{env:SECRET\}", id="posargs-backslash-escape"),
+        pytest.param(_FACTOR, "{env:SECRET}", id="factor-env"),
+        pytest.param(_FACTOR, "{posargs}", id="factor-posargs"),
+        pytest.param(_FACTOR, "{tty:on:off}", id="factor-tty"),
+        pytest.param(_FACTOR, "{/}", id="factor-slash"),
+        pytest.param(_FACTOR, "{[tool.tox.shared]value}", id="factor-section-reference"),
+        pytest.param(_FACTOR, r"\{env:SECRET\}", id="factor-backslash-escape"),
+        pytest.param(_FACTOR, "first\nINJECTED=1", id="factor-line-break"),
+        pytest.param(_HOST, "first\nINJECTED=1", id="host-line-break"),
+    ],
+)
+def test_config_in_toml_set_env_ref_keeps_host_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, source: _HostTextSource, text: str
+) -> None:
+    monkeypatch.setenv("SECRET", "s3cret")
+    monkeypatch.setenv("TOX_FACTOR_kind", text)
+    monkeypatch.setenv("HOST_VALUE", text)
+    monkeypatch.delenv("UNSET_VALUE", raising=False)
+    project: Final[ToxProject] = tox_project({
+        "pyproject.toml": f"{source.config}\n{_set_env_ref_config(source.env_name, prefix='tool.tox.')}",
+        **source.files(text),
+    })
+
+    outcome: Final[ToxRunOutcome] = project.run("c", "-k", "set_env", "-e", ",".join(_SET_ENV_REF_ENVS), "--", text)
+
+    outcome.assert_success()
+    assert (_set_env_ref_values(outcome), "s3cret" in outcome.out) == (
+        dict.fromkeys(_SET_ENV_REF_ENVS, (str(project.path / source.relative(text)), False)),
+        False,
+    )
+
+
+def _set_env_ref_config(source: str, *, prefix: str) -> str:
+    forms: Final[str] = """
+    [PREFIXenv_run_base]
+    package = "skip"
+    [PREFIXshared]
+    value = "from-config"
+    [PREFIXenv.mid]
+    change_dir = { replace = "ref", env = "SOURCE", key = "change_dir" }
+    [PREFIXenv.direct.set_env]
+    VALUE = { replace = "ref", env = "SOURCE", key = "change_dir" }
+    [PREFIXenv.nested.set_env]
+    VALUE = { replace = "ref", env = "mid", key = "change_dir" }
+    [PREFIXenv.listed]
+    set_env = [{ VALUE = { replace = "ref", env = "SOURCE", key = "change_dir" } }]
+    [PREFIXenv.fallback.set_env.VALUE]
+    replace = "env"
+    name = "UNSET_VALUE"
+    default = { replace = "ref", env = "SOURCE", key = "change_dir" }
+    [PREFIXenv.marked.set_env]
+    VALUE = { replace = "ref", env = "SOURCE", key = "change_dir", marker = "python_version > '1'" }
+    [PREFIXenv.conditional.set_env.VALUE]
+    replace = "if"
+    condition = "env_name == 'conditional'"
+    then = { replace = "ref", env = "SOURCE", key = "change_dir" }
+    [PREFIXenv.shared]
+    set_env = { replace = "ref", env = "direct", key = "set_env" }
+    [PREFIXenv.raw]
+    set_env = { replace = "ref", of = [PATH"env", "direct", "set_env"] }
+    [PREFIXenv.included]
+    set_env = "{[PREFIXenv.direct]set_env}"
+    """
+    return (
+        dedent(forms)
+        .replace("PREFIX", prefix)
+        .replace("PATH", "".join(f'"{part}", ' for part in prefix.split(".") if part))
+        .replace("SOURCE", source)
+    )
+
+
+def _set_env_ref_values(outcome: ToxRunOutcome) -> dict[str, tuple[str, bool]]:
+    set_envs: Final[dict[str, SetEnv]] = {
+        name: outcome.env_conf(name).get("set_env", SetEnv) for name in _SET_ENV_REF_ENVS
+    }
+    return {name: (set_env.load("VALUE"), "INJECTED" in set_env) for name, set_env in set_envs.items()}
+
+
+@pytest.mark.parametrize(
+    ("file_name", "prefix"),
+    [pytest.param("tox.toml", "", id="tox-toml"), pytest.param("pyproject.toml", "tool.tox.", id="pyproject")],
+)
+@pytest.mark.parametrize(
+    ("change_dir", "relative"),
+    [
+        pytest.param("{env:AUTHOR_VALUE}{/}{env_name}", f"author{os.sep}src", id="substituted"),
+        pytest.param(r"\{env:AUTHOR_VALUE\}", "{env:AUTHOR_VALUE}", id="escaped"),
+    ],
+)
+def test_config_in_toml_set_env_ref_substitutes_config_text_once(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    file_name: str,
+    prefix: str,
+    change_dir: str,
+    relative: str,
+) -> None:
+    monkeypatch.setenv("AUTHOR_VALUE", "author")
+    monkeypatch.delenv("UNSET_VALUE", raising=False)
+    source_config: Final[str] = f"[{prefix}env.src]\nchange_dir = '{change_dir}'"
+    project: Final[ToxProject] = tox_project({
+        file_name: f"{source_config}\n{_set_env_ref_config('src', prefix=prefix)}"
+    })
+    outcome: Final[ToxRunOutcome] = project.run("c", "-k", "set_env", "-e", ",".join(_SET_ENV_REF_ENVS))
+
+    outcome.assert_success()
+    assert _set_env_ref_values(outcome) == dict.fromkeys(_SET_ENV_REF_ENVS, (str(project.path / relative), False))
+
+
+@pytest.mark.parametrize(
+    ("env", "key", "line"),
+    [
+        pytest.param("a{b}[]", "description", "  VALUE=braced", id="braced-env-name"),
+        pytest.param(
+            "src",
+            "unknown",
+            "ROOT: HandledError| failed to load dest.set_env: 'unknown'",
+            id="unknown-key",
+        ),
+    ],
+)
+def test_config_in_toml_set_env_ref_names(tox_project: ToxProjectCreator, env: str, key: str, line: str) -> None:
+    config: Final[str] = f"""
+    [env_run_base]
+    package = "skip"
+    [env."a{{b}}[]"]
+    description = "braced"
+    [env.src]
+    description = "plain"
+    [env.dest.set_env]
+    VALUE = {{ replace = "ref", env = "{env}", key = "{key}" }}
+    """
+    outcome: Final[ToxRunOutcome] = tox_project({"tox.toml": dedent(config)}).run("c", "-e", "dest", "-k", "set_env")
+
+    assert line in outcome.out.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        pytest.param("deps", "a\nb", id="deps"),
+        pytest.param("commands", "python -c x\npython -c y", id="commands"),
+    ],
+)
+def test_config_in_toml_set_env_ref_list_value(tox_project: ToxProjectCreator, key: str, expected: str) -> None:
+    config: Final[str] = f"""
+    [env_run_base]
+    package = "skip"
+    [env.src]
+    deps = ["a", "b"]
+    commands = [["python", "-c", "x"], ["python", "-c", "y"]]
+    [env.dest.set_env]
+    VALUE = {{ replace = "ref", env = "src", key = "{key}" }}
+    """
+    outcome: Final[ToxRunOutcome] = tox_project({"tox.toml": dedent(config)}).run("c", "-e", "dest", "-k", "set_env")
+
+    outcome.assert_success()
+    set_env: Final[SetEnv] = outcome.env_conf("dest").get("set_env", SetEnv)
+    assert (set_env.load("VALUE"), "b" in set_env) == (expected, False)
 
 
 @pytest.mark.parametrize(
@@ -857,35 +1080,37 @@ def test_config_in_toml_replace_extend_with_marker_rejected(
     then: str,
 ) -> None:
     monkeypatch.setenv("CI", "1")
-    with pytest.raises(MatchError, match=r"\Aa replace with extend=true cannot have a marker\Z"):
-        tox_project({
-            "pyproject.toml": f"""\
-            [tool.tox.env.A]
-            {key} = [
-                {first},
-                {{ replace = "if", condition = "env.CI", then = {then}, extend = true, marker = "os_name == 'posix'" }},
-            ]
-            """
-        }).run("c", "-e", "A", "-k", key)
+    outcome = tox_project({
+        "pyproject.toml": f"""\
+        [tool.tox.env.A]
+        {key} = [
+            {first},
+            {{ replace = "if", condition = "env.CI", then = {then}, extend = true, marker = "os_name == 'posix'" }},
+        ]
+        """
+    }).run("c", "-e", "A", "-k", key)
+    outcome.assert_failed()
+    assert f"failed to load A.{key}: a replace with extend=true cannot have a marker" in outcome.out
 
 
 def test_config_in_toml_replace_extend_with_marker_rejected_in_requires(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("CI", "1")
-    with pytest.raises(MatchError, match="a replace with extend=true cannot have a marker"):
-        tox_project({
-            "tox.toml": """\
-            requires = [
-              "tox>=4",
-              { replace = "if", condition = "env.CI", then = ["demo"], extend = true, marker = "extra == 'x'" },
-            ]
-            """
-        }).run("c", "--core", "-k", "requires")
+    outcome = tox_project({
+        "tox.toml": """\
+        requires = [
+          "tox>=4",
+          { replace = "if", condition = "env.CI", then = ["demo"], extend = true, marker = "extra == 'x'" },
+        ]
+        """
+    }).run("c", "--core", "-k", "requires")
+    outcome.assert_failed()
+    assert "failed to load core.requires: a replace with extend=true cannot have a marker" in outcome.out
 
 
 @pytest.mark.parametrize(
-    ("condition_toml", "error_match"),
+    ("condition_toml", "message"),
     [
         pytest.param(
             'then = "yes", else = "no"',
@@ -899,30 +1124,45 @@ def test_config_in_toml_replace_extend_with_marker_rejected_in_requires(
         ),
         pytest.param(
             'condition = "env.CI ===", then = "yes"',
-            r"Invalid condition expression: env\.CI ===",
+            "Invalid condition expression: env.CI ===",
             id="invalid_syntax",
         ),
         pytest.param(
             'condition = "env.CI > env.X", then = "yes"',
-            r"Unsupported comparison operator in condition: env\.CI > env\.X",
+            "Unsupported comparison operator in condition: env.CI > env.X",
             id="unsupported_compare",
         ),
         pytest.param(
             'condition = "1 + 2", then = "yes"',
-            r"Unsupported expression in condition: ",
+            "Unsupported expression in condition: ",
             id="unsupported_expr",
         ),
     ],
 )
-def test_config_in_toml_replace_if_error(tox_project: ToxProjectCreator, condition_toml: str, error_match: str) -> None:
+def test_config_in_toml_replace_if_error(tox_project: ToxProjectCreator, condition_toml: str, message: str) -> None:
     project = tox_project({
         "pyproject.toml": dedent(f"""
         [tool.tox.env.A]
         description = {{ replace = "if", {condition_toml} }}
         """),
     })
-    with pytest.raises(MatchError, match=error_match):
-        project.run("c", "-e", "A", "-k", "description")
+    outcome = project.run("c", "-e", "A", "-k", "description")
+    outcome.assert_failed()
+    assert f"failed to load A.description: {message}" in outcome.out
+
+
+def test_config_in_toml_invalid_substitution_fails_run(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": """\
+        [env.A]
+        package = "skip"
+        commands = [["python", "{glob:}"]]
+        """,
+    })
+    outcome = project.run("r", "-e", "A")
+    outcome.assert_failed(code=1)
+    assert "A: failed to load A.commands: No pattern was supplied in glob substitution\n" in outcome.out
+    assert "internal error" not in outcome.out
 
 
 @pytest.mark.parametrize(

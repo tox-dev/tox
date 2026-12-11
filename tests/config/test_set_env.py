@@ -1538,9 +1538,39 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             "py: failed to load py.set_env: circular chain detected env_run_base.set_env",
             id="toml-inherited-include-cycle",
         ),
+        pytest.param(
+            "ini",
+            """
+            [testenv]
+            package = skip
+            set_env = A = {glob:}
+            """,
+            "py: replace failed in py.set_env with MatchError('No pattern was supplied in glob substitution')",
+            id="ini-string",
+        ),
+        pytest.param(
+            "toml",
+            """
+            [env_run_base]
+            package = "skip"
+            set_env = { A = "{glob:}" }
+            """,
+            "py: failed to load py.set_env: No pattern was supplied in glob substitution",
+            id="toml-string",
+        ),
+        pytest.param(
+            "toml",
+            """
+            [env_run_base]
+            package = "skip"
+            set_env = { A = { replace = "glob" } }
+            """,
+            "py: failed to load py.set_env: No pattern was supplied in glob substitution",
+            id="toml-table",
+        ),
     ],
 )
-def test_set_env_cycle_fails_env(
+def test_set_env_substitution_error_fails_env(
     tox_project: ToxProjectCreator, of_type: ConfigFileFormat, config: str, message: str
 ) -> None:
     result = tox_project({f"tox.{of_type}": textwrap.dedent(config)}).run("r", "-e", "py")

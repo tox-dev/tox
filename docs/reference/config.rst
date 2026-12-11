@@ -2038,6 +2038,10 @@ Python run
         [dependency-groups]
         test = ["Demo.Pkg[extra-1]"]
 
+    Dependency groups can only expand extras listed in ``[project.optional-dependencies]``. If the build backend
+    supplies an extra dynamically, remove the self-reference from the group and select the extra with :ref:`extras` in
+    environments that install the project's dependencies. To keep the requirements in a group, list them there directly.
+
     A marker on the self-reference applies to every requirement it expands to, so with
     ``"demo-pkg[extra-1]; sys_platform == 'win32'"`` the group resolves to ``pytest>=8; sys_platform == "win32"``.
 
@@ -2271,6 +2275,10 @@ Python run
     A list of "extras" from the package to be installed. For example, ``extras = testing`` is equivalent to ``[testing]``
     in a ``pip install`` command.
 
+    When tox installs the local package, a dependency on its own name can constrain its version. For example,
+    ``demo[docs]>=2`` selects the local ``docs`` extra and requires the package being installed to be version 2 or later.
+    If that requirement has a marker, the version constraint applies only when the marker matches the target environment.
+
     With :ref:`package` set to ``deps-only``, a self-reference in an extra can select another extra of the same package.
     A marker on that reference also applies to the dependencies selected through it.
 
@@ -2437,7 +2445,8 @@ Python virtual environment packaging
     :version_added: 4.0.0
     :default: {env_dir}/.meta
 
-    Directory where to put the project metadata files.
+    Directory where to put the project metadata files. tox creates missing parent directories. A file at this path or
+    at a parent directory prevents the build.
 
     tox refuses a symlink or Windows junction at this path, or at a directory leading to it as for :ref:`env_dir`,
     because the build frontend empties the directory before preparing metadata.
@@ -2585,9 +2594,8 @@ Pip installer
     package dependencies during ``install_package_deps`` stage. When this value is set to false, any conflicting package
     dependencies will override explicit dependencies and constraints passed to :ref:`deps`.
 
-    Each constraint must fit on one line of that file: tox fails the environment when one would contain a line break,
-    end in a backslash or start with a pip option other than ``-e``, since pip would read the rest as a separate line or
-    option.
+    Each constraint must fit on one line of that file. tox fails the environment when a constraint would contain a
+    line break, end in a backslash or start with a pip option.
 
     This option has no effect when :ref:`constraints` is set, as the constraints option already applies to package
     dependency installation.
@@ -2601,12 +2609,13 @@ Pip installer
     :default: false
     :version_added: 4.4.0
 
-    When ``use_frozen_constraints`` is true, then tox will use the ``list_dependencies_command`` to enumerate package
-    versions in order to create ``{env_dir}{/}constraints.txt``. Otherwise the package specifications explicitly listed
-    under ``deps`` (or in requirements / constraints files referenced in ``deps``) will be used as the constraints. pip
-    does not accept extras, editables, local directories or source archives in a constraints file, so tox strips extras
-    and leaves the other three out. If ``constrain_package_deps`` is false or :ref:`constraints` is set, then this
-    setting has no effect.
+    When ``use_frozen_constraints`` is true, tox uses :ref:`list_dependencies_command` to write installed versions to
+    ``{env_dir}{/}constraints.txt``. tox skips editable installs listed with ``-e`` because pip refuses them as constraints.
+
+    When false, tox uses the specifications in :ref:`deps` and any requirements or constraints files they reference.
+    It strips extras and omits editables, local directories and source archives.
+
+    This setting has no effect when :ref:`constrain_package_deps` is false or :ref:`constraints` is set.
 
 ********************
  User configuration
@@ -2629,8 +2638,9 @@ Set a CLI option's default with ``TOX_<option>``. For example, ``TOX_WORK_DIR`` 
 explicit ``--workdir`` flag takes precedence. ``TOX_OVERRIDE`` sets the ``--override`` option. For options accepting
 more than one argument, use ``;`` to separate the values.
 
-An explicit ``-e`` takes precedence over ``TOX_LABELS`` and ``TOX_FACTORS`` and over ``labels`` and ``factors`` in the
-user configuration file. For example, ``TOX_LABELS=check tox -e docs`` runs only ``docs``.
+An explicit ``-e``, ``-m`` or ``-f`` takes precedence over ``TOX_LABELS`` and ``TOX_FACTORS`` and over ``labels`` and
+``factors`` in the user configuration file. For example, ``TOX_LABELS=check tox -e docs`` runs only ``docs`` and
+``TOX_FACTORS=py313 tox -f lint`` runs only the environments with the ``lint`` factor.
 
 Relative ``TOX_INSTALL_PKG`` and user configuration ``install_pkg`` defaults are resolved from the invocation directory,
 like an explicit ``--installpkg`` path.
@@ -2673,7 +2683,12 @@ configuration file and its access (section/table + key) are needed. Here we demo
  Overriding configuration from the command line
 ************************************************
 
-You can override options in the configuration file, from the command line. For example, given this config:
+The section name in a command-line override depends on the configuration format. Use ``env_run_base`` or ``env.<name>``
+in ``tox.toml``. For native ``pyproject.toml`` configuration, include the ``tool.tox.`` prefix, as in ``-x
+tool.tox.env_run_base.deps+=pytest-xdist``. Without the prefix, tox silently ignores this override. For INI
+configuration, use ``testenv`` or ``testenv:<name>``.
+
+The following examples use this configuration:
 
 .. tab:: TOML
 
@@ -2956,7 +2971,9 @@ answers to ``tox run -e docs`` even when ``docs`` appears in no ``env_list``.
 
 These additional rules are active for native TOML configuration files.
 
-String elements (excluding keys) will be transformed according to the :ref:`Substitutions <substitution>` section.
+String elements (excluding keys) will be transformed according to the :ref:`Substitutions <substitution>` section. If a
+substitution fails, tox names the setting and the cause. For example, ``{glob:}`` in ``env.py.commands`` reports
+``failed to load py.commands: No pattern was supplied in glob substitution``.
 
 .. _toml-string-references:
 
@@ -3002,6 +3019,10 @@ You can reference other configurations via the ``ref`` replacement. This can eit
           extras = [{ replace = "ref", env = "src", key = "extras", extend = true }, "B"]
 
   In this case ``dest`` environments ``extras`` will be ``A``, ``src``, ``B``.
+
+  Inside ``set_env`` the table resolves like the ``{[env.src]key}`` string it stands for: the variable gets the value
+  ``src`` resolved, and tox does not substitute it a second time. A list setting such as ``deps`` gives its entries
+  joined by line breaks.
 
 - ``raw``, in this case the configuration is loaded as raw, and substitution executed in the current environments scope:
 

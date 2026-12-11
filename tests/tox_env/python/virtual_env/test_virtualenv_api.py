@@ -92,6 +92,18 @@ def test_virtualenv_flipped_settings(
     assert list(dict.fromkeys(spec for spec in virtualenv_opt.python if spec != "<0")) == ["py3"]
 
 
+def test_virtualenv_discover_paths_override_ini(
+    tox_project: ToxProjectCreator, virtualenv_opt: VirtualEnvOptions, monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    config = tmp_path / "virtualenv.ini"
+    config.write_text("[virtualenv]\ntry-first-with = from-ini\n")
+    monkeypatch.setenv("VIRTUALENV_CONFIG_FILE", str(config))
+    paths = [f"first{os.pathsep}path", "second,path", sys.executable]
+
+    tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("r", "-e", "py", "--discover", *paths).assert_success()
+    assert list(dict.fromkeys(virtualenv_opt.try_first_with)) == paths
+
+
 @pytest.mark.parametrize(
     ("first", "second", "reason"),
     [
