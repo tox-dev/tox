@@ -38,6 +38,56 @@ def test_recreate(tox_project: ToxProjectCreator) -> None:
     assert "remove tox env folder" in result_second.out
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({".tox-info.json": "{"}, id="truncated"),
+        pytest.param({".tox-info.json": "[]"}, id="non-object"),
+        pytest.param({".tox-info.json": "{}"}, id="empty-object"),
+        pytest.param({".tox-info.json": '{"ToxEnv": {}}'}, id="incomplete-runner"),
+        pytest.param({".tox-info.json": '{"ToxEnv": {"type": "VirtualEnvRunner", "name": "py"}}'}, id="no-python"),
+    ],
+)
+@pytest.mark.parametrize("recreate", ["", "recreate=True"])
+def test_unrecorded_env_requires_explicit_recreate(
+    tox_project: ToxProjectCreator, files: dict[str, str], recreate: str
+) -> None:
+    project = tox_project({
+        "tox.ini": f"[testenv]\npackage=skip\n{recreate}",
+        ".tox": {"py": {"notes.txt": "keep", **files}},
+    })
+    env_dir = project.path / ".tox" / "py"
+
+    result = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{env_dir} has no usable .tox-info.json" in result.out
+    assert "--recreate" in result.out
+    assert (env_dir / "notes.txt").read_text() == "keep"
+    project.run("r", "--notest", "--recreate").assert_success()
+    assert not (env_dir / "notes.txt").exists()
+    assert (env_dir / "pyvenv.cfg").is_file()
+
+
+def test_configured_recreate_preserves_unrecorded_package_env(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path
+) -> None:
+    project = tox_project({
+        "tox.ini": (
+            f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=sdist\n"
+            "recreate=true\n[testenv:.pkg]\nrecreate=true"
+        ),
+        ".tox": {".pkg": {"notes.txt": "keep"}},
+    })
+
+    result = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{project.path / '.tox' / '.pkg'} has no usable .tox-info.json" in result.out
+    assert (project.path / ".tox" / ".pkg" / "notes.txt").read_text() == "keep"
+
+
 @pytest.fixture(
     params=[
         pytest.param(
@@ -106,7 +156,8 @@ def test_package_env_dir_blocked_by_file(tox_project: ToxProjectCreator) -> None
 def test_env_tmp_dir_holding_a_file_is_reset(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     tmp_dir: Final[Path] = project.path / ".tox" / "py" / "tmp"
-    tmp_dir.parent.mkdir(parents=True)
+    project.run("r", "--notest").assert_success()
+    tmp_dir.rmdir()
     tmp_dir.write_text("a file where the temp folder goes")
 
     result: Final[ToxRunOutcome] = project.run("r")

@@ -764,9 +764,9 @@ def test_provision_recreate(
 ) -> None:
     project = tox_project(files)
     marker: Final[Path] = project.path / ".tox" / ".tox" / "marker"
-    marker.parent.mkdir(parents=True)
-    marker.write_text("marker")
     project.patch_execute(lambda _request: 0)
+    project.run("r").assert_success()
+    marker.write_text("marker")
 
     result = project.run("r", *args)
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import stat
 import sys
@@ -200,8 +201,11 @@ def test_redact(key: str, expected: str) -> None:
 def test_info_without_matching_python_section_rebuilds_env(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     env_dir: Final[Path] = project.path / ".tox" / "py"
-    env_dir.mkdir(parents=True)
-    (env_dir / ".tox-info.json").write_text('{"Python": {}}', encoding="utf-8")
+    project.run("r", "-e", "py", "--notest").assert_success()
+    state = env_dir / ".tox-info.json"
+    record = json.loads(state.read_text())
+    record["Python"]["version_info"] = [3, 0, 0, "final", 0]
+    state.write_text(json.dumps(record), encoding="utf-8")
     planted: Final[Path] = env_dir / "planted"
     planted.write_bytes(b"planted")
 

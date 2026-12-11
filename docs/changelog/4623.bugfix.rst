@@ -1,0 +1,2 @@
+tox stops when a nonempty environment directory has no usable ``.tox-info.json`` record. Inspect the directory and use
+``--recreate`` to replace its contents.

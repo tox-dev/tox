@@ -28,7 +28,7 @@ import sys
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, NamedTuple, cast
+from typing import TYPE_CHECKING, ClassVar, Final, NamedTuple, cast
 
 from tox.config.set_env import SetEnv
 from tox.execute.request import ExecuteRequest
@@ -85,6 +85,9 @@ class ToxEnvCreateArgs(NamedTuple):
 
 class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     """A tox environment."""
+
+    _needs_python_record: ClassVar[bool] = False
+    _locks_before_setup: ClassVar[bool] = False
 
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         """Create a new tox environment.
@@ -326,6 +329,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             # stay unreachable
             ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
             recreate = self.conf.get("recreate", bool)
+            if not (recreate and self.options.recreate):
+                self._check_env_record()
             if recreate:
                 self._clean(transitive=True)
             try:
@@ -359,22 +364,23 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         """The platform the environment runs on, such as ``unix`` or ``win32``."""
         raise NotImplementedError
 
-    # base signature shared by subclasses
-    def _clean(self, transitive: bool = False) -> None:  # ruff:ignore[unused-method-argument, boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
-        if self._run_state["clean"]:  # pragma: no branch  # other outcome untested
-            return  # pragma: no cover  # untested error path
+    def _check_env_record(self) -> None:
         env_dir: Final[Path] = self.env_dir
         self._refuse_link_above(env_dir)
-        if env_dir.exists() or env_dir.is_symlink() or is_junction(env_dir):
-            ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
-            _LOGGER.warning("remove tox env folder %s", env_dir)
-            # retract the redirect so nothing points at the environment while it rebuilds
-            if self.core.get_optional("venv_redirect", bool) is not False:
-                forget_venv_redirect(self.core.get("tox_root", Path), env_dir)
-            ensure_empty_dir(env_dir, except_filename="file.lock")
-        self._log_id = 0  # we deleted logs, so start over counter
-        self.cache.reset()
-        self._run_state.update({"setup": False, "clean": True})
+        if env_dir.is_symlink() or is_junction(env_dir) or not env_dir.is_dir():
+            return
+        for directory in (self.env_tmp_dir, self.env_log_dir):
+            self._refuse_link_above(directory)
+        if self.cache.has_env_record(python=self._needs_python_record):
+            return
+        # Packaging and provisioning take a lock inside the environment before setup.
+        accepts_lock = self._locks_before_setup or self.conf.name == self.core["provision_tox_env"]
+        if any(
+            not accepts_lock or entry.name != "file.lock" or entry.is_symlink() or not entry.is_file()
+            for entry in env_dir.iterdir()
+        ):
+            msg = f"{env_dir} has no usable .tox-info.json; inspect the directory before running tox with --recreate"
+            raise HandledError(msg)
 
     @property
     def env_dir(self) -> Path:
@@ -406,9 +412,36 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 raise Fail(msg)
 
     @property
+    def env_tmp_dir(self) -> Path:
+        """The temp folder of the tox environment."""
+        return self.conf.get("env_tmp_dir", Path)
+
+    @property
+    def env_log_dir(self) -> Path:
+        """The log folder of the tox environment."""
+        return self.conf.get("env_log_dir", Path)
+
+    @property
     def cache(self) -> Info:
         """The cache of the environment, which stores the state of its last setup."""
         return Info(self.env_dir)
+
+    # base signature shared by subclasses
+    def _clean(self, transitive: bool = False) -> None:  # ruff:ignore[unused-method-argument, boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        if self._run_state["clean"]:  # pragma: no branch  # other outcome untested
+            return  # pragma: no cover  # untested error path
+        env_dir: Final[Path] = self.env_dir
+        self._refuse_link_above(env_dir)
+        if env_dir.exists() or env_dir.is_symlink() or is_junction(env_dir):
+            ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
+            _LOGGER.warning("remove tox env folder %s", env_dir)
+            # retract the redirect so nothing points at the environment while it rebuilds
+            if self.core.get_optional("venv_redirect", bool) is not False:
+                forget_venv_redirect(self.core.get("tox_root", Path), env_dir)
+            ensure_empty_dir(env_dir, except_filename="file.lock")
+        self._log_id = 0  # we deleted logs, so start over counter
+        self.cache.reset()
+        self._run_state.update({"setup": False, "clean": True})
 
     def _setup_env(self) -> None:
         # 1. env dir exists
@@ -432,16 +465,6 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         self._handle_env_tmp_dir()
         self._handle_core_tmp_dir()
         ensure_empty_dir(self.env_log_dir)
-
-    @property
-    def env_tmp_dir(self) -> Path:
-        """The temp folder of the tox environment."""
-        return self.conf.get("env_tmp_dir", Path)
-
-    @property
-    def env_log_dir(self) -> Path:
-        """The log folder of the tox environment."""
-        return self.conf.get("env_log_dir", Path)
 
     def _handle_env_tmp_dir(self) -> None:
         env_tmp_dir: Final[Path] = self.env_tmp_dir

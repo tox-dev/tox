@@ -848,6 +848,9 @@ Base options
 
     Directory assigned to the tox environment. tox resolves a relative value against :ref:`tox_root`.
 
+    If this directory already contains files and ``.tox-info.json`` has no usable record of the environment, tox stops
+    and names the directory. Inspect its contents before passing ``--recreate`` to remove them and build the environment.
+
     tox empties this directory, :ref:`env_tmp_dir` and :ref:`env_log_dir`, so it refuses a symlink or Windows junction at
     any directory leading to one of them: below :ref:`work_dir` for a directory inside the work directory, below
     :ref:`tox_root` for one elsewhere in the project. The work directory itself may be a link.

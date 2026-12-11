@@ -151,6 +151,8 @@ class Python(ToxEnv, ABC):
 
     """
 
+    _needs_python_record = True
+
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         self._base_python: PythonInfo | None = None
         self._base_python_searched: bool = False
