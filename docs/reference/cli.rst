@@ -44,7 +44,8 @@ Then configure your shell:
        register-python-argcomplete --shell fish tox | source
 
 Once configured, pressing ``<TAB>`` completes subcommands (``tox r`` → ``tox run``), flags (``tox run --``), and
-environment names (``tox run -e`` lists environments from your tox configuration).
+environment names (``tox run -e`` lists environments from your tox configuration). If the ``tox`` first on ``PATH``
+lacks ``argcomplete``, tox returns no candidates and runs no environments.
 
 **********
  Man page

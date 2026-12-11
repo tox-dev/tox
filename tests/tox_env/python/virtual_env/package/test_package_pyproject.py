@@ -538,6 +538,23 @@ def test_pyproject_no_deps_static(tox_project: ToxProjectCreator, demo_pkg_inlin
     ]
 
 
+def test_wheel_build_ignores_metadata_from_previous_run(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, mocker: MockerFixture
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=wheel\nwheel_build_env=.pkg"}, base=demo_pkg_inline)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "--notest").assert_success()
+    metadata_dir = project.path / ".tox" / ".pkg" / ".meta"
+    assert any(metadata_dir.iterdir())
+
+    pyproject = project.path / "pyproject.toml"
+    pyproject.write_text(f"{pyproject.read_text()}\n[project]\nname='demo-pkg-inline'\ndependencies=[]\n")
+    build_wheel = mocker.spy(Pep517VirtualEnvFrontend, "build_wheel")
+    project.run("r", "--notest").assert_success()
+
+    assert build_wheel.call_args.kwargs["metadata_directory"] is None
+
+
 def test_pyproject_invalid_extra_static(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     conf = "[project]\nname='demo'\ndependencies=['A']\noptional-dependencies.alpha=['B']"
     toml = f"{(demo_pkg_inline / 'pyproject.toml').read_text()}{conf}"

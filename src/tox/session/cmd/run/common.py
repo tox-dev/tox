@@ -481,7 +481,11 @@ def run_order(state: State, to_run: list[str]) -> tuple[list[str], dict[str, set
     todo: dict[str, set[str]] = {}
     for env in to_run:
         depends = set(cast("RunToxEnv", state.envs[env]).conf.get("depends", EnvList).envs)
-        todo[env] = {name for dep in depends for name in to_run_set if fnmatchcase(name, dep)} - {env}
+        matches = depends & to_run_set
+        for pattern in depends - matches:
+            matches.update(name for name in to_run_set if fnmatchcase(name, pattern))
+        matches.discard(env)
+        todo[env] = matches
     try:
         order = stable_topological_sort(todo)
     except ValueError as exception:

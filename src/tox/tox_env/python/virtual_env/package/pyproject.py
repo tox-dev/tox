@@ -594,9 +594,9 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
 
     @property
     def meta_folder_if_populated(self) -> Path | None:
-        """Return the metadata directory if it contains any files, otherwise None."""
+        """Return the populated metadata directory if this run generated it."""
         meta_folder = self.meta_folder
-        if meta_folder.exists() and tuple(meta_folder.iterdir()):
+        if self._distribution_meta is not None and meta_folder.exists() and tuple(meta_folder.iterdir()):
             return meta_folder
         return None
 

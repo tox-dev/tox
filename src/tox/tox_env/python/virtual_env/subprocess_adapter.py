@@ -13,6 +13,7 @@ __lazy_modules__ = [
     "shutil",
     "subprocess",
     "tempfile",
+    "textwrap",
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req.util",
     "tox.util.path",
@@ -25,6 +26,7 @@ import logging
 import shutil
 import subprocess
 import sys
+import textwrap
 import venv
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -256,7 +258,7 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
 
     :returns: the path of the bootstrap
 
-    :raises tox.tox_env.errors.Fail: when the bootstrap cannot be installed or its cache directory is invalid
+    :raises tox.tox_env.errors.Fail: when the cache directory is unsafe or virtualenv cannot be installed
 
     """
     parse_virtualenv_spec(virtualenv_spec)
@@ -326,9 +328,17 @@ def _bin_dir(base: Path) -> Path:
 def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
     if not python.exists():
         return False
+    probe = textwrap.dedent("""\
+        from importlib.metadata import version
+        from importlib.util import find_spec
+        spec = find_spec("virtualenv")
+        if spec is None or spec.origin is None:
+            raise SystemExit(1)
+        print(version("virtualenv"))
+    """)
     try:
         result = subprocess.run(
-            [str(python), "-c", "from importlib.metadata import version; print(version('virtualenv'))"],
+            [str(python), "-I", "-c", probe],
             capture_output=True,
             text=True,
             timeout=30,

@@ -40,7 +40,7 @@ from tox.execute.local_sub_process import LocalSubProcessExecutor
 from tox.report import HandledError
 from tox.tox_env.api import ensure_tox_dir
 from tox.tox_env.errors import Skip
-from tox.tox_env.python.api import Python, PythonInfo, VersionInfo
+from tox.tox_env.python.api import NoInterpreter, Python, PythonInfo, VersionInfo
 from tox.tox_env.python.pip.pip_install import Pip
 from tox.util.typing_compat import override
 
@@ -321,8 +321,12 @@ class VirtualEnv(Python, ABC):
     def _creator_with_skip(self) -> Creator | SubprocessCreator:
         try:
             return self.creator
+        except HandledError:
+            raise
         except RuntimeError as exc:
-            raise Skip(str(exc)) from exc
+            if self.conf["skip_missing_interpreters"]:
+                raise Skip(str(exc)) from exc
+            raise NoInterpreter(self.conf.get("base_python", list[str])) from exc
 
     @override
     def env_site_package_dir(self) -> Path:

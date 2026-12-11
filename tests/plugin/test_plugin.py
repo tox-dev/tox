@@ -10,6 +10,7 @@ import pytest
 from tox.config.cli.parser import ToxParser
 from tox.config.loader.memory import MemoryLoader
 from tox.config.sets import ConfigSet, CoreConfigSet, EnvConfigSet
+from tox.config.types import EnvList
 from tox.execute import Outcome
 from tox.plugin import impl
 from tox.plugin.manager import Plugin
@@ -197,6 +198,58 @@ def test_plugin_can_set_core_conf(
     result.assert_success()
 
     assert result.state.conf.core[dir_name] == tmp_path
+
+
+def test_plugin_can_preconfigure_package_env(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    @impl
+    def tox_add_core_config(core_conf: CoreConfigSet, state: State) -> None:
+        builders = ",".join(core_conf.get("env_list", EnvList))
+        state.conf.get_env(".pkg", package=True).add_constant("build_for", desc="", value=builders)
+
+    register_inline_plugin(mocker, tox_add_core_config)
+    project = tox_project({"tox.toml": 'env_list = ["py-{[env..pkg]x:unit}"]', "pyproject.toml": ""})
+    outcome = project.run("config", "-e", "py-unit,.pkg", "-k", "build_for")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py-unit]\n\n[testenv:.pkg]\nbuild_for = py-unit\n", "")
+
+
+def test_plugin_can_set_package_key_before_registration(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    @impl
+    def tox_add_core_config(state: State) -> None:
+        state.conf.get_env(".pkg").add_constant("build_for", desc="", value="py")
+
+    register_inline_plugin(mocker, tox_add_core_config)
+    outcome = tox_project({"tox.toml": 'env_list = ["py"]', "pyproject.toml": ""}).run(
+        "config", "-e", "py,.pkg", "-k", "build_for"
+    )
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py]\n\n[testenv:.pkg]\nbuild_for = py\n", "")
+
+
+def test_plugin_can_read_ini_alias_before_runner_registration(
+    tox_project: ToxProjectCreator, mocker: MockerFixture
+) -> None:
+    @impl
+    def tox_add_core_config(state: State) -> None:
+        env = state.conf.get_env("py")
+        env.add_config(["build_kind", "kind"], of_type=str, default="", desc="")
+        env.add_config("copied", of_type=str, default="", desc="")
+        env.add_constant("observed", desc="", value=env["copied"])
+
+    register_inline_plugin(mocker, tox_add_core_config)
+    project = tox_project({
+        "tox.ini": """
+        [testenv]
+        package = skip
+        [testenv:py]
+        copied = {[testenv:other]kind:fallback}
+        [testenv:other]
+        build_kind = wheel
+    """
+    })
+    outcome = project.run("config", "-e", "py", "-k", "observed")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py]\nobserved = wheel\n", "")
 
 
 def test_plugin_can_read_env_list(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:

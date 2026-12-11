@@ -131,8 +131,9 @@ External commands need to be explicitly allowed via :ref:`allowlist_externals`.
 2. **disallow_pass_env** -- exclusion patterns are applied to remove specific variables after ``pass_env`` expansion.
 3. **PATH** -- tox prepends the virtual environment's binary directory to ``PATH``, so commands resolve inside the
    virtualenv first.
-4. **set_env** -- values defined here are applied last and can override anything from the previous steps, including
-   ``PATH``.
+4. **set_env** -- these values override the host variables. When you set ``PATH``, tox prepends the environment's binary
+   directory to your value. An empty value leaves only the binary directory on the search path. On Windows this also
+   applies to spellings such as ``Path`` and ``path``.
 5. **Injected variables** -- tox adds ``TOX_ENV_NAME``, ``TOX_WORK_DIR``, ``TOX_ENV_DIR``, ``VIRTUAL_ENV``,
    ``PIP_USER=0``, and ``PYTHONIOENCODING=utf-8``. These cannot be overridden.
 
@@ -140,17 +141,15 @@ tox also uses this environment when expanding ``${NAME}`` in dependency entries,
 files. A variable absent from the composed environment stays literal; ``disallow_pass_env`` can exclude it, and
 ``set_env`` can define it after that exclusion.
 
-**PATH behavior**: because tox prepends the virtualenv ``bin/`` directory to ``PATH`` at step 3, commands like
-``python`` and ``pip`` resolve to the virtualenv versions. If you override ``PATH`` in ``set_env``, be aware that this
-replaces the composed ``PATH`` entirely -- you should include ``{env_bin_dir}`` in your custom value to preserve
-virtualenv resolution:
+For example, this configuration makes commands look first in :ref:`env_bin_dir`, then in ``/usr/local/bin``, and finally
+on the host's ``PATH``:
 
 .. tab:: TOML
 
     .. code-block:: toml
 
        [env_run_base]
-       set_env.PATH = "{env_bin_dir}{:}/usr/local/bin{:}{env:PATH}"
+       set_env.PATH = "/usr/local/bin{:}{env:PATH}"
 
 .. tab:: INI (deprecated)
 
@@ -158,7 +157,7 @@ virtualenv resolution:
 
        [testenv]
        set_env =
-           PATH = {env_bin_dir}{:}/usr/local/bin{:}{env:PATH}
+           PATH = /usr/local/bin{:}{env:PATH}
 
 **Conditional environment variables**: in INI, ``set_env`` supports PEP 508-style markers separated by ``;`` to
 conditionally set variables based on platform:
@@ -273,9 +272,9 @@ tox) to filter packages at install time. When no dependency groups are selected,
 ``default-groups`` are used, as :PEP:`751` specifies.
 
 **How it works today:** pip does not yet support installing from ``pylock.toml`` directly. tox parses the lock file
-using the ``packaging.pylock`` module, evaluates markers to filter packages, transpiles matching packages to a temporary
-requirements file (``{env_dir}/pylock.txt``), and passes it to pip with ``--no-deps``. The ``--no-deps`` flag prevents
-pip from re-resolving transitive dependencies, ensuring the exact versions from the lock file are installed.
+using the ``packaging.pylock`` module, evaluates markers to filter packages, writes matching packages to a temporary
+UTF-8 requirements file (``{env_dir}/pylock.txt``), and passes it to pip with ``--no-deps``. The ``--no-deps`` flag
+prevents pip from re-resolving transitive dependencies, ensuring the exact versions from the lock file are installed.
 
 tox rejects whitespace and control characters in source and hash fields written to the pip requirements file because
 those characters could add another requirement or pip option. A VCS ``requested-revision`` remains informational;
@@ -317,7 +316,8 @@ the file:
 
 The ``virtualenv-pep-723`` runner reads this metadata so that a tox environment needs only a ``runner`` and ``script``
 key — no ``deps`` or ``base_python`` duplication. Both ``requires-python`` and ``dependencies`` are optional per the PEP
-723 spec; omitting ``requires-python`` uses the host Python, and omitting ``dependencies`` installs nothing.
+723 spec; omitting ``requires-python`` uses the host Python, and omitting ``dependencies`` installs nothing. Removing
+the last dependency from a previously used script recreates its environment on the next run.
 
 Before installing, tox checks that ``dependencies`` is a list of valid :PEP:`508` requirement strings. Invalid entries
 fail before tox passes the dependencies to pip. ``--skip-env-install`` bypasses installation and this check.
@@ -789,7 +789,8 @@ for environment creation from the one tox imports. When tox creates an environme
 
 The bootstrap is cached in ``.virtualenv-bootstrap/`` under :ref:`work_dir` and keyed by a hash of the spec string, so
 different specs get separate environments. A file lock protects against concurrent bootstrap creation (relevant in
-parallel mode). Once bootstrapped, subsequent runs skip directly to step 3.
+parallel mode). Subsequent runs reuse the bootstrap if its virtualenv version still matches and the module is present.
+If the module has been removed, tox rebuilds the bootstrap before creating the environment.
 
 Before reusing or creating a bootstrap, tox checks that the cache parent resolves within :ref:`work_dir`. A symlink or
 Windows junction pointing outside it stops the bootstrap.
