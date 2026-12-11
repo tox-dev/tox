@@ -128,13 +128,13 @@ class Pep723Mixin(Python, RunToxEnv):
             except (InvalidRequirement, TypeError) as exc:
                 msg = f"invalid dependency {dependency!r} in {self.conf['script']}: {exc}"
                 raise Fail(msg) from exc
-        if dependencies:
-            requirements: Final[PythonDeps] = PythonDeps(
-                dependencies,
-                self.core.get("tox_root", Path),
-                environment_provider=lambda: self.environment_variables,
-            )
-            self._install(requirements, type(self).__name__, "deps")
+        # Even an empty list must be compared with previously installed dependencies.
+        requirements: Final[PythonDeps] = PythonDeps(
+            dependencies,
+            self.core.get("tox_root", Path),
+            environment_provider=lambda: self.environment_variables,
+        )
+        self._install(requirements, type(self).__name__, "deps")
 
     def _resolve_script_path(self) -> Path | None:
         # Resolve the configured script path and verify it stays inside ``tox_root``.

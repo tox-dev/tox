@@ -233,10 +233,8 @@ class PythonRun(Python, RunToxEnv, ABC):
 
     def _install_dependency_groups(self) -> None:
         groups = self.conf.get("dependency_groups", set[str])
-        if not groups:
-            return
-        requirements = resolve_dependency_groups(self.core.get("package_root", Path), groups)
-        self._install(list(requirements), PythonRun.__name__, "dependency-groups")
+        requirements = list(resolve_dependency_groups(self.core.get("package_root", Path), groups)) if groups else []
+        self._install(requirements, PythonRun.__name__, "dependency-groups")
 
     @override
     def _setup_with_env(self) -> None:
