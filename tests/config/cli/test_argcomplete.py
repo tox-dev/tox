@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import subprocess
 import sys
+from functools import partial
+from io import StringIO
 from typing import TYPE_CHECKING, Final
 
 import argcomplete
@@ -156,7 +157,7 @@ def test_argcomplete_without_line_exits(monkeypatch: pytest.MonkeyPatch, tmp_pat
     ],
 )
 def test_argcomplete_environment_candidates_from_typed_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str, expected: set[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, command: str, expected: set[str]
 ) -> None:
     (tmp_path / "tox.ini").write_text("[tox]\nenv_list = cwd\n")
     config: Final[Path] = tmp_path / "project" / "tox.ini"
@@ -169,9 +170,21 @@ def test_argcomplete_environment_candidates_from_typed_config(
     monkeypatch.setenv("_ARGCOMPLETE", "1")
     monkeypatch.setenv("COMP_LINE", command.replace("|", ""))
     monkeypatch.setenv("COMP_POINT", str(command.index("|")))
-    monkeypatch.setenv("_ARGCOMPLETE_STDOUT_FILENAME", str(tmp_path / "completions"))
     monkeypatch.setenv("_ARGCOMPLETE_SUPPRESS_SPACE", "1")
 
-    subprocess.run([sys.executable, "-m", "tox"], check=True)
+    output = StringIO()
+    finder = argcomplete.CompletionFinder()
+    # The shell reserves descriptor 9 for debugging. Pytest can own it during capture.
+    mocker.patch.object(finder, "_init_debug_stream", autospec=True)
+    mocker.patch.object(
+        argcomplete,
+        "autocomplete",
+        autospec=True,
+        side_effect=partial(finder, exit_method=sys.exit, output_stream=output),
+    )
 
-    assert set((tmp_path / "completions").read_text().splitlines()) == expected
+    with pytest.raises(SystemExit) as outcome:
+        get_options()
+
+    assert outcome.value.code == 0
+    assert set(output.getvalue().splitlines()) == expected
