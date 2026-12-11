@@ -2284,7 +2284,8 @@ Python run
     :default: <empty list>
 
     A list of "extras" from the package to be installed. For example, ``extras = testing`` is equivalent to ``[testing]``
-    in a ``pip install`` command.
+    in a ``pip install`` command. A dependency with the marker ``extra == "testing" or os_name == "nt"`` installs
+    wherever you select ``testing``, and on Windows even when you leave ``extras`` empty.
 
     When tox installs the local package, a dependency on its own name can constrain its version. For example,
     ``demo[docs]>=2`` selects the local ``docs`` extra and requires the package being installed to be version 2 or later.
