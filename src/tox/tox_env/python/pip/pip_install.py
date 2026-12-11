@@ -437,7 +437,7 @@ class Pip(PythonInstallerListDependencies):
                     raise Recreate(msg)
                 if new_deps := sorted(set(new_reqs) - set(old_req)) or new_reqs:
                     req_file = Path(self._env.env_dir) / "pylock.txt"
-                    req_file.write_text("\n".join(new_deps))
+                    req_file.write_text("\n".join(new_deps), encoding="utf-8")
                     self._execute_installer(["--no-deps", "-r", str(req_file)], of_type)
 
     def _install_list_of_deps(
