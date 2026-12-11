@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import re
 import shlex
 import sys
 import sysconfig
@@ -887,7 +886,7 @@ def test_config_in_toml_replace_extend_with_marker_rejected_in_requires(
 
 
 @pytest.mark.parametrize(
-    ("condition_toml", "error_match"),
+    ("condition_toml", "message"),
     [
         pytest.param(
             'then = "yes", else = "no"',
@@ -901,22 +900,22 @@ def test_config_in_toml_replace_extend_with_marker_rejected_in_requires(
         ),
         pytest.param(
             'condition = "env.CI ===", then = "yes"',
-            r"Invalid condition expression: env\.CI ===",
+            "Invalid condition expression: env.CI ===",
             id="invalid_syntax",
         ),
         pytest.param(
             'condition = "env.CI > env.X", then = "yes"',
-            r"Unsupported comparison operator in condition: env\.CI > env\.X",
+            "Unsupported comparison operator in condition: env.CI > env.X",
             id="unsupported_compare",
         ),
         pytest.param(
             'condition = "1 + 2", then = "yes"',
-            r"Unsupported expression in condition: ",
+            "Unsupported expression in condition: ",
             id="unsupported_expr",
         ),
     ],
 )
-def test_config_in_toml_replace_if_error(tox_project: ToxProjectCreator, condition_toml: str, error_match: str) -> None:
+def test_config_in_toml_replace_if_error(tox_project: ToxProjectCreator, condition_toml: str, message: str) -> None:
     project = tox_project({
         "pyproject.toml": dedent(f"""
         [tool.tox.env.A]
@@ -925,7 +924,7 @@ def test_config_in_toml_replace_if_error(tox_project: ToxProjectCreator, conditi
     })
     outcome = project.run("c", "-e", "A", "-k", "description")
     outcome.assert_failed()
-    assert re.search(rf"failed to load A\.description: {error_match}", outcome.out)
+    assert f"failed to load A.description: {message}" in outcome.out
 
 
 def test_config_in_toml_invalid_substitution_fails_run(tox_project: ToxProjectCreator) -> None:

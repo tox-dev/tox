@@ -1538,20 +1538,6 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             "py: failed to load py.set_env: circular chain detected env_run_base.set_env",
             id="toml-inherited-include-cycle",
         ),
-    ],
-)
-def test_set_env_cycle_fails_env(
-    tox_project: ToxProjectCreator, of_type: ConfigFileFormat, config: str, message: str
-) -> None:
-    result = tox_project({f"tox.{of_type}": textwrap.dedent(config)}).run("r", "-e", "py")
-
-    result.assert_failed(code=1)
-    assert f"{message}\n" in result.out
-
-
-@pytest.mark.parametrize(
-    ("of_type", "config", "message"),
-    [
         pytest.param(
             "ini",
             """
@@ -1584,7 +1570,7 @@ def test_set_env_cycle_fails_env(
         ),
     ],
 )
-def test_set_env_invalid_substitution_fails_env(
+def test_set_env_substitution_error_fails_env(
     tox_project: ToxProjectCreator, of_type: ConfigFileFormat, config: str, message: str
 ) -> None:
     result = tox_project({f"tox.{of_type}": textwrap.dedent(config)}).run("r", "-e", "py")
