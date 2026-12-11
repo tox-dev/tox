@@ -38,6 +38,7 @@ from tox.execute.request import ExecuteRequest, StdinSource
 from tox.execute.stream import SyncWrite
 from tox.report import NamedBytesIO
 from tox.tox_env.api import ToxEnv
+from tox.tox_env.errors import Fail
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture, MockType
@@ -997,3 +998,113 @@ def test_read_via_thread_drain_no_data() -> None:
         with contextlib.suppress(OSError):
             os.close(read_fd)
     assert len(data_received) == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
+def test_allow_list_long_relative_path_rejected(tmp_path: Path, mocker: MockerFixture) -> None:
+    cwd: Final[Path] = tmp_path / "p"
+    tool: Final[Path] = cwd / "checks" / "tool"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\necho ran\n")
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "tool")
+
+    popen: Final[MockType] = mocker.patch.object(execute, "Popen", autospec=True)
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["checks/lint"]
+    )
+    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
+        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
+    )
+
+    with pytest.raises(Fail, match="is not allowed, use allowlist_externals to allow it"):
+        _ = inst.cmd
+    assert popen.call_count == 0
+
+
+def _long_relative_cmd(cwd: Path, segment: str, suffix: str) -> str:
+    prefix = "checks/"
+    cmd = f"{prefix}{segment * max(1, (4096 - len(str(cwd)) - len(prefix) - len(suffix)) // len(segment) + 2)}{suffix}"
+    assert len(cmd) < 4096
+    assert len(str(cwd / cmd)) >= 4096
+    return cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
+def test_allow_list_long_relative_path_allowed_by_resolved(tmp_path: Path, mocker: MockerFixture) -> None:
+    cwd: Final[Path] = tmp_path / "p"
+    tool: Final[Path] = cwd / "checks" / "tool"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\necho ran\n")
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "tool")
+
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=[str(tool)]
+    )
+    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
+        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
+    )
+
+    assert inst.cmd == [str(tool)]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
+def test_allow_list_long_relative_path_symlink_fallback_rejected(tmp_path: Path, mocker: MockerFixture) -> None:
+    cwd: Final[Path] = tmp_path / "p"
+    (cwd / "checks").mkdir(parents=True)
+    deep_parent: Final[Path] = tmp_path / "a" / "b"
+    deep_parent.mkdir(parents=True)
+    tool: Final[Path] = tmp_path / "a" / "tool"
+    tool.write_text("#!/bin/sh\necho ran\n")
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    (cwd / "checks" / "link").symlink_to(deep_parent)
+    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "link/../tool")
+
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["checks/lint"]
+    )
+    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
+        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
+    )
+
+    with pytest.raises(Fail, match="is not allowed, use allowlist_externals to allow it"):
+        _ = inst.cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
+def test_allow_list_long_relative_path_symlink_fallback_allowed(tmp_path: Path, mocker: MockerFixture) -> None:
+    cwd: Final[Path] = tmp_path / "p"
+    (cwd / "checks").mkdir(parents=True)
+    deep_parent: Final[Path] = tmp_path / "a" / "b"
+    deep_parent.mkdir(parents=True)
+    tool: Final[Path] = tmp_path / "a" / "tool"
+    tool.write_text("#!/bin/sh\necho ran\n")
+    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    (cwd / "checks" / "link").symlink_to(deep_parent)
+    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "link/../tool")
+
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["*"]
+    )
+    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
+        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
+    )
+
+    assert inst.cmd == [cmd_str]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
+def test_missing_relative_path_still_raises_enoent(tmp_path: Path, mocker: MockerFixture) -> None:
+    cwd: Final[Path] = tmp_path / "p"
+    cwd.mkdir()
+    request: Final[ExecuteRequest] = ExecuteRequest(
+        cmd=["checks/missing"], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["checks/lint"]
+    )
+    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
+        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
+    )
+
+    assert inst.cmd == ["checks/missing"]
+    with inst as status:
+        assert status.exit_code == errno.ENOENT
