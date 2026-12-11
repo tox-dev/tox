@@ -2674,8 +2674,8 @@ configuration file and its access (section/table + key) are needed. Here we demo
 ************************************************
 
 The section name in a command-line override depends on the configuration format. Use ``env_run_base`` or ``env.<name>``
-in ``tox.toml``. For native ``pyproject.toml`` configuration, include the ``tool.tox.`` prefix, as in
-``-x tool.tox.env_run_base.deps+=pytest-xdist``. Without the prefix, tox silently ignores this override. For INI
+in ``tox.toml``. For native ``pyproject.toml`` configuration, include the ``tool.tox.`` prefix, as in ``-x
+tool.tox.env_run_base.deps+=pytest-xdist``. Without the prefix, tox silently ignores this override. For INI
 configuration, use ``testenv`` or ``testenv:<name>``.
 
 The following examples use this configuration:
