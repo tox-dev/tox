@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 import sys
 from argparse import Namespace
-from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING, Final
 
@@ -17,6 +16,8 @@ from tox.config.types import Command
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tests.conftest import ToxIniCreator
     from tox.config.sets import ConfigSet
     from tox.pytest import ToxProjectCreator, ToxRunOutcome
@@ -345,20 +346,10 @@ def test_redacts_short_secret_parts_only_where_the_secret_is(
 @pytest.mark.parametrize("include_flag", ["-r", "-c"])
 @pytest.mark.parametrize("separator", [pytest.param(" ", id="same-line"), pytest.param("\n", id="next-line")])
 def test_deps_find_links_use_the_source_directory(tmp_path: Path, include_flag: str, separator: str) -> None:
-    project = tmp_path / "project"
-    (project / "requirements").mkdir(parents=True)
-    (project / "requirements" / "test.txt").touch()
-    (project / "wheelhouse").mkdir()
-    wheelhouse = tmp_path / "wheelhouse"
-    wheelhouse.mkdir()
-
-    deps = PythonDeps(
-        raw=f"--no-index --find-links ../wheelhouse{separator}{include_flag} requirements/test.txt", root=project
-    )
-    args = deps.as_root_args
-
-    assert args[:-1] == [include_flag, "requirements/test.txt", "--no-index", "-f"]
-    assert Path(args[-1]).resolve() == wheelhouse.resolve()
+    (tmp_path / "requirements" / "wheels").mkdir(parents=True)
+    (tmp_path / "wheels").mkdir()
+    deps = PythonDeps(f"--no-index --find-links wheels{separator}{include_flag} requirements/test.txt", tmp_path)
+    assert deps.as_root_args == [include_flag, "requirements/test.txt", "--no-index", "-f", str(tmp_path / "wheels")]
 
 
 def test_deps_binary_options_accumulate_across_lines_and_files(tmp_path: Path) -> None:

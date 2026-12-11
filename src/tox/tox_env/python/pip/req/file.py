@@ -215,10 +215,8 @@ class RequirementsFile:
                     yield from self._req_parser._parse_and_recurse(  # ruff:ignore[private-member-access]
                         req_path, nested_constraint, recurse, self._extend_include_chain(req_path, include_chain)
                     )
-                else:
-                    yield line
-            else:
-                yield line
+                    continue
+            yield line
 
     def _parse_file(  # keeps the signature
         self,
