@@ -117,7 +117,9 @@ def test_argcomplete_keeps_completed_project_option(
     assert source.path == config
 
 
-def test_argcomplete_missing_exits_on_completion_request(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
+def test_argcomplete_missing_exits_on_completion_request(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
     mocker.patch.dict("sys.modules", {"argcomplete": None})
     monkeypatch.setenv("_ARGCOMPLETE", "1")
 
