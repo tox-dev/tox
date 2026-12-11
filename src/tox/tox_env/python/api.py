@@ -166,9 +166,7 @@ class Python(ToxEnv, ABC):
         def _resolve_python_paths(value: list[str] | str) -> list[str]:
             tox_root = self.core.get("tox_root", Path)
             return [
-                str(tox_root / entry)
-                if not Path(entry).is_absolute() and Path(entry).parent != Path(".")
-                else entry
+                str(tox_root / entry) if not Path(entry).is_absolute() and Path(entry).parent != Path() else entry
                 for entry in _ensure_list(value)
             ]
 
