@@ -426,6 +426,9 @@ class Pip(PythonInstallerListDependencies):
             if any(char.isspace() or not char.isprintable() for char in value):
                 msg = f"pylock environment variable {name} contains whitespace or control characters"
                 raise Fail(msg)
+            if "#" in value:
+                msg = f"pylock environment variable {name} contains a URL fragment delimiter (#)"
+                raise Fail(msg)
         cache_value: Final[dict[str, JsonValue]] = {"req": new_reqs, "env": self._install_env_vars()}
         if referenced:
             cache_value["referenced_env"] = hashlib.sha256(json.dumps(referenced, sort_keys=True).encode()).hexdigest()
