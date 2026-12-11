@@ -345,48 +345,56 @@ def test_missing_interpreter_skip_off(tox_project: ToxProjectCreator) -> None:
 
 @pytest.mark.slow
 @pytest.mark.timeout(120)
-@pytest.mark.parametrize(("skip", "exit_code", "outcome"), [("true", 0, "SKIP"), ("false", 1, "FAIL code 1")])
-def test_missing_interpreter_skip_set_env_substitution_ini(
-    tox_project: ToxProjectCreator, skip: str, exit_code: int, outcome: str
-) -> None:
-    ini = f"""\
+@pytest.mark.parametrize(
+    ("skip", "exit_code", "outcome"),
+    [pytest.param("true", 0, "SKIP", id="skip"), pytest.param("false", 1, "FAIL code 1", id="fail")],
+)
+@pytest.mark.parametrize(
+    ("filename", "config"),
+    [
+        pytest.param(
+            "tox.ini",
+            """\
 [tox]
 env_list = ok, bad
-skip_missing_interpreters = {skip}
+skip_missing_interpreters = SKIP_MISSING
 [testenv]
 package = skip
 set_env =
-    DATA_DIR={{envsitepackagesdir}}
+    DATA_DIR={envsitepackagesdir}
 [testenv:bad]
 base_python = missing-interpreter
+package = PACKAGE_MODE
 set_env =
-    {{[testenv]set_env}}
+    {[testenv]set_env}
     EXTRA=yes
-"""
-    result = tox_project({"tox.ini": ini}).run("r")
-    assert result.code == exit_code
-    assert f"bad: {outcome}" in result.out
-    assert "ok: OK" in result.out
-
-
-@pytest.mark.slow
-@pytest.mark.timeout(120)
-@pytest.mark.parametrize(("skip", "exit_code", "outcome"), [("true", 0, "SKIP"), ("false", 1, "FAIL code 1")])
-def test_missing_interpreter_skip_set_env_substitution_toml(
-    tox_project: ToxProjectCreator, skip: str, exit_code: int, outcome: str
-) -> None:
-    toml = f"""\
+""",
+            id="ini",
+        ),
+        pytest.param(
+            "tox.toml",
+            """\
 env_list = ["ok", "bad"]
-skip_missing_interpreters = {skip}
+skip_missing_interpreters = SKIP_MISSING
 
 [env_run_base]
 package = "skip"
 
 [env.bad]
 base_python = ["missing-interpreter"]
-set_env = {{DATA_DIR = "{{env_bin_dir}}", EXTRA = "yes"}}
-"""
-    result = tox_project({"tox.toml": toml}).run("r")
+package = "PACKAGE_MODE"
+set_env = {DATA_DIR = "{env_bin_dir}", EXTRA = "yes"}
+""",
+            id="toml",
+        ),
+    ],
+)
+@pytest.mark.parametrize("package", ["skip", "wheel"])
+def test_missing_interpreter_skip_set_env_substitution(
+    tox_project: ToxProjectCreator, filename: str, config: str, skip: str, exit_code: int, outcome: str, package: str
+) -> None:
+    config = config.replace("SKIP_MISSING", skip).replace("PACKAGE_MODE", package)
+    result = tox_project({filename: config, "setup.py": ""}).run("r")
     assert result.code == exit_code
     assert f"bad: {outcome}" in result.out
     assert "ok: OK" in result.out

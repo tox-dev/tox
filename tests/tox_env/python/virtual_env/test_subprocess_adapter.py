@@ -427,7 +427,7 @@ def test_ensure_bootstrap_removes_stale_base(tmp_path: Path, mocker: MockerFixtu
         return_value=False,
     )
 
-    with pytest.raises(RuntimeError, match="failed to install"):
+    with pytest.raises(Fail, match="failed to install"):
         ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
     assert (base / "stale_file").exists() is (sys.platform == "win32")
 
@@ -650,7 +650,7 @@ def test_ensure_bootstrap_install_failure(tmp_path: Path, mocker: MockerFixture)
         subprocess.CompletedProcess, instance=True, returncode=1, stderr="no matching distribution"
     )
 
-    with pytest.raises(RuntimeError, match="failed to install"):
+    with pytest.raises(Fail, match="failed to install"):
         ensure_bootstrap(tmp_path, "virtualenv==999.999.999")
 
 

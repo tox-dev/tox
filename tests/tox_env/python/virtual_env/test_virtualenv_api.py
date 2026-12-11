@@ -92,6 +92,18 @@ def test_virtualenv_flipped_settings(
     assert list(dict.fromkeys(spec for spec in virtualenv_opt.python if spec != "<0")) == ["py3"]
 
 
+def test_virtualenv_discover_paths_override_ini(
+    tox_project: ToxProjectCreator, virtualenv_opt: VirtualEnvOptions, monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    config = tmp_path / "virtualenv.ini"
+    config.write_text("[virtualenv]\ntry-first-with = from-ini\n")
+    monkeypatch.setenv("VIRTUALENV_CONFIG_FILE", str(config))
+    paths = [f"first{os.pathsep}path", "second,path", sys.executable]
+
+    tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("r", "-e", "py", "--discover", *paths).assert_success()
+    assert list(dict.fromkeys(virtualenv_opt.try_first_with)) == paths
+
+
 @pytest.mark.parametrize(
     ("first", "second", "reason"),
     [
@@ -416,8 +428,28 @@ def test_missing_interpreter_discovered_once(tox_project: ToxProjectCreator, moc
     )
     project = tox_project({"tox.ini": "[testenv]\npackage=skip\nbase_python=missing-interp"})
     result = project.run("c", "-e", "py", raise_on_config_fail=False)
-    assert "failed to find interpreter for Builtin discover" in result.out
+    assert "env_bin_dir = # Exception: NoInterpreter(['missing-interp'])" in result.out
     assert session_via_cli_mock.call_count == 1
+
+
+def test_env_bin_dir_reports_invalid_set_env(tox_project: ToxProjectCreator) -> None:
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=INVALID"}).run(
+        "c", "-e", "py", "-k", "env_bin_dir", raise_on_config_fail=False
+    )
+    result.assert_failed()
+    assert "failed to load py.set_env: invalid line 'INVALID' in set_env" in result.out
+
+
+@pytest.mark.slow
+@pytest.mark.timeout(120)
+def test_env_bin_dir_preserves_bootstrap_error(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nvirtualenv_spec=virtualenv==9999999\nset_env=BIN={env_bin_dir}",
+    })
+    result = project.run("r")
+    result.assert_failed(code=1)
+    assert "failed to install virtualenv==9999999 into bootstrap env" in result.out
 
 
 def test_bootstrap_failure_allows_retry(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
