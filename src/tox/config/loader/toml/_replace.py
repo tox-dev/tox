@@ -235,7 +235,7 @@ class Unroll:
 
     def _replace_ref(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool = False) -> TomlTypes:
         if self.conf is not None and (env := value.get("env")) and (key := value.get("key")):
-            source = self.conf.get_env(cast("str", env))
+            source = self.conf.get_env(cast("str", env), package=None)
             if key in {"set_env", "setenv"}:
                 # the loaded set_env holds resolved values and tox's variables for its own environment, so sharing it
                 # would let an include re-parse a resolved value as new lines
@@ -366,7 +366,7 @@ class TomlReplaceLoader(ReplaceReference):
     def _config_value_sources(self, sec: str | None, current_env: str | None) -> Iterator[ConfigSet | _RawLoader]:
         if sec is None:
             if current_env is not None:  # pragma: no branch  # other outcome untested
-                yield self.conf.get_env(current_env)
+                yield self.conf.get_env(current_env, package=None)
             yield self.conf.core
             return
 
@@ -374,7 +374,7 @@ class TomlReplaceLoader(ReplaceReference):
         env_prefix = section.env_prefix()
         env_section_prefix = env_prefix + section.SEP
         if sec == env_prefix or sec.startswith(env_section_prefix):
-            yield self.conf.get_env(sec[len(env_section_prefix) :])
+            yield self.conf.get_env(sec[len(env_section_prefix) :], package=None)
         else:
             yield _RawLoader(self.loader, sec)
         if sec == section.core_prefix():

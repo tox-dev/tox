@@ -93,14 +93,12 @@ class ReplaceReferenceIni(ReplaceReference):
         self, env: str | None, section: str | None, current_env: str | None
     ) -> Iterator[SectionProxy | ConfigSet]:
         if section is None:
-            if env is not None and env in self.conf:
-                yield self.conf.get_env(env)
             # if no section specified perhaps it's an unregistered config:
             # 1. try first from core conf
             yield self.conf.core
             # 2. and then fallback to our own environment
             if current_env is not None:
-                yield self.conf.get_env(current_env)
+                yield self.conf.get_env(current_env, package=None)
             return
 
         # if there's a section, special handle the core section
@@ -111,7 +109,7 @@ class ReplaceReferenceIni(ReplaceReference):
             yield proxy
         # fallback to the env's ConfigSet for registered-only keys
         if env is not None and env in self.conf:
-            yield self.conf.get_env(env)
+            yield self.conf.get_env(env, package=None)
 
     def _section_proxy_value(self, src: SectionProxy, key: str, conf_args: ConfigLoadArgs) -> str:
         text: Final[str] = self._resolve_section_proxy(src, key, conf_args)
@@ -163,7 +161,7 @@ class ReplaceReferenceIni(ReplaceReference):
     ) -> ConfigDynamicDefinition[PythonDeps | PythonConstraints] | None:
         if env_name is None:
             return None
-        for definition in self.conf.get_env(env_name).get_configs():
+        for definition in self.conf.get_env(env_name, package=None).get_configs():
             if (
                 key in definition.keys
                 and isinstance(definition, ConfigDynamicDefinition)

@@ -673,3 +673,13 @@ def test_show_config_output_file_parent_is_a_file(tox_project: ToxProjectCreator
 
     outcome.assert_failed(code=-2)
     assert f"HandledError| could not write the configuration to {out}:" in outcome.out
+
+
+@pytest.mark.parametrize("referenced_env", [".other", ".pkg"])
+def test_pkg_env_referenced_before_registration_uses_pkg_base(
+    tox_project: ToxProjectCreator, referenced_env: str
+) -> None:
+    project = tox_project({"tox.toml": f'env_list = ["py-{{[env.{referenced_env}]x:unit}}"]', "pyproject.toml": ""})
+    outcome = project.run("config", "-e", "py-unit,.pkg", "-k", "base")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py-unit]\nbase = env_run_base\n\n[testenv:.pkg]\nbase = env_pkg_base\n", "")

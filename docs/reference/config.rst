@@ -565,6 +565,10 @@ the top level of ``tox.toml``. Placing these options in an environment section (
 
     A list of environments to run by default (when the user does not specify anything during the invocation).
 
+    tox resolves this list before it selects packaging environments. At that point a reference to a packaging
+    environment can read an inherited run setting or use its fallback for a key the packager has yet to register.
+    Use a separate configuration section for values that determine which environments run.
+
     In INI configuration, a substitution within an environment name cannot add a comma, line break or brace group.
     Put a substitution on its own entry to supply several environments. As a whole member of a factor group, as in
     ``unit-{sqlite,{env:BACKEND}}``, it can supply several members of that group, but not a brace or line break.
