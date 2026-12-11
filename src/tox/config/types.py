@@ -93,7 +93,7 @@ class InstallLiteral(str):  # ruff:ignore[subclass-builtin]  # keep literal argu
 class InstallPlaceholder(str):  # ruff:ignore[subclass-builtin]  # retain template identity in a command argument
     """An authored install command slot.
 
-    :cvar VALUES: placeholders available in an install command
+    :var VALUES: placeholders available in an install command
 
     """
 
@@ -117,6 +117,7 @@ class InstallCommandText(str):  # ruff:ignore[subclass-builtin]  # carry the mar
         """Use an escaped marker so text values cannot acquire template syntax.
 
         :param text: a literal fragment or an authored placeholder
+
         :returns: the fragment to pass to the command parser
 
         """
@@ -127,6 +128,7 @@ class InstallCommandText(str):  # ruff:ignore[subclass-builtin]  # carry the mar
         """Restore text while retaining the identity of whole placeholder arguments.
 
         :param text: one argument read by the command parser
+
         :returns: a string or a typed placeholder
 
         """
