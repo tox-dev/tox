@@ -90,7 +90,6 @@ def test_loads_deps_recursive_extras() -> None:
             ],
             [
                 'six; python_version < "3.0"',
-                'six; python_version < "3.0" and sys_platform == "win32"',
             ],
             id="cycle",
         ),

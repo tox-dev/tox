@@ -116,7 +116,7 @@ class SetEnv:
         self._defined_keys: set[str] = set()  # keys explicitly defined during parsing (survives load() draining _raw)
         self._markers: dict[str, Marker] = {}  # PEP-496 markers for conditional env vars
         self._pending = _Pending()
-        self._expanding = False
+        self._expansion_cache: dict[str, str] | None = None
         self._replacer: Replacer = self._keep_text
         self._origin = _Origin(name, env_name, root)
         self._args = ConfigLoadArgs([], name, env_name)
@@ -239,7 +239,7 @@ class SetEnv:
                 raise ValueError(msg)  # ruff:ignore[raise-within-try]  # maps error in try
         except ValueError:
             if any(isinstance(expr, MatchExpression) for expr in find_replace_expr(line)):
-                self._pending.lines.append(line)
+                self._pending.lines.append((line, len(self._pending.env_files)))
                 return None
             raise
         return _Assignment(key, value, marker)
@@ -259,21 +259,16 @@ class SetEnv:
                 yield key
 
     def _resolve_replacements(self, args: ConfigLoadArgs | None = None) -> None:
-        if self._expanding or not (
+        if self._expansion_cache is not None or not (
             self._pending.env_files or self._pending.lines or self._pending.overrides or self._pending.references
         ):
             # A lookup made while expanding sees only the keys registered so far.
             return
         args = self._args.copy() if args is None else args
-        entries: dict[str, tuple[SetEnvValue, Marker | None]] = {}
-        self._expanding = True
+        self._expansion_cache = {}
         try:
-            self._resolve_files(args)
-            for line in self._pending.lines:
-                entries.update(self._expand(line, (), args))
-            entries = {
-                key: value for key, value in entries.items() if key not in self._raw and key not in self._defined_keys
-            }
+            self._resolve_lines((), args)
+            entries: dict[str, tuple[SetEnvValue, Marker | None]] = {}
             # File selectors must see later direct assignments while earlier scopes resolve.
             protected_keys: list[set[str]] = []
             protected = self._pending.override_keys.copy()
@@ -304,21 +299,35 @@ class SetEnv:
                 entries.update(resolved)
                 self._merge_entries(resolved)
         finally:
-            self._expanding = False
+            self._expansion_cache = None
         self._pending.lines.clear()
         self._pending.overrides.clear()
         self._pending.references.clear()
         self._merge_entries(entries)
         self.changed = True  # loading while iterating can cause these values to be missed
 
-    def _resolve_files(self, args: ConfigLoadArgs) -> None:
-        for filename, keys_after in self._pending.env_files:
+    def _resolve_lines(self, parents: tuple[str, ...], args: ConfigLoadArgs) -> None:
+        file_positions = self._resolve_files(args)
+        for line, files_before in self._pending.lines:
+            self._merge_entries({
+                key: entry
+                for key, entry in self._expand(line, parents, args).items()
+                if key not in self._defined_keys and file_positions.get(key, -1) < files_before
+            })
+
+    def _resolve_files(self, args: ConfigLoadArgs) -> dict[str, int]:
+        file_positions: dict[str, int] = {}
+        for position, (filename, keys_after) in enumerate(self._pending.env_files):
             for key, value in self._stream_env_file(filename, args):
                 if key not in keys_after and key not in self._pending.override_keys and key not in self._exported:
+                    file_positions[key] = position
                     self._raw[key] = value
                     self._materialized.pop(key, None)
                     self._markers.pop(key, None)
+            if self._expansion_cache is not None:
+                self._expansion_cache.clear()
         self._pending.env_files.clear()
+        return file_positions
 
     def _stream_env_file(self, filename: SetEnvValue, args: ConfigLoadArgs) -> Iterator[tuple[str, str]]:
         # Our rules in the documentation, some upstream environment file rules (we follow mostly the docker one):
@@ -382,12 +391,8 @@ class SetEnv:
             return {key: (value, Marker(marker) if marker else None)}
         block = SetEnv(text, *self._origin, substituted=True)
         block.use_replacer(self._replacer, args)
-        block._resolve_files(args)
-        entries: dict[str, tuple[SetEnvValue, Marker | None]] = {}
-        for nested in block._pending.lines:  # the block's own lines win over what it pulls in
-            entries.update(self._expand(nested, (*parents, line), args))
-        entries.update((key, (value, block._markers.get(key))) for key, value in block._raw.items())
-        return entries
+        block._resolve_lines((*parents, line), args)
+        return {key: (value, block._markers.get(key)) for key, value in block._raw.items()}
 
     @staticmethod
     def _partition_key(line: str) -> tuple[str, str, str]:
@@ -414,6 +419,8 @@ class SetEnv:
                     self._markers[key] = marker
         self._materialized = {k: v for k, v in self._materialized.items() if k not in sub_raw}
         self._raw.update(sub_raw)
+        if self._expansion_cache is not None:
+            self._expansion_cache.clear()
 
     def _marker_matches(self, key: str) -> bool:
         if key not in self._markers:
@@ -441,16 +448,21 @@ class SetEnv:
         self._resolve_replacements()
         if item in self._materialized:
             return self._materialized[item]
+        if self._expansion_cache is not None and item in self._expansion_cache:
+            return self._expansion_cache[item]
         if item in self._exported:
-            self._materialized[item] = self._exported[item]()
-            return self._materialized[item]
-        raw = self._raw[item]
-        args = ConfigLoadArgs([], self._origin.name, self._origin.env_name) if args is None else args
-        if args.chain[-1:] != [f"env:{item}"]:  # an {env:...} lookup already recorded the key it resolves
-            args.chain.append(f"env:{item}")
-        result = self._replacer(raw, args)  # apply any replace options
-        self._materialized[item] = result
-        self._raw.pop(item, None)  # if the replace requires the env we may be called again, so allow pop to fail
+            result = self._exported[item]()
+        else:
+            raw = self._raw[item]
+            args = ConfigLoadArgs([], self._origin.name, self._origin.env_name) if args is None else args
+            if args.chain[-1:] != [f"env:{item}"]:  # an {env:...} lookup already recorded the key it resolves
+                args.chain.append(f"env:{item}")
+            result = self._replacer(raw, args)
+        if self._expansion_cache is not None:  # a later include can still change a variable this value depends on
+            self._expansion_cache[item] = result
+        else:
+            self._materialized[item] = result
+            self._raw.pop(item, None)  # if the replace requires the env we may be called again, so allow pop to fail
         return result
 
     def lines(self) -> SetEnvLines:
@@ -535,7 +547,7 @@ class _Pending:
     # What `set_env` reads only once a value is asked for, and the keys the overrides set, which stay protected.
     def __init__(self) -> None:
         self.env_files: list[tuple[SetEnvValue, set[str]]] = []
-        self.lines: list[str] = []  # lines split only after substitution
+        self.lines: list[tuple[str, int]] = []  # deferred lines and the number of file entries before each
         self.overrides: list[tuple[SetEnv, set[str]]] = []
         self.override_keys: set[str] = set()
         self.references: list[dict[str, SetEnvValue | SetEnvEntry] | SetEnvReference] = []

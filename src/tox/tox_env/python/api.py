@@ -193,6 +193,13 @@ class Python(ToxEnv, ABC):
             if self._base_python_explicitly_set and not result:
                 empty_spec_message: Final[str] = f"base_python for env {self.name} is empty"
                 raise Fail(empty_spec_message)
+            try:
+                for entry in result:
+                    PythonSpec.from_string_spec(entry)
+            except ValueError:
+                # An entry may contain a secret from a substitution.
+                spec_message: Final[str] = f"base_python for env {self.name} is not a valid Python specifier"
+                raise Fail(spec_message) from None
             return self._validate_base_python(self.name, result, self.core["ignore_base_python_conflict"])
 
         self.conf.add_config(

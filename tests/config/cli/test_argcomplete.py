@@ -117,10 +117,16 @@ def test_argcomplete_keeps_completed_project_option(
     assert source.path == config
 
 
-def test_argcomplete_missing_ignores_completion_request(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
-    mocker.patch.dict("sys.modules", {"argcomplete": None})
+def test_argcomplete_missing_exits_on_completion_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "argcomplete", None)
     monkeypatch.setenv("_ARGCOMPLETE", "1")
-    assert get_options("r").parsed.command == "r"
+    monkeypatch.setenv("COMP_LINE", "tox list ")
+    monkeypatch.setenv("COMP_POINT", "9")
+
+    with pytest.raises(SystemExit) as outcome:
+        get_options()
+
+    assert outcome.value.code == 0
 
 
 @pytest.mark.plugin_test

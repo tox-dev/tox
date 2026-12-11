@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "tox.config.types",
     "tox.report",
     "tox.tox_env.errors",
+    "tox.tox_env.python.api",
     "tox.tox_env.python.pip.req.file",
     "tox.tox_env.python.pip.req_file",
     "tox.util.redact",
@@ -37,6 +38,7 @@ from tox.config.set_env import SetEnv
 from tox.config.types import Command
 from tox.report import HandledError
 from tox.tox_env.errors import Skip
+from tox.tox_env.python.api import NoInterpreter
 from tox.tox_env.python.pip.req.file import protect_env_variables
 from tox.tox_env.python.pip.req_file import (
     PythonConstraints,
@@ -164,7 +166,7 @@ class IniLoader(StrConvert, Loader[str]):
                     return replace_command_lines(conf, reference, raw_, args_, single_command=of_type == Command)
                 return replace_for(of_type)(conf, reference, raw_, args_)
             except Exception as exception:
-                if isinstance(exception, (HandledError, Skip)):
+                if isinstance(exception, (HandledError, NoInterpreter, Skip)):
                     raise
                 name = self.core_section.key if args_.env_name is None else args_.env_name
                 msg = f"replace failed in {name}.{key} with {redact_exception(exception)}"

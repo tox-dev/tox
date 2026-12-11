@@ -89,10 +89,12 @@ def dependencies_with_extras_from_markers(
     found: Final[set[str]] = set()
     normalized_package_name: Final[str] = canonicalize_name(package_name)
     # Distinct marker paths to one extra can produce distinct requirements.
-    todo: set[tuple[str | None, frozenset[Marker]]] = {(extra, frozenset()) for extra in normalized_extras | {None}}
+    todo: dict[tuple[str | None, frozenset[Marker]], frozenset[str | None]] = {
+        (extra, frozenset()): frozenset({extra}) for extra in normalized_extras | {None}
+    }
     visited: Final[set[tuple[str | None, frozenset[Marker]]]] = set()
     while todo:
-        new_extras: set[tuple[str | None, frozenset[Marker]]] = set()
+        new_extras: dict[tuple[str | None, frozenset[Marker]], frozenset[str | None]] = {}
         # Set iteration order must not change dependency order.
         ordered_todo = sorted(todo, key=_by_extra_and_markers)
         for req, extra_markers in deps_with_markers:
@@ -100,12 +102,11 @@ def dependencies_with_extras_from_markers(
                 if extra not in extra_markers:
                     continue
                 if canonicalize_name(req.name) == normalized_package_name:
-                    nested = via | {req.marker} if req.marker is not None else via
-                    new_extras.update((canonicalize_name(extra_name), nested) for extra_name in req.extras)
+                    _add_nested_extras(req, via, todo[extra, via], new_extras)
                 else:
                     _add_dependency(req, via, result, found)
         visited.update(todo)
-        todo = new_extras - visited
+        todo = {state: path for state, path in new_extras.items() if state not in visited}
     return result
 
 
@@ -123,6 +124,20 @@ def _check_available_extras(extras: set[str], available_extras: set[str] | None,
 
 def _by_extra_and_markers(state: tuple[str | None, frozenset[Marker]]) -> tuple[str, tuple[str, ...]]:
     return state[0] or "", tuple(sorted(str(marker) for marker in state[1]))
+
+
+def _add_nested_extras(
+    req: Requirement,
+    via: frozenset[Marker],
+    path: frozenset[str | None],
+    pending: dict[tuple[str | None, frozenset[Marker]], frozenset[str | None]],
+) -> None:
+    markers = via | {req.marker} if req.marker is not None else via
+    for name in req.extras:
+        target = canonicalize_name(name)
+        # Returning to an extra only adds conditions to a path already encountered.
+        if target not in path:
+            pending.setdefault((target, markers), path | {target})
 
 
 def _add_dependency(req: Requirement, via: frozenset[Marker], result: list[Requirement], found: set[str]) -> None:

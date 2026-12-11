@@ -565,6 +565,10 @@ the top level of ``tox.toml``. Placing these options in an environment section (
 
     A list of environments to run by default (when the user does not specify anything during the invocation).
 
+    tox resolves this list before it selects packaging environments. At that point a reference to a packaging
+    environment can read an inherited run setting or use its fallback for a key the packager has yet to register.
+    Use a separate configuration section for values that determine which environments run.
+
     In INI configuration, a substitution within an environment name cannot add a comma, line break or brace group.
     Put a substitution on its own entry to supply several environments. As a whole member of a factor group, as in
     ``unit-{sqlite,{env:BACKEND}}``, it can supply several members of that group, but not a brace or line break.
@@ -1230,7 +1234,8 @@ Base options
        separator.
     4. When two lines set the same key, a key written directly in a ``set_env`` wins over the same key from an included
        section, and a later included section wins over an earlier one. The rule applies again inside every included
-       section. In the TOML list form, the later entry wins.
+       section. If an INI section and a ``file|`` entry both supply a key, the one listed later wins. In the TOML list
+       form, the later entry wins.
     5. A ``{ replace = "env" }`` table resolves like the ``{env:...}`` string it stands for, so rule 1 applies to it too.
     6. A section that includes itself, directly or through other sections, a TOML ``ref`` that refers to itself, and
        values that refer to each other (``A = {env:B}``, ``B = {env:A}``) fail the environment with an error that names
@@ -1422,6 +1427,9 @@ Run
 
     The tox execute used to evaluate this environment. Defaults to Python virtual environments, however may be
     overwritten by plugins. Set to ``virtualenv-pep-723`` to use inline script metadata (see :ref:`script`).
+    A substitution such as ``runner = "{env:RUNNER:virtualenv}"`` can read :ref:`set_env` to select the runner.
+    Commands receive the selected runner's environment variables, including ``VIRTUAL_ENV`` for ``virtualenv``.
+
     With ``tox-uv`` installed, use a conditional replacement in TOML to select a runner by factor:
 
     .. code-block:: toml
@@ -1473,8 +1481,8 @@ Run
     :default: <empty list>
     :version_added: 3.7
 
-    tox environments that this environment depends on (must be run after those). Supports glob patterns using
-    :py:mod:`fnmatch` syntax to match environment names dynamically:
+    Environments that must run before this one. An entry such as ``lint-[ab]`` matches only that environment if it is
+    selected for the run. Otherwise, tox treats the entry as a :py:mod:`fnmatch` pattern.
 
     - ``*`` matches everything (e.g. ``3.*`` matches ``3.12``, ``3.13``, ``3.14``)
     - ``?`` matches any single character (e.g. ``py?`` matches ``py3`` but not ``py314``)
@@ -1495,10 +1503,8 @@ Run
           [testenv:coverage]
           depends = 3.*
 
-    This matches all environments whose name starts with ``3.`` (e.g. ``3.12``, ``3.13``, ``3.14``). Glob patterns are
-    resolved at runtime against the set of environments being run, so adding a new environment to ``env_list``
-    automatically includes it in the dependency without updating ``depends``. Self-matches are excluded, so
-    ``depends = *`` will depend on all other environments without creating a cycle.
+    For a run with ``3.12``, ``3.13``, ``3.14``, and ``coverage``, all three Python environments run before ``coverage``.
+    Adding ``3.15`` to the run includes it in the dependency. An environment never depends on itself.
 
     .. warning::
 
@@ -1846,7 +1852,8 @@ Python options
     ``3.13``. If the name does not match this pattern, :ref:`default_base_python` is consulted, and if that is also not
     set, the same Python version tox is installed into will be used.
     An explicitly configured empty value fails during configuration. Empty entries in a list are ignored when another
-    interpreter remains.
+    interpreter remains. A malformed version constraint such as ``cpython==x`` fails during configuration, including
+    when it comes from :ref:`default_base_python`.
     tox resolves a relative path with a directory part, such as ``tools/python``, against :ref:`tox_root`, including
     when tox starts elsewhere with ``-c``. A bare name such as ``python3`` is still looked up as an interpreter name.
     A base interpreter ending with ``t`` means that only free threaded Python implementations are accepted.
@@ -2025,7 +2032,8 @@ Python run
     :version_added: 4.22
 
     A list of names of dependency groups (as defined by :pep:`735`) to install into this Python environment. The
-    installation will happen before installing the package or any of its dependencies.
+    installation will happen before installing the package or any of its dependencies. Clearing the list recreates the
+    environment if the previously selected groups supplied requirements.
 
     A self-reference such as ``demo_pkg[extra_1]`` expands the project's ``optional-dependencies``. Project and extra
     names ignore case and treat each run of ``-``, ``_``, or ``.`` as ``-``. This example resolves to ``pytest>=8``:
@@ -2128,6 +2136,9 @@ Python run
       ``-r`` (followed by a file path or URL),
     - a `constraint file <https://pip.pypa.io/en/stable/user_guide/#constraints-files>`_ when the value starts with
       ``-c`` (followed by a file path or URL).
+
+    In ``deps``, a relative ``--find-links`` path starts at :ref:`tox_root`, including when the same line contains
+    ``-r`` or ``-c``. For example, ``--find-links "wheels" -r requirements/test.txt`` uses ``{tox_root}/wheels``.
 
     A requirement or constraint file written as a ``scheme://`` URL must use the ``http``, ``https`` or ``file`` scheme.
     tox rejects other schemes, such as ``ftp://`` or ``git+https://``, before reading the file. A value without ``://``,
@@ -2404,7 +2415,8 @@ Python virtual environment
     value explicitly to override this choice.
 
     The bootstrap environment is cached in ``.virtualenv-bootstrap/`` under :ref:`work_dir` (keyed by a hash of the spec
-    string) and reused across runs. Concurrent access is protected by a file lock. The cache parent must resolve inside
+    string). tox rebuilds the cache if the installed version no longer matches or the virtualenv module is missing.
+    Concurrent access is protected by a file lock. The cache parent must resolve inside
     :ref:`work_dir`; tox rejects a symlink or Windows junction pointing outside it before opening the lock.
     On Windows, tox builds the environment under the work directory before moving it into the cache. A junction at the
     cache entry cannot redirect creation writes. The work directory must allow creating temporary subdirectories. A

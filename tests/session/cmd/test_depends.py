@@ -160,6 +160,19 @@ _GLOB_CASES: Final[list[pytest.ParameterSet]] = [
         id="negated_char_set",
     ),
     pytest.param(
+        ["cov", "lint-[a]", "lint-a"],
+        ["lint-[a]"],
+        """\
+        Execution order: lint-[a], cov, lint-a
+        ALL
+           cov
+              lint-[a]
+           lint-[a]
+           lint-a
+        """,
+        id="literal_before_glob",
+    ),
+    pytest.param(
         ["lint", "cov"],
         ["py*"],
         """\

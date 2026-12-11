@@ -343,6 +343,15 @@ def test_redacts_short_secret_parts_only_where_the_secret_is(
     assert unrolled == ([f"find_links=['https://host/?t={masked}']"], ["absl-py", "attrs"])
 
 
+@pytest.mark.parametrize("include_flag", ["-r", "-c"])
+@pytest.mark.parametrize("separator", [pytest.param(" ", id="same-line"), pytest.param("\n", id="next-line")])
+def test_deps_find_links_use_the_source_directory(tmp_path: Path, include_flag: str, separator: str) -> None:
+    (tmp_path / "requirements" / "wheels").mkdir(parents=True)
+    (tmp_path / "wheels").mkdir()
+    deps = PythonDeps(f"--no-index --find-links wheels{separator}{include_flag} requirements/test.txt", tmp_path)
+    assert deps.as_root_args == [include_flag, "requirements/test.txt", "--no-index", "-f", str(tmp_path / "wheels")]
+
+
 def test_deps_binary_options_accumulate_across_lines_and_files(tmp_path: Path) -> None:
     # Like pip, --no-binary on separate lines (and in a nested requirements file) all apply.
     (tmp_path / "nested.txt").write_text("--no-binary nested\n")

@@ -214,6 +214,11 @@ class ConfigDynamicDefinition(ConfigDefinition[T]):  # ruff:ignore[eq-without-ha
         self._cache = value
         self._overwritten = True
 
+    def invalidate_cache(self) -> None:
+        """Clear a loaded value while preserving explicit overwrites."""
+        if not self._overwritten:
+            self._cache = _Missing.MISSING
+
 
 class _Missing(Enum):
     MISSING = auto()

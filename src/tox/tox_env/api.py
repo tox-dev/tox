@@ -175,8 +175,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             desc="a folder for logging where tox will put logs of tool invocation",
         )
         self.executor.register_conf(self)
-        self.conf.default_set_env_loader = self._default_set_env
-        self.conf.exported_set_env_loader = self._exported_set_env
+        self.conf.configure_set_env_loaders(self._default_set_env, self._exported_set_env)
         self.conf.add_config(
             keys=["platform"],
             of_type=str,
@@ -611,13 +610,16 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         # set PATH here in case setting and environment variable requires access to the environment variable PATH
         result["PATH"] = self._make_path()
         self._env_vars.resolving = True
+        set_path = False
         try:
             for key in set_env:
-                result[key] = set_env.load(key)
+                name = "PATH" if sys.platform == "win32" and key.upper() == "PATH" else key
+                result[name] = set_env.load(key)
+                set_path = set_path or name == "PATH"
         finally:
             self._env_vars.resolving = False
         # if set_env modified PATH, re-prepend virtual-env paths (deduped) so they always come first
-        if self._paths and "PATH" in set_env:
+        if self._paths and set_path:
             result["PATH"] = self._make_path(result["PATH"])
         if (ci := os.environ.get("CI")) is not None:
             result["__TOX_ENVIRONMENT_VARIABLE_ORIGINAL_CI"] = ci
@@ -631,7 +633,10 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     def _make_path(self, existing: str | None = None) -> str:
         values = dict.fromkeys(str(i) for i in self._paths)
-        values.update(dict.fromkeys((existing or os.environ.get("PATH", "")).split(os.pathsep)))
+        if existing is None:
+            existing = os.environ.get("PATH", "")
+        if existing:
+            values.update(dict.fromkeys(existing.split(os.pathsep)))
         return os.pathsep.join(values)
 
     @property

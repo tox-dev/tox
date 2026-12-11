@@ -4,11 +4,13 @@ import os
 import stat
 import subprocess
 import sys
+import sysconfig
 import textwrap
 from pathlib import Path
 from shutil import rmtree
 from typing import TYPE_CHECKING, Protocol
 from venv import create as create_venv
+from zipfile import ZipFile
 
 import pytest
 
@@ -268,6 +270,36 @@ def test_has_correct_virtualenv_nonexistent(tmp_path: Path) -> None:
     assert _has_correct_virtualenv(tmp_path / "nonexistent", "virtualenv") is False
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "remove_code",
+    [
+        pytest.param(lambda path: rmtree(path.parent), id="missing-directory"),
+        pytest.param(Path.unlink, id="empty-directory"),
+    ],
+)
+def test_ensure_bootstrap_repairs_missing_virtualenv(
+    tmp_path: Path, bootstrap_base: Path, monkeypatch: pytest.MonkeyPatch, remove_code: Callable[[Path], None]
+) -> None:
+    create_venv(bootstrap_base, with_pip=False)
+    site_packages = Path(sysconfig.get_path("purelib", scheme="venv", vars={"base": str(bootstrap_base)}))
+    with ZipFile(tmp_path / "virtualenv-1.0-py3-none-any.whl", "w") as wheel:
+        wheel.writestr("virtualenv/__init__.py", "")
+        info = "virtualenv-1.0.dist-info"
+        wheel.writestr(f"{info}/METADATA", "Metadata-Version: 2.1\nName: virtualenv\nVersion: 1.0\n")
+        wheel.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        wheel.writestr(f"{info}/RECORD", "")
+        wheel.extractall(site_packages)
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    monkeypatch.setenv("PIP_FIND_LINKS", tmp_path.as_uri())
+    module = site_packages / "virtualenv" / "__init__.py"
+    remove_code(module)
+
+    ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
+
+    assert module.is_file()
+
+
 def test_has_correct_virtualenv_matching(tmp_path: Path, mocker: MockerFixture) -> None:
     python = tmp_path / "python"
     python.touch()
@@ -427,7 +459,7 @@ def test_ensure_bootstrap_removes_stale_base(tmp_path: Path, mocker: MockerFixtu
         return_value=False,
     )
 
-    with pytest.raises(RuntimeError, match="failed to install"):
+    with pytest.raises(Fail, match="failed to install"):
         ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
     assert (base / "stale_file").exists() is (sys.platform == "win32")
 
@@ -650,7 +682,7 @@ def test_ensure_bootstrap_install_failure(tmp_path: Path, mocker: MockerFixture)
         subprocess.CompletedProcess, instance=True, returncode=1, stderr="no matching distribution"
     )
 
-    with pytest.raises(RuntimeError, match="failed to install"):
+    with pytest.raises(Fail, match="failed to install"):
         ensure_bootstrap(tmp_path, "virtualenv==999.999.999")
 
 
