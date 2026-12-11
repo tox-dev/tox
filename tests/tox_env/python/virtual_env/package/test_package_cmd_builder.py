@@ -294,7 +294,8 @@ def test_tox_install_pkg_bad_wheel(tox_project: ToxProjectCreator, tmp_path: Pat
         pytest.param("invalid_utf8-1.0-py3-none-any.whl", "the metadata of", id="invalid-metadata-encoding"),
         pytest.param("bad_requires-1.0-py3-none-any.whl", "the metadata of", id="invalid-requirement"),
         pytest.param("missing_name-1.0-py3-none-any.whl", "no Name in the metadata of", id="missing-name"),
-        pytest.param("no_version-1.0-py3-none-any.whl", "invalid or missing Version", id="missing-self-version"),
+        pytest.param("no_version-1.0-py3-none-any.whl", "no Version", id="missing-self-version"),
+        pytest.param("bad_version-1.0-py3-none-any.whl", "invalid Version", id="invalid-self-version"),
         pytest.param("no_metadata-1.0-py3-none-any.whl", "the metadata of", id="missing-wheel-metadata"),
     ],
     indirect=["malformed_install_pkg_artifact"],
@@ -332,6 +333,12 @@ def malformed_install_pkg_artifact(tmp_path: Path, request: pytest.FixtureReques
             wheel.writestr(
                 "bad_requires-1.0.dist-info/METADATA",
                 "Metadata-Version: 2.1\nName: bad_requires\nVersion: 1.0\nRequires-Dist: requests => 2.0\n",
+            )
+    elif filename == "bad_version-1.0-py3-none-any.whl":
+        with ZipFile(str(artifact), "w") as wheel:
+            wheel.writestr(
+                "bad_version-1.0.dist-info/METADATA",
+                "Metadata-Version: 2.1\nName: bad-version\nVersion: unknown\nRequires-Dist: bad-version>=2",
             )
     elif filename == "no_version-1.0-py3-none-any.whl":
         with ZipFile(str(artifact), "w") as wheel:

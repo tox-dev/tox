@@ -197,10 +197,13 @@ class VenvCmdBuilder(PythonPackageToxEnv, ABC):
         )
         package = WheelPackage(path, deps)
         if self_requirements.references:
+            if "Version" not in metadata:
+                missing_version_error = f"no Version in the metadata of {path}"
+                raise Fail(missing_version_error)
             try:
-                version = Version(metadata.get("Version", ""))
+                version = Version(metadata["Version"])
             except InvalidVersion as exc:
-                msg = f"invalid or missing Version in the metadata of {path}"
+                msg = f"invalid Version in the metadata of {path}: {exc}"
                 raise Fail(msg) from exc
             package.version_constraints = str(version), self_requirements
         return package
