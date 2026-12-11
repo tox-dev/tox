@@ -180,7 +180,7 @@ def test_subprocess_session_run_not_found(tmp_path: Path) -> None:
     )
     session = SubprocessSession(
         env_dir=tmp_path / "env",
-        bootstrap_python=Path("/nonexistent/python"),
+        bootstrap_python=lambda: Path("/nonexistent/python"),
         env_vars={},
         interpreter=info,
     )
@@ -201,7 +201,7 @@ def test_subprocess_session_run_nonzero_exit(tmp_path: Path, mocker: MockerFixtu
     )
     session = SubprocessSession(
         env_dir=tmp_path / "env",
-        bootstrap_python=Path(sys.executable),
+        bootstrap_python=lambda: Path(sys.executable),
         env_vars={},
         interpreter=info,
     )
@@ -231,7 +231,7 @@ def test_subprocess_session_run_passes_interpreter(tmp_path: Path, mocker: Mocke
     )
     SubprocessSession(
         env_dir=tmp_path / "env",
-        bootstrap_python=Path(sys.executable),
+        bootstrap_python=lambda: Path(sys.executable),
         env_vars={},
         interpreter=info,
     ).run()
@@ -247,7 +247,7 @@ def test_subprocess_session_run_passes_interpreter(tmp_path: Path, mocker: Mocke
 def test_subprocess_session_no_interpreter(tmp_path: Path) -> None:
     session = SubprocessSession(
         env_dir=tmp_path / "env",
-        bootstrap_python=tmp_path / "bootstrap" / "bin" / "python",
+        bootstrap_python=lambda: tmp_path / "bootstrap" / "bin" / "python",
         env_vars={},
         interpreter=None,
     )
@@ -710,6 +710,27 @@ def test_virtualenv_spec_config_shown(tox_project: ToxProjectCreator) -> None:
     result = proj.run("c", "-e", "py", "-k", "virtualenv_spec")
     result.assert_success()
     assert "virtualenv<20.22.0" in result.out
+
+
+@pytest.mark.parametrize(
+    "command", [pytest.param(("c", "-e", "py", "-k", "env_bin_dir"), id="config"), pytest.param(("l",), id="list")]
+)
+def test_virtualenv_spec_inspection_does_not_bootstrap(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, command: tuple[str, ...]
+) -> None:
+    bootstrap = mocker.patch(
+        "tox.tox_env.python.virtual_env.api.ensure_bootstrap",
+        autospec=ensure_bootstrap,
+        return_value=Path(sys.executable),
+    )
+    project = tox_project({
+        "tox.toml": '[env.py]\npackage = "wheel"\nvirtualenv_spec = "virtualenv<20.22.0"\n',
+        "pyproject.toml": "",
+    })
+
+    project.run(*command).assert_success()
+
+    bootstrap.assert_not_called()
 
 
 def test_virtualenv_spec_cache_includes_spec(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:

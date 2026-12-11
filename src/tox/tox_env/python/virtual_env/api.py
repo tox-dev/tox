@@ -252,13 +252,13 @@ class VirtualEnv(Python, ABC):
                 continue
             if (interpreter := probe_python(executable, resolved.marker_environment)) is not None:
                 break
-        # only pay the bootstrap cost once an interpreter is found; a missing one skips without it
-        bootstrap: Path | None = None
-        if interpreter is not None:
+
+        def bootstrap_python() -> Path:
             work_dir: Final[Path] = self.core.get("work_dir", Path)
             ensure_tox_dir(work_dir, self.core.get("tox_root", Path))
-            bootstrap = ensure_bootstrap(work_dir, spec)
-        return SubprocessSession(self.env_dir, bootstrap, env, interpreter)
+            return ensure_bootstrap(work_dir, spec)
+
+        return SubprocessSession(self.env_dir, bootstrap_python if interpreter is not None else None, env, interpreter)
 
     def _create_imported_session(self, env: dict[str, str]) -> Session:
         # virtualenv splits list environment variables on comma and os.pathsep, then rotates the first Python candidate.

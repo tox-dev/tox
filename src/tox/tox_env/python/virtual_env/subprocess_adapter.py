@@ -40,6 +40,8 @@ from tox.tox_env.python.pip.req.util import reads_as_path
 from tox.util.path import ensure_private_dir
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from packaging.specifiers import SpecifierSet
     from python_discovery import MarkerEnvironment
 
@@ -48,7 +50,7 @@ class SubprocessSession:
     """Mimics virtualenv Session interface, runs a bootstrapped virtualenv via subprocess.
 
     :param env_dir: the directory of the virtual environment
-    :param bootstrap_python: the Python used to bootstrap the environment, if any
+    :param bootstrap_python: retrieves the Python used to bootstrap the environment, if any
     :param env_vars: the environment variables of the subprocess
     :param interpreter: the Python interpreter of the environment, if known
 
@@ -57,7 +59,7 @@ class SubprocessSession:
     def __init__(
         self,
         env_dir: Path,
-        bootstrap_python: Path | None,
+        bootstrap_python: Callable[[], Path] | None,
         env_vars: dict[str, str],
         interpreter: SubprocessPythonInfo | None,
     ) -> None:
@@ -77,10 +79,11 @@ class SubprocessSession:
         if self._bootstrap_python is None:
             msg = "no interpreter discovered"
             raise RuntimeError(msg)
+        bootstrap_python = self._bootstrap_python()
         try:
             result = subprocess.run(
                 [
-                    str(self._bootstrap_python),
+                    str(bootstrap_python),
                     "-m",
                     "virtualenv",
                     f"--python={self.creator.interpreter.system_executable}",
