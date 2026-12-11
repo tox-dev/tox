@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from textwrap import dedent
@@ -125,6 +126,20 @@ def test_virtualenv_system_site_packages_change_recreates(
     # virtualenv writes this only while creating the environment
     cfg: Final[str] = (proj.path / ".tox" / "py" / "pyvenv.cfg").read_text()
     assert f"include-system-site-packages = {second.lower()}" in cfg
+
+
+def test_virtualenv_moved_env_dir_recreates(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    proj.run("r", "-e", "py").assert_success()
+
+    # a copy at another path keeps the old absolute paths inside its scripts
+    moved = tmp_path / "moved"
+    shutil.copytree(proj.path, moved, symlinks=True)
+    shutil.rmtree(proj.path / ".tox")
+    result = tox_project({}).run("r", "-e", "py", "-c", str(moved / "tox.ini"), "--workdir", str(moved / ".tox"))
+
+    result.assert_success()
+    assert "recreate env because python changed env_dir=" in result.out
 
 
 @pytest.mark.parametrize(
