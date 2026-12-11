@@ -93,7 +93,16 @@ def register_env_select_flags(
             cast("_CliEnvAction", action).completer = _env_completer
     if multiple:
         help_msg = "labels to evaluate"
-        add_to.add_argument("-m", dest="labels", metavar="label", help=help_msg, default=[], type=str, nargs="+")
+        add_to.add_argument(
+            "-m",
+            dest="labels",
+            metavar="label",
+            help=help_msg,
+            default=[],
+            type=str,
+            nargs="+",
+            action=_CliLabelsAction,
+        )
         help_msg = (
             "factors to evaluate (passing multiple factors means 'AND', passing this option multiple times means 'OR')"
         )
@@ -105,7 +114,7 @@ def register_env_select_flags(
             default=[],
             type=str,
             nargs="+",
-            action="append",
+            action=_CliFactorsAction,
         )
     help_msg = "exclude all environments selected that match this regular expression"
     option_group.add_argument("--skip-env", dest="skip_env", metavar="re", help=help_msg, default="", type=str)
@@ -133,6 +142,39 @@ class _CliEnvAction(argparse.Action):
             existing += new
         else:
             setattr(namespace, self.dest, new)
+
+
+class _CliLabelsAction(argparse._StoreAction):  # ruff:ignore[private-member-access]  # argparse has no public class
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        # argparse rejects -f next to -m, so a set value is a default from TOX_FACTORS or the user config
+        if getattr(namespace, "factors", None):
+            namespace.factors = []
+        super().__call__(parser, namespace, values, option_string)
+
+
+class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        # argparse rejects -m next to -f, so a set value is a default from TOX_LABELS or the user config
+        if getattr(namespace, "labels", None):
+            namespace.labels = []
+        # the first -f replaces the default from TOX_FACTORS or the user config instead of appending to it
+        if getattr(namespace, self.dest, None) is self.default:
+            setattr(namespace, self.dest, [])
+        super().__call__(parser, namespace, values, option_string)
 
 
 class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
