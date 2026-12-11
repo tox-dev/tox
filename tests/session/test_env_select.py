@@ -408,6 +408,7 @@ def test_cli_env_wins_over_group_selection_defaults(
     ("env_var", "value", "args", "expected"),
     [
         pytest.param("TOX_FACTORS", "a", ("-f", "lint"), "lint", id="factors-over-factors"),
+        pytest.param("TOX_FACTORS", "a", ("-f", "lint", "-f", "docs"), "lint\ndocs", id="repeated-factors"),
         pytest.param("TOX_FACTORS", "a", ("-m", "check"), "lint", id="labels-over-factors"),
         pytest.param("TOX_LABELS", "check", ("-f", "a"), "a", id="factors-over-labels"),
         pytest.param("TOX_USER_CONFIG_FILE", "user.ini", ("-f", "docs"), "docs", id="factors-over-user-config"),

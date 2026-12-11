@@ -47,7 +47,7 @@ from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
     from argparse import Action, ArgumentParser, Namespace
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Sequence
     from pathlib import Path
     from typing import Self
 
@@ -247,19 +247,17 @@ def _env_completer(
         return ["ALL", *conf]
 
 
-class _CliLabelsAction(argparse._StoreAction):  # ruff:ignore[private-member-access]  # argparse has no public class
+class _CliLabelsAction(argparse.Action):
     @override
     def __call__(
         self,
         parser: argparse.ArgumentParser,
         namespace: argparse.Namespace,
-        values: Any,
+        values: str | Sequence[str] | None,
         option_string: str | None = None,
     ) -> None:
-        # argparse rejects -f next to -m, so a set value is a default from TOX_FACTORS or the user config
-        if getattr(namespace, "factors", None):
-            namespace.factors = []
-        super().__call__(parser, namespace, values, option_string)
+        namespace.factors = []
+        namespace.labels = values
 
 
 class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
@@ -268,15 +266,13 @@ class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-a
         self,
         parser: argparse.ArgumentParser,
         namespace: argparse.Namespace,
-        values: Any,
+        values: str | Sequence[str] | None,
         option_string: str | None = None,
     ) -> None:
-        # argparse rejects -m next to -f, so a set value is a default from TOX_LABELS or the user config
-        if getattr(namespace, "labels", None):
-            namespace.labels = []
-        # the first -f replaces the default from TOX_FACTORS or the user config instead of appending to it
-        if getattr(namespace, self.dest, None) is self.default:
-            setattr(namespace, self.dest, [])
+        namespace.labels = []
+        # argparse copies the default on the first append, so later -f flags accumulate in a separate list.
+        if namespace.factors is self.default:
+            namespace.factors = []
         super().__call__(parser, namespace, values, option_string)
 
 
