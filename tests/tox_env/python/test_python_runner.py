@@ -610,7 +610,11 @@ def test_dependency_groups_pyproject_with_utf8_bom(tox_project: ToxProjectCreato
 @pytest.mark.parametrize(
     ("requirements", "message"),
     [
-        pytest.param('["demo_pkg[missing]"]', "extra 'missing' not found", id="missing-extra"),
+        pytest.param(
+            '["demo_pkg[missing]"]',
+            r"extra 'missing' not found in \[project\.optional-dependencies\] of .*pyproject\.toml",
+            id="missing-extra",
+        ),
         pytest.param('["not a requirement"]', "'not a requirement' is not valid requirement", id="invalid-requirement"),
     ],
 )
@@ -626,6 +630,36 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
         """,
     })
     with pytest.raises(Fail, match=message):
+        resolve(project.path, {"test"})
+
+
+@pytest.mark.parametrize(
+    ("dynamic", "message"),
+    [
+        pytest.param(
+            '["optional-dependencies"]',
+            "cannot expand extra 'testing' in a dependency group: {path} declares optional-dependencies as dynamic."
+            " Dependency groups can only expand extras listed in [project.optional-dependencies].",
+            id="dynamic-extras",
+        ),
+        pytest.param(
+            '"optional-dependencies"',
+            "project.dynamic in {path} does not have the shape the pyproject.toml specification gives it",
+            id="mistyped-dynamic",
+        ),
+    ],
+)
+def test_dependency_groups_dynamic_extra(tox_project: ToxProjectCreator, dynamic: str, message: str) -> None:
+    project: Final[ToxProject] = tox_project({
+        "pyproject.toml": f"""
+            [project]
+            name = "demo-pkg"
+            dynamic = {dynamic}
+            [dependency-groups]
+            test = ["demo-pkg[testing]"]
+        """,
+    })
+    with pytest.raises(Fail, match=re.escape(message.format(path=project.path / "pyproject.toml"))):
         resolve(project.path, {"test"})
 
 
