@@ -668,6 +668,18 @@ def test_usedevelop_with_nonexistent_basepython(tox_project: ToxProjectCreator) 
     assert result.code == 0
 
 
+@pytest.mark.parametrize("setting", ["base_python", "default_base_python"])
+def test_relative_base_python_path_uses_project_root(
+    setting: str, tox_project: ToxProjectCreator, tmp_path: Path
+) -> None:
+    project = tox_project({"tox.toml": f'[env_run_base]\npackage = "skip"\n{setting} = "tools/python"\n[env.lint]\n'})
+    executable = project.path / "tools" / "python"
+    executable.parent.mkdir()
+    executable.symlink_to(sys.executable)
+
+    project.run("-c", str(project.path / "tox.toml"), "r", "-e", "lint", from_cwd=tmp_path).assert_success()
+
+
 def test_default_base_python_used_when_no_factor(tox_project: ToxProjectCreator) -> None:
     py_ver = f"{sys.version_info[0]}.{sys.version_info[1]}"
     toml = f"""\
