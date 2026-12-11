@@ -375,7 +375,8 @@ def load_list(tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch) -> C
     def func(entries: str, value: str) -> list[str]:
         monkeypatch.setenv("VALUE", value)
         env_config: Final[ConfigSet] = tox_ini_conf(
-            f"[x]\nvalue = {{env:VALUE}}\nentry = c{{env:VALUE}}\n[testenv:a]\nentries = {entries}\n"
+            "[x]\nvalue = {env:VALUE}\nentry = c{env:VALUE}\nlines = first\n  second\n"
+            f"[testenv:a]\nentries = {entries}\n"
         ).get_env("a")
         env_config.add_config(keys="entries", of_type=list[str], default=[], desc="entries")
         return env_config["entries"]
@@ -388,6 +389,9 @@ def load_list(tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch) -> C
     [
         pytest.param("{env:VALUE}", "a,b", ["a", "b"], id="only"),
         pytest.param("x, {env:VALUE} ,y", "a,b", ["x", "a", "b", "y"], id="between-commas"),
+        pytest.param("x, {env:VALUE}, y", "a\n", ["x", "a", "y"], id="trailing-newline"),
+        pytest.param("{[x]value}, y", "a,b\nc", ["a,b", "c", "y"], id="multiline-reference"),
+        pytest.param("x, {[x]lines}", "", ["x", "first", "second"], id="literal-multiline-reference"),
         pytest.param("x\n  {env:VALUE}\n  y", "a\nb", ["x", "a", "b", "y"], id="between-lines"),
         pytest.param("x, {[x]value}", "a,b", ["x", "a", "b"], id="reference"),
         pytest.param("x, {env:MISSING:{env:VALUE}}", "a,b", ["x", "a", "b"], id="nested"),

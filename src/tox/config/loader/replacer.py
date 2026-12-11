@@ -1443,7 +1443,15 @@ class _EntriesReplacer(Replacer):
     def join_value(self, value: MatchArg) -> str:
         if self.separators == ",\n" and any("\n" in part for part in value if isinstance(part, str)):
             self.separators = "\n"  # A comma is data when the author chose line-separated entries.
-        return super().join_value(value)
+        parts = self(value)
+        joined = HostText.from_parts(parts)
+        if self.separators != ",\n" or "\n" not in joined:
+            return joined
+        # A multiline entry keeps its own commas. Its line breaks must not hide commas in the surrounding list.
+        normalized = "".join(part if "\n" in part else part.replace(",", "\n") for part in parts)
+        if isinstance(joined, HostText):
+            return HostText(normalized, spans=joined.spans, literal_spans=joined.literal_spans)
+        return normalized
 
     @override
     def _nested(self, conf_args: ConfigLoadArgs) -> Self:
