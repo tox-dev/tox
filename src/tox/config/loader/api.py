@@ -119,7 +119,8 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
 class ConfigLoadArgs:
     """Arguments that help loading a configuration value.
 
-    :ivar posargs_target: the setting consuming the positional arguments
+    :var posargs_target: the setting consuming the positional arguments
+
     """
 
     def __init__(self, chain: list[str] | None, name: str | None, env_name: str | None) -> None:
