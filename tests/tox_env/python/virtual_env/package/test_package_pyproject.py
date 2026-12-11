@@ -589,6 +589,85 @@ def test_pyproject_deps_static_with_dynamic(
     assert args == ["python", "-I", "-m", "pip", "install", *deps]
 
 
+@pytest.mark.parametrize("package", ["wheel", "sdist", "sdist-wheel", "editable", "editable-legacy"])
+def test_install_rejects_incompatible_self_requirement(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, package: str
+) -> None:
+    project = tox_project(
+        {
+            "tox.ini": (
+                f"[testenv]\npackage = {package}\nset_env =\n  PIP_NO_INDEX=1\n  BACKEND_HAS_EDITABLE=1\n"
+                "[testenv:.pkg]\nset_env =\n  BACKEND_HAS_EDITABLE=1\n"
+                "  METADATA_EXTRA=Requires-Dist: demo-pkg-inline>=2"
+            )
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
+
+
+@pytest.mark.parametrize("inactive_pin", ["demo-pkg-inline>=1", "demo-pkg-inline>=2"])
+def test_install_satisfies_self_requirement_offline(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, inactive_pin: str
+) -> None:
+    metadata = (
+        '[project]\nname = "demo-pkg-inline"\nversion = "1.0.0"\n'
+        'dependencies = ["Demo_Pkg_Inline[inner]==1.0.0"]\n'
+        "[project.optional-dependencies]\ninner = [\"demo-pkg-inline[never]; python_version < '2'\"]\n"
+        f'never = ["{inactive_pin}"]'
+    )
+    project = tox_project(
+        {
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text() + metadata,
+            "tox.ini": "[testenv]\npackage=wheel\nset_env=PIP_NO_INDEX=1\ncommands=python -c 'import demo_pkg_inline'",
+        },
+        base=demo_pkg_inline,
+    )
+    project.run("r", "-e", "py").assert_success()
+
+
+def test_legacy_sdist_checks_backend_version(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    project = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=sdist\n[testenv:.pkg]\n"
+            "set_env=METADATA_EXTRA=Requires-Dist: demo-pkg-inline>=2",
+            "build.py": (demo_pkg_inline / "build.py")
+            .read_text()
+            .replace('f"{name}-{version}.tar.gz"', '"legacy.tar.gz"'),
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
+
+
+def test_base_self_requirement_selects_dynamic_extra(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(
+        "METADATA_EXTRA",
+        "Requires-Dist: demo-pkg-inline[docs]\nProvides-Extra: docs\n"
+        "Requires-Dist: demo-pkg-inline>=2; extra == 'docs'",
+    )
+    project = tox_project(
+        {
+            "pyproject.toml": (
+                f"{(demo_pkg_inline / 'pyproject.toml').read_text()}[project]\n"
+                'name = "demo-pkg-inline"\ndependencies = ["demo-pkg-inline[docs]"]\n'
+                'dynamic = ["optional-dependencies", "version"]'
+            ),
+            "tox.ini": "[testenv]\npackage=wheel\n[testenv:.pkg]\npass_env=METADATA_EXTRA",
+        },
+        base=demo_pkg_inline,
+    )
+    result = project.run("r", "-e", "py", "--notest")
+    result.assert_failed()
+    assert "local package demo-pkg-inline 1.0.0 does not satisfy its own requirement demo-pkg-inline>=2" in result.out
+
+
 def test_pyproject_no_build_editable_fallback(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     proj = tox_project({"tox.ini": "[tox]\nenv_list=a,b"}, base=demo_pkg_inline)
     execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)

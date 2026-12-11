@@ -4,6 +4,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "packaging.requirements",
+    "packaging.utils",
     "tox.tox_env.errors",
 ]
 
@@ -11,15 +12,16 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, cast
 
 from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
-from tox.tox_env.errors import Skip
+from tox.tox_env.errors import Fail, Skip
 from tox.tox_env.package import PackageToxEnv, PathPackage
 from tox.util.typing_compat import override
 
 from .api import NoInterpreter, Python, add_skip_missing_interpreters_to_core, add_skip_missing_interpreters_to_env
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator, Sequence
+    from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
     from pathlib import Path
 
     from tox.config.main import Config
@@ -41,6 +43,58 @@ class PythonPathPackageWithDeps(PathPackage):  # simplint: ignore[missing-from-a
     def __init__(self, path: Path, deps: Sequence[Requirement]) -> None:
         super().__init__(path=path)
         self.deps: Sequence[Requirement] = deps
+        self.version_constraints: tuple[str, SelfRequirements] | None = None
+
+
+class SelfRequirements:
+    """Requirements on the project itself.
+
+    :var references: self-references paired with the extras in which they were declared
+
+    """
+
+    def __init__(self) -> None:
+        self.references: list[tuple[Requirement, set[str | None]]] = []
+
+    def collect(self, name: str, dependencies: Iterable[tuple[Requirement, set[str | None]]]) -> None:
+        """Collect the project's version constraints and the self-references that can activate them.
+
+        :param name: the project name
+        :param dependencies: the package requirements and their declaring extras, with ``None`` for base dependencies
+
+        """
+        normalized = canonicalize_name(name)
+        references = [(req, extras) for req, extras in dependencies if canonicalize_name(req.name) == normalized]
+        self.references = references if any(req.specifier for req, _ in references) else []
+
+    def validate(self, version: str, extras: set[str], target_markers: Callable[[], dict[str, str]]) -> None:
+        """Check constraints reached through the selected extras in the target interpreter.
+
+        :param version: the local distribution's version
+        :param extras: the extras selected for installation
+        :param target_markers: get the environment markers for the target interpreter
+
+        :raises tox.tox_env.errors.Fail: if an active constraint excludes the local version
+
+        """
+        incompatible = {req for req, _ in self.references if not req.specifier.contains(version, prereleases=True)}
+        if not incompatible:
+            return
+        environment = target_markers() if any(req.marker for req, _ in self.references) else {}
+        pending = {canonicalize_name(extra) for extra in extras} | {""}
+        visited: set[str] = set()
+        while pending:
+            extra = pending.pop()
+            visited.add(extra)
+            for req, sections in self.references:
+                if None not in sections and extra not in sections:
+                    continue
+                if req.marker and not req.marker.evaluate({**environment, "extra": extra}):
+                    continue
+                if req in incompatible:
+                    msg = f"local package {req.name} {version} does not satisfy its own requirement {req}"
+                    raise Fail(msg)
+                pending.update({canonicalize_name(nested) for nested in req.extras} - visited)
 
 
 class WheelPackage(PythonPathPackageWithDeps):
@@ -199,5 +253,6 @@ __all__ = [
     "EditablePackage",
     "PythonPackageToxEnv",
     "SdistPackage",
+    "SelfRequirements",
     "WheelPackage",
 ]

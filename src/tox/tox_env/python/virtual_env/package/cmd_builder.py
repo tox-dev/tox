@@ -4,6 +4,7 @@ __lazy_modules__ = [
     "glob",
     "io",
     "packaging.requirements",
+    "packaging.version",
     "pathlib",
     "tarfile",
     "tox.execute",
@@ -26,12 +27,13 @@ from typing import TYPE_CHECKING, Final, cast
 from zipfile import BadZipFile, ZipFile
 
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.version import InvalidVersion, Version
 
 from tox.execute import Outcome
 from tox.plugin import impl
 from tox.session.cmd.run.single import run_command_set
 from tox.tox_env.errors import Fail
-from tox.tox_env.python.package import PythonPackageToxEnv, SdistPackage, WheelPackage
+from tox.tox_env.python.package import PythonPackageToxEnv, SdistPackage, SelfRequirements, WheelPackage
 from tox.tox_env.python.pip.req_file import PythonDeps
 from tox.tox_env.python.virtual_env.api import VirtualEnv
 from tox.tox_env.util import add_change_dir_conf, add_commands_conf, add_ignore_errors_conf
@@ -167,7 +169,16 @@ class VenvCmdBuilder(PythonPackageToxEnv, ABC):
             deps = self._sdist_meta_tox_env.get_package_dependencies(for_env)
             name = self._sdist_meta_tox_env.get_package_name(for_env)
             available = self._sdist_meta_tox_env.get_package_extras(for_env)
-        return [SdistPackage(path, dependencies_with_extras(deps, extras, name, available_extras=available))]
+        self_requirements = SelfRequirements()
+        package = SdistPackage(
+            path,
+            dependencies_with_extras(
+                deps, extras, name, available_extras=available, self_requirements=self_requirements
+            ),
+        )
+        if self_requirements.references:
+            package.version_constraints = self._sdist_meta_tox_env.get_package_version(for_env), self_requirements
+        return [package]
 
     @staticmethod
     def _wheel_package(path: Path, extras: set[str]) -> WheelPackage:
@@ -176,13 +187,23 @@ class VenvCmdBuilder(PythonPackageToxEnv, ABC):
         if "Name" not in metadata:
             missing_name_error: Final[str] = f"no Name in the metadata of {path}"
             raise Fail(missing_name_error)
+        self_requirements = SelfRequirements()
         deps: Final[list[Requirement]] = dependencies_with_extras(
             [Requirement(requirement) for requirement in wheel_dist.requires or []],
             extras,
             metadata["Name"],
             available_extras=set(metadata.get_all("Provides-Extra") or []),
+            self_requirements=self_requirements,
         )
-        return WheelPackage(path, deps)
+        package = WheelPackage(path, deps)
+        if self_requirements.references:
+            try:
+                version = Version(metadata.get("Version", ""))
+            except InvalidVersion as exc:
+                msg = f"invalid or missing Version in the metadata of {path}"
+                raise Fail(msg) from exc
+            package.version_constraints = str(version), self_requirements
+        return package
 
     @override
     def register_run_env(self, run_env: RunToxEnv) -> Generator[tuple[str, str], PackageToxEnv, None]:
