@@ -2387,7 +2387,8 @@ Python virtual environment
     A :pep:`440` version specifier for virtualenv (e.g. ``virtualenv<20.22.0``). When set, tox bootstraps the specified
     virtualenv version into an isolated environment and drives it via subprocess, instead of using the imported
     virtualenv library. This enables environments targeting Python versions that are incompatible with the virtualenv
-    installed alongside tox.
+    installed alongside tox. tox prepares the bootstrap when it creates the target environment. You can inspect the
+    configuration with ``tox config`` or list environments with ``tox list`` while offline.
 
     Explicit values must name ``virtualenv`` with optional version specifiers. pip options, direct references, extras,
     environment markers, arbitrary equality (``===``), and versions pip reads as an archive file name (such as

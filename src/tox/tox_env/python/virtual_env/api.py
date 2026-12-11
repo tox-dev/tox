@@ -49,6 +49,7 @@ from .subprocess_adapter import (
     SubprocessPythonInfo,
     SubprocessSession,
     ensure_bootstrap,
+    parse_virtualenv_spec,
     probe_python,
 )
 
@@ -239,7 +240,8 @@ class VirtualEnv(Python, ABC):
         # Override virtualenv.ini's Python default; 21.15.1 tries <0 last, and 21.15.2 drops it for CLI specs.
         env["VIRTUALENV_PYTHON"] = "<0"
         if hasattr(self.options, "discover"):
-            env["VIRTUALENV_TRY_FIRST_WITH"] = os.pathsep.join(self.options.discover)
+            # A space overrides virtualenv.ini with an empty list before virtualenv appends the CLI paths.
+            env["VIRTUALENV_TRY_FIRST_WITH"] = " " if self.options.discover else ""
         return env
 
     def _create_subprocess_session(self, spec: str, env: dict[str, str]) -> SubprocessSession:
@@ -253,18 +255,22 @@ class VirtualEnv(Python, ABC):
             if (interpreter := probe_python(executable, resolved.marker_environment)) is not None:
                 break
 
+        if interpreter is None:
+            return SubprocessSession(self.env_dir, None, env, None)
+        parse_virtualenv_spec(spec)
+
         def bootstrap_python() -> Path:
             work_dir: Final[Path] = self.core.get("work_dir", Path)
             ensure_tox_dir(work_dir, self.core.get("tox_root", Path))
             return ensure_bootstrap(work_dir, spec)
 
-        return SubprocessSession(self.env_dir, bootstrap_python if interpreter is not None else None, env, interpreter)
+        return SubprocessSession(self.env_dir, bootstrap_python, env, interpreter)
 
     def _create_imported_session(self, env: dict[str, str]) -> Session:
-        # virtualenv splits list environment variables on comma and os.pathsep, then rotates the first Python candidate.
         args: Final[list[str]] = [
             str(self.env_dir),
             *(f"--python={spec}" for spec in self.conf.get("base_python", list[str])),
+            *(f"--try-first-with={path}" for path in getattr(self.options, "discover", ())),
         ]
         try:
             with redirect_stderr(StringIO()):

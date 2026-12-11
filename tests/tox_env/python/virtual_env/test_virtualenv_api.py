@@ -15,7 +15,9 @@ from virtualenv.create.creator import Creator
 from virtualenv.discovery.py_info import PythonInfo
 
 from tox.report import HandledError
+from tox.tox_env.errors import Fail
 from tox.tox_env.python.virtual_env.api import VirtualEnv
+from tox.tox_env.python.virtual_env.subprocess_adapter import ensure_bootstrap
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -90,6 +92,18 @@ def test_virtualenv_flipped_settings(
     assert virtualenv_opt.download is True
     assert virtualenv_opt.copies is True
     assert list(dict.fromkeys(spec for spec in virtualenv_opt.python if spec != "<0")) == ["py3"]
+
+
+def test_virtualenv_discover_paths_override_ini(
+    tox_project: ToxProjectCreator, virtualenv_opt: VirtualEnvOptions, monkeypatch: MonkeyPatch, tmp_path: Path
+) -> None:
+    config = tmp_path / "virtualenv.ini"
+    config.write_text("[virtualenv]\ntry-first-with = from-ini\n")
+    monkeypatch.setenv("VIRTUALENV_CONFIG_FILE", str(config))
+    paths = [f"first{os.pathsep}path", "second,path", sys.executable]
+
+    tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("r", "-e", "py", "--discover", *paths).assert_success()
+    assert list(dict.fromkeys(virtualenv_opt.try_first_with)) == paths
 
 
 @pytest.mark.parametrize(
@@ -422,16 +436,9 @@ def test_missing_interpreter_discovered_once(tox_project: ToxProjectCreator, moc
 
 def test_bootstrap_failure_allows_retry(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     mocker.patch(
-        "tox.tox_env.python.virtual_env.api.get_interpreter",
-        autospec=True,
-        return_value=mocker.create_autospec(
-            PythonInfo, instance=True, system_executable=sys.executable, marker_environment={}
-        ),
-    )
-    mocker.patch(
         "tox.tox_env.python.virtual_env.api.ensure_bootstrap",
-        autospec=True,
-        side_effect=[RuntimeError("temporary bootstrap failure"), Path(sys.executable)],
+        autospec=ensure_bootstrap,
+        side_effect=[Fail("temporary bootstrap failure"), Path(sys.executable)],
     )
     project = tox_project({
         "tox.toml": dedent("""\
@@ -444,9 +451,10 @@ def test_bootstrap_failure_allows_retry(tox_project: ToxProjectCreator, mocker: 
     result.assert_success()
     tox_env = result.state.envs["py"]
     assert isinstance(tox_env, VirtualEnv)
-    with pytest.raises(RuntimeError, match="temporary bootstrap failure"):
-        _ = tox_env.session
-    assert tox_env.session.creator.interpreter.system_executable == sys.executable
+    with pytest.raises(Fail, match="temporary bootstrap failure"):
+        tox_env.create_python_env()
+    tox_env.create_python_env()
+    assert tox_env.env_python().is_file()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX directory permissions")
@@ -477,7 +485,7 @@ def test_bootstrap_refuses_work_dir_changeable_by_other_account(
     assert isinstance(tox_env, VirtualEnv)
 
     with pytest.raises(HandledError, match=rf"^directory {work_dir} \(owner uid \d+, mode 0777\) can be changed"):
-        _ = tox_env.session
+        tox_env.create_python_env()
 
     ensure_bootstrap.assert_not_called()
 
