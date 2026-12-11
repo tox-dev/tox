@@ -163,12 +163,21 @@ class Python(ToxEnv, ABC):
         def _ensure_list(value: list[str] | str) -> list[str]:
             return [value] if isinstance(value, str) else value
 
+        def _resolve_python_paths(value: list[str] | str) -> list[str]:
+            tox_root = self.core.get("tox_root", Path)
+            return [
+                str(tox_root / entry)
+                if not Path(entry).is_absolute() and Path(entry).parent != Path(".")
+                else entry
+                for entry in _ensure_list(value)
+            ]
+
         self.conf.add_config(
             keys=["default_base_python"],
             of_type=list[str] | str,
             default=[sys.executable],
             desc="fallback python interpreter used when no factor or explicit base_python is defined",
-            post_process=_ensure_list,
+            post_process=_resolve_python_paths,
         )
 
         self.conf.add_config(
@@ -190,7 +199,11 @@ class Python(ToxEnv, ABC):
             if self._base_python_explicitly_set and not result:
                 empty_spec_message: Final[str] = f"base_python for env {self.name} is empty"
                 raise Fail(empty_spec_message)
-            return self._validate_base_python(self.name, result, self.core["ignore_base_python_conflict"])
+            return self._validate_base_python(
+                self.name,
+                _resolve_python_paths(result),
+                self.core["ignore_base_python_conflict"],
+            )
 
         self.conf.add_config(
             keys=["base_python", "basepython"],

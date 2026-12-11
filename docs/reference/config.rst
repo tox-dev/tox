@@ -1837,6 +1837,8 @@ Python options
     :version_added: 0.5
 
     Name or path to a Python interpreter which will be used for creating the virtual environment, first one found wins.
+    A relative path with a directory component in ``base_python`` or ``default_base_python`` is resolved relative to
+    :ref:`tox_root`.
     This determines in practice the Python for what we'll create a virtual isolated environment. Use this to specify the
     Python version for a tox environment. If not specified, the virtual environments factors (e.g. name part) will be
     used to automatically set one. For example, ``py310`` means ``python3.10``, ``py3`` means ``python3`` and ``py``
