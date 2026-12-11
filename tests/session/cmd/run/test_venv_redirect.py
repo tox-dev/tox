@@ -214,3 +214,50 @@ def test_venv_redirect_virtualenv_writes_none_beside_tox_environments(tox_projec
     project.run("r", "--notest").assert_success()
 
     assert not (project.path / ".tox" / ".venv").exists()
+
+
+def test_venv_redirect_devenv_outside_root_is_absolute(devenv_project: ToxProject) -> None:
+    devenv_project.run("d", "-e", "py", "../outside-venv").assert_success()
+
+    assert _redirect(devenv_project) == f"{devenv_project.path.parent / 'outside-venv'}\n"
+
+
+def test_venv_redirect_parent_work_dir_stays_owned(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": 'work_dir = "../shared-tox"\nenv_list = [ "a", "dev" ]\nno_package = true\n',
+    })
+    shared_tox = project.path.parent / "shared-tox"
+
+    project.run("r", "-e", "dev", "--notest").assert_success()
+    assert _redirect(project) == f"{shared_tox / 'dev'}\n"
+
+    project.run("r", "-e", "a", "--notest", "-x", "venv_redirect_env=a").assert_success()
+    assert _redirect(project) == f"{shared_tox / 'a'}\n"
+
+
+def test_venv_redirect_unnormalized_dot_venv_env_dir(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": ('env_list = [ "lint", "dev" ]\nno_package = true\n[env.dev]\nenv_dir = "sub/../.venv"\n'),
+    })
+
+    project.run("r", "-e", "lint", "--notest").assert_success()
+    assert not (project.path / ".venv").exists()
+
+    outcome = project.run("r", "-e", "lint", "--notest", "-x", "venv_redirect=true")
+    outcome.assert_failed(code=-2)
+    assert "venv_redirect is true, but tox environment dev lives at" in outcome.out
+
+
+def test_venv_redirect_release_with_parent_work_dir(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": (
+            'work_dir = "../shared-tox"\nenv_list = [ "lint", "dev" ]\nno_package = true\n'
+            '[env.dev]\nenv_dir = "{tox_root}/.venv"\n'
+        ),
+    })
+    shared_tox = project.path.parent / "shared-tox"
+    (project.path / ".venv").write_text(f"{shared_tox / 'lint'}\n", encoding="utf-8")
+
+    project.run("r", "-e", "dev", "--notest").assert_success()
+
+    assert (project.path / ".venv" / "pyvenv.cfg").is_file()

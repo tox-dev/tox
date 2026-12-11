@@ -420,7 +420,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         for directory in (self.env_dir, self.env_tmp_dir, self.env_log_dir):
             self._refuse_link_above(directory)
         if self.env_dir.is_file() and not release_venv_redirect(
-            self.env_dir, lambda target: target.is_relative_to(self.core.get("work_dir", Path))
+            self.env_dir,
+            lambda target: target.is_relative_to(Path(os.path.normpath(self.core.get("work_dir", Path)))),
         ):
             msg = f"{self.env_dir} is a file where this environment should live and not a redirect tox wrote; delete it"
             raise Fail(msg)

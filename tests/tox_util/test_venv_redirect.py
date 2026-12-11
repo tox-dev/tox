@@ -66,6 +66,41 @@ def test_record_env_outside_root_is_absolute(root: Path, tmp_path_factory: pytes
     assert (root / ".venv").read_text(encoding="utf-8") == f"{outside}\n"
 
 
+def test_record_env_escaping_root_via_parent_is_absolute(root: Path) -> None:
+    outside: Final[Path] = root.parent / "outside-dev"
+    unnormalized: Final[Path] = root / ".." / "outside-dev"
+
+    record_venv_redirect(root, unnormalized, lambda _: True)
+
+    redirect: Final[Path] = root / ".venv"
+    assert redirect.read_text(encoding="utf-8") == f"{outside}\n"
+    os.utime(redirect, ns=(1_000_000_000, 1_000_000_000))
+    record_venv_redirect(root, unnormalized, lambda _: True)
+    assert redirect.stat().st_mtime_ns == 1_000_000_000
+
+
+def test_record_env_with_parent_segments_inside_root_is_normalized(root: Path) -> None:
+    record_venv_redirect(root, root / "sub" / ".." / ".tox" / "dev", _is_ours(root))
+
+    assert (root / ".venv").read_text(encoding="utf-8") == ".tox/dev\n"
+
+
+def test_forget_removes_redirect_for_unnormalized_env(root: Path) -> None:
+    redirect: Final[Path] = root / ".venv"
+    redirect.write_text(".tox/dev\n", encoding="utf-8")
+
+    forget_venv_redirect(root, root / "sub" / ".." / ".tox" / "dev")
+
+    assert not redirect.exists()
+
+    outside: Final[Path] = root.parent / "outside-dev"
+    redirect.write_text(f"{outside}\n", encoding="utf-8")
+
+    forget_venv_redirect(root, root / ".." / "outside-dev")
+
+    assert not redirect.exists()
+
+
 @pytest.mark.parametrize(
     "existing",
     [

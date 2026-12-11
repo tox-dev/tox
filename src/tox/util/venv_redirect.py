@@ -36,7 +36,7 @@ def venv_redirect_path(root: Path) -> Path:
     :returns: the path of the redirect file
 
     """
-    return root / _FILE_NAME
+    return Path(os.path.normpath(root / _FILE_NAME))
 
 
 def record_venv_redirect(root: Path, env: Path, is_ours: Callable[[Path], bool]) -> None:
@@ -48,14 +48,18 @@ def record_venv_redirect(root: Path, env: Path, is_ours: Callable[[Path], bool])
 
     """
     file: Final[Path] = root / _FILE_NAME
+    root_norm: Final[Path] = Path(os.path.normpath(root))
+    env_norm: Final[Path] = Path(os.path.normpath(env))
     try:
         with _open_dir(root) as dir_fd:
             # A foreign redirect or directory belongs to the user or another tool.
             if _mode(file, dir_fd) is not None and (
-                (target := _redirect_target(file, dir_fd)) is None or target == env or not is_ours(target)
+                (target := _redirect_target(file, dir_fd)) is None or target == env_norm or not is_ours(target)
             ):
                 return
-            line: Final[str] = env.relative_to(root).as_posix() if env.is_relative_to(root) else str(env)
+            line: Final[str] = (
+                env_norm.relative_to(root_norm).as_posix() if env_norm.is_relative_to(root_norm) else str(env_norm)
+            )
             _write_redirect(file, dir_fd, f"{line}\n")
     except OSError as exc:
         logging.getLogger(__name__).warning("could not point %s at %s: %s", file, env, exc)
@@ -281,16 +285,17 @@ def forget_venv_redirect(root: Path, env: Path) -> None:
 
     """
     file: Final[Path] = root / _FILE_NAME
+    env_norm: Final[Path] = Path(os.path.normpath(env))
     if sys.platform == "win32":  # pragma: win32 cover
         try:
             with _pin_windows_directory(root) as root_handle:
-                _delete_windows_redirect(root_handle, file, lambda target: target == env)
+                _delete_windows_redirect(root_handle, file, lambda target: target == env_norm)
         except (FileNotFoundError, NotADirectoryError):
             pass
         return
     try:
         with _open_dir(root) as dir_fd:
-            if _redirect_target(file, dir_fd) == env:
+            if _redirect_target(file, dir_fd) == env_norm:
                 # PEP 832 rejects an empty redirect, so remove it while the environment is rebuilt.
                 _unlink(file, dir_fd)
     except (FileNotFoundError, NotADirectoryError):  # no root, so no redirect
