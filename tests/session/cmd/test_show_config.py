@@ -93,6 +93,33 @@ def test_show_config_filter_keys(tox_project: ToxProjectCreator) -> None:
 
 
 @pytest.mark.parametrize(
+    ("runner", "settings", "pip_version_check"),
+    [
+        pytest.param("virtualenv", "", "1", id="literal"),
+        pytest.param("{env:TEST_TOX_RUNNER:virtualenv}", "", "1", id="fallback"),
+        pytest.param(
+            "{env:TEST_TOX_RUNNER}",
+            'set_env = { TEST_TOX_RUNNER = "virtualenv", PIP_DISABLE_PIP_VERSION_CHECK = "0" }',
+            "0",
+            id="set_env",
+        ),
+    ],
+)
+def test_show_set_env_after_runner_selection(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, runner: str, settings: str, pip_version_check: str
+) -> None:
+    monkeypatch.delenv("TEST_TOX_RUNNER", raising=False)
+    config = f'[env.py]\npackage = "skip"\nrunner = "{runner}"\n{settings}\n'
+    outcome = tox_project({"tox.toml": config}).run("c", "-e", "py", "-k", "set_env")
+    outcome.assert_success()
+    assert {
+        f"PIP_DISABLE_PIP_VERSION_CHECK={pip_version_check}",
+        "PIP_USER=0",
+        f"VIRTUAL_ENV={outcome.env_conf('py')['env_dir']}",
+    } <= {line.strip() for line in outcome.out.splitlines()}
+
+
+@pytest.mark.parametrize(
     ("value", "expected"),
     [
         pytest.param("env_name", "[testenv:py]\nenv_name = py\n", id="single"),

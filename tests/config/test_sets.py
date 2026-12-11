@@ -65,6 +65,14 @@ def test_package_root_discovery_preserves_explicit_overwrite(tox_ini_conf: ToxIn
     assert core.package_root_for_discovery() == root / "overwritten"
 
 
+def test_invalidate_preserves_explicit_overwrite(conf_builder: ConfBuilder) -> None:
+    config = conf_builder("setting = from file")
+    definition = config.add_config("setting", of_type=str, default="", desc="setting")
+    definition.overwrite("from plugin")
+    definition.invalidate_cache()
+    assert config.get("setting", str) == "from plugin"
+
+
 def test_config_set(conf_builder: ConfBuilder) -> None:
     config_set = conf_builder("set = 1\n 2\n 3")
     config_set.add_config(keys="set", of_type=set[int], default=set(), desc="set")

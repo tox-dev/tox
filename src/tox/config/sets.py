@@ -521,14 +521,29 @@ class EnvConfigSet(ConfigSet):
             return SetEnv(cast("SetEnvRaw", raw), self.name, self.env_name, root)
 
         root = self._conf.core["tox_root"]
-        self.add_config(
+        self._set_env_definition = self.add_config(
             keys=["set_env", "setenv"],
             of_type=SetEnv,
             factory=set_env_factory,
-            default=SetEnv("", self.name, self.env_name, root),
+            default=lambda _conf, _env_name: SetEnv("", self.name, self.env_name, root),
             desc="environment variables to set when running commands in the tox environment",
             post_process=set_env_post_process,
         )
+
+    def configure_set_env_loaders(
+        self,
+        default: Callable[[], Mapping[str, str]],
+        exported: Callable[[], Mapping[str, Callable[[], str]]],
+    ) -> None:
+        """Install the runner's environment variables after any early substitutions.
+
+        :param default: returns default environment variables
+        :param exported: returns the environment variables tox exports
+
+        """
+        self.default_set_env_loader = default
+        self.exported_set_env_loader = exported
+        self._set_env_definition.invalidate_cache()
 
     def set_env_lines(self, chain: list[str]) -> str:
         """Get the ``set_env`` setting as lines, loading it first.
@@ -550,15 +565,12 @@ class EnvConfigSet(ConfigSet):
         """
         # load first: a {env:...} in an environment file name reads this set_env, and the chain would reject that load
         self.load("set_env", chain)
-        loaded: Final[ConfigDynamicDefinition[SetEnv]] = cast(
-            "ConfigDynamicDefinition[SetEnv]", self._defined["set_env"]
-        )
         configured: Final[ConfigDynamicDefinition[SetEnv]] = ConfigDynamicDefinition(
-            loaded.keys,
-            loaded.desc,
+            self._set_env_definition.keys,
+            self._set_env_definition.desc,
             SetEnv,
             SetEnv("", self.name, self.env_name, self._conf.core["tox_root"]),
-            factory=loaded.factory,
+            factory=self._set_env_definition.factory,
         )
         return configured(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name))
 
