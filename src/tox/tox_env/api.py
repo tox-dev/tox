@@ -4,7 +4,6 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "fnmatch",
-    "glob",
     "re",
     "string",
     "tox.config.set_env",
@@ -19,7 +18,6 @@ __lazy_modules__ = [
 ]
 
 import fnmatch
-import glob
 import logging
 import os
 import re
@@ -31,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple, cast
 
 from tox.config.set_env import SetEnv
-from tox.execute.request import ExecuteRequest
+from tox.execute.request import EnvironmentDirectoryPattern, ExecuteRequest
 from tox.report import HandledError
 from tox.util.file_view import ensure_private_path
 from tox.util.path import (
@@ -651,7 +649,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     @property
     def _allow_externals(self) -> list[str]:
-        result: list[str] = [f"{glob.escape(str(i))}{os.sep}*" for i in self._paths]
+        result: list[str] = [EnvironmentDirectoryPattern(str(path)) for path in self._paths]
         result.extend(i.strip() for i in self.conf["allowlist_externals"])
         return result
 

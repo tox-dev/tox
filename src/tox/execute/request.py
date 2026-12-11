@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "glob",
     "pathlib",
     "tox.util.redact",
 ]
 
+import glob
+import os
 import sys
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Self
 
 from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
@@ -30,6 +33,44 @@ class StdinSource(Enum):
     def user_only() -> StdinSource:
         """:returns: ``USER`` if the standard input is tty type else ``OFF``"""
         return StdinSource.USER if sys.stdin.isatty() else StdinSource.OFF
+
+
+class EnvironmentDirectoryPattern(str):  # ruff:ignore[subclass-builtin]  # executors receive glob strings
+    """A glob string for executor plugins that also records the environment directory it came from."""
+
+    __slots__ = ("_directory",)
+
+    _directory: Path
+
+    def __new__(cls, directory: str) -> Self:
+        pattern = super().__new__(cls, f"{glob.escape(directory)}{os.sep}*")
+        pattern._directory = Path(directory)
+        return pattern
+
+    @override
+    def __getnewargs__(self) -> tuple[str]:
+        return (str(self._directory),)
+
+    def contains(self, executable: str | None) -> bool:
+        """:param executable: the path selected for execution, or ``None`` if lookup did not identify it
+
+        :returns: whether the directory containing the executable belongs to this environment directory
+
+        """
+        if executable is None:
+            return False
+        parent = Path(executable).parent
+        if parent == self._directory:
+            return True
+        if not parent.is_relative_to(self._directory):
+            return False
+        # Environment interpreters can be symlinks to a system installation. Check the directory holding the entry.
+        try:
+            return Path(os.path.realpath(parent, strict=True)).is_relative_to(
+                os.path.realpath(self._directory, strict=True)
+            )
+        except OSError:
+            return False
 
 
 class ExecuteRequest:
@@ -119,6 +160,7 @@ def shell_cmd(cmd: Sequence[str]) -> str:
 
 
 __all__ = [
+    "EnvironmentDirectoryPattern",
     "ExecuteRequest",
     "StdinSource",
     "shell_cmd",

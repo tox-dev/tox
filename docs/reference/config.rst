@@ -1354,6 +1354,10 @@ always set regardless of the ``pass_env`` or ``set_env`` configuration and canno
     list ``allowlist_externals=rm`` or ``allowlist_externals=/usr/bin/rm``. If you want to allow all external
     commands you can use ``allowlist_externals=*`` which will match all commands (not recommended).
 
+    tox automatically allows programs in the environment's executable directories. It checks the directory containing
+    the program, so a Python interpreter linked into that directory also qualifies. Programs outside those directories
+    need a matching entry in this setting.
+
 .. conf::
     :keys: labels
     :default: <empty list>
