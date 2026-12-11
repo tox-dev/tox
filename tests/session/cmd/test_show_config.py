@@ -93,6 +93,26 @@ def test_show_config_filter_keys(tox_project: ToxProjectCreator) -> None:
 
 
 @pytest.mark.parametrize(
+    "runner",
+    [
+        pytest.param("virtualenv", id="literal"),
+        pytest.param("{env:TEST_TOX_RUNNER}", id="substitution"),
+    ],
+)
+def test_show_set_env_after_runner_selection(tox_project: ToxProjectCreator, runner: str) -> None:
+    config = (
+        f'[env.py]\npackage = "skip"\nrunner = "{runner}"\n'
+        'set_env = { TEST_TOX_RUNNER = "virtualenv", PIP_DISABLE_PIP_VERSION_CHECK = "0" }\n'
+    )
+    outcome = tox_project({"tox.toml": config}).run("c", "-e", "py", "-k", "set_env")
+    outcome.assert_success()
+    assert "TEST_TOX_RUNNER=virtualenv" in outcome.out
+    assert "PIP_DISABLE_PIP_VERSION_CHECK=0" in outcome.out
+    assert "PIP_USER=0" in outcome.out
+    assert f"VIRTUAL_ENV={outcome.env_conf('py')['env_dir']}" in outcome.out
+
+
+@pytest.mark.parametrize(
     ("value", "expected"),
     [
         pytest.param("env_name", "[testenv:py]\nenv_name = py\n", id="single"),

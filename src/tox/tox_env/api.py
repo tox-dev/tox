@@ -175,8 +175,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             desc="a folder for logging where tox will put logs of tool invocation",
         )
         self.executor.register_conf(self)
-        self.conf.default_set_env_loader = self._default_set_env
-        self.conf.exported_set_env_loader = self._exported_set_env
+        self.conf.configure_set_env_loaders(self._default_set_env, self._exported_set_env)
         self.conf.add_config(
             keys=["platform"],
             of_type=str,
