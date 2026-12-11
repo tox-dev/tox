@@ -1711,35 +1711,29 @@ def _frozen_constraints_toml(freeze_output: bytes) -> str:
     )
 
 
-def test_frozen_constraints_written_as_utf8_lines(tox_project: ToxProjectCreator) -> None:
-    # written in cp1252, the bytes of "â€¨" decode in pip as U+2028, a line break
-    project: Final[ToxProject] = tox_project({
-        "tox.toml": _frozen_constraints_toml("a @ https://host/a.whl?x=\u00e2\u20ac\u00a8\r\nb==1\r\n".encode())
-    })
-    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-
-    project.run("r").assert_success()
-
-    assert (project.path / ".tox" / "py" / "constraints.txt").read_text(encoding="utf-8").splitlines() == [
-        "a @ https://host/a.whl?x=\u00e2\u20ac\u00a8",
-        "b==1",
-    ]
-
-
-def test_frozen_constraints_skip_editables(tox_project: ToxProjectCreator) -> None:
-    # pip fails with "Editable requirements are not allowed as constraints" on a -e line in the constraints file
-    freeze_output: Final[bytes] = (
-        b"a==1\n# Editable install with no version control (b==0.1)\n-e /path/to/b\n-e git+https://host/c.git@0#egg=c\n"
-    )
+@pytest.mark.parametrize(
+    ("freeze_output", "expected"),
+    [
+        # Written in cp1252, the bytes of "â€¨" decode in pip as U+2028, a line break.
+        pytest.param(
+            "a @ https://host/a.whl?x=\u00e2\u20ac\u00a8\r\nb==1\r\n".encode(),
+            ["a @ https://host/a.whl?x=\u00e2\u20ac\u00a8", "b==1"],
+            id="utf8",
+        ),
+        pytest.param(
+            b"a==1\n# Editable install with no version control (b==0.1)\n-e /path/to/b\n-e git+https://host/c.git@0#egg=c\n",
+            ["a==1", "# Editable install with no version control (b==0.1)"],
+            id="editables",
+        ),
+    ],
+)
+def test_frozen_constraints_file(tox_project: ToxProjectCreator, freeze_output: bytes, expected: list[str]) -> None:
     project: Final[ToxProject] = tox_project({"tox.toml": _frozen_constraints_toml(freeze_output)})
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
     project.run("r").assert_success()
 
-    assert (project.path / ".tox" / "py" / "constraints.txt").read_text(encoding="utf-8").splitlines() == [
-        "a==1",
-        "# Editable install with no version control (b==0.1)",
-    ]
+    assert (project.path / ".tox" / "py" / "constraints.txt").read_text(encoding="utf-8").splitlines() == expected
 
 
 @pytest.mark.parametrize(

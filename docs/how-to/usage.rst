@@ -958,7 +958,7 @@ on the specifications in ``deps``. These constraints are then passed to pip duri
 error when package dependencies conflict with test dependencies.
 
 For stronger guarantees, set ``use_frozen_constraints = true`` to generate constraints from the exact installed versions
-(via ``pip freeze``). This catches incompatibilities with any previously installed dependency.
+(via ``pip freeze``). Editable installs such as ``-e ../lib`` are omitted because pip cannot use them as constraints.
 
 .. note::
 
