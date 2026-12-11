@@ -241,8 +241,7 @@ class Python(ToxEnv, ABC):
         self.conf.add_constant("py_debug", "is a debug build", value=self.py_debug)
 
     def _anchor_base_python(self, entry: str) -> str:
-        # a relative interpreter path with a directory part, such as ``tools/python``, names a file of the project
-        if Path(entry).anchor or not any(sep in entry for sep in ("/", os.sep)):
+        if Path(entry).is_absolute() or not os.path.split(entry)[0]:
             return entry
         return str(self.core.get("tox_root", Path) / entry)
 
