@@ -51,7 +51,7 @@ from tox.util.graph import stable_topological_sort
 from tox.util.path import ensure_private_work_dir
 from tox.util.spinner import MISS_DURATION, Spinner
 from tox.util.typing_compat import override
-from tox.util.venv_redirect import record_venv_redirect, venv_redirect_path
+from tox.util.venv_redirect import normalize_venv_path, record_venv_redirect, venv_redirect_path
 
 from .single import ToxEnvRunResult, run_one
 
@@ -316,7 +316,7 @@ def execute(  # keeps the signature
 
 def _venv_redirect_enabled(state: State, env_dirs: dict[str, Path]) -> bool:
     redirect = venv_redirect_path(state.conf.core.get("tox_root", Path))
-    at_redirect = [name for name, env_dir in env_dirs.items() if env_dir == redirect]
+    at_redirect = [name for name, env_dir in env_dirs.items() if normalize_venv_path(env_dir) == redirect]
     if (setting := state.conf.core.get_optional("venv_redirect", bool)) is None:
         return not at_redirect  # unset: an environment living at .venv is the project's .venv
     if setting and at_redirect:
@@ -329,7 +329,7 @@ def _venv_redirect_enabled(state: State, env_dirs: dict[str, Path]) -> bool:
 
 
 def _env_dirs(state: State) -> dict[str, Path]:
-    return {name: Path(os.path.normpath(state.envs[name].env_dir)) for name in state.envs.iter(only_active=False)}
+    return {name: state.envs[name].env_dir for name in state.envs.iter(only_active=False)}
 
 
 class _ToxSpinner(Spinner):
@@ -663,7 +663,8 @@ def _record_venv_redirect(state: State) -> None:
     if not _venv_redirect_enabled(state, env_dirs) or (target := _venv_redirect_target(state, env_dirs)) is None:
         return
     core = state.conf.core
-    work_dir, ours = Path(os.path.normpath(core.get("work_dir", Path))), set(env_dirs.values())
+    work_dir = normalize_venv_path(core.get("work_dir", Path))
+    ours = {normalize_venv_path(path) for path in env_dirs.values()}
     record_venv_redirect(core.get("tox_root", Path), target, lambda path: path in ours or path.is_relative_to(work_dir))
 
 

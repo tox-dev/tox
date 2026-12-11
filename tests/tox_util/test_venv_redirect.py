@@ -67,13 +67,13 @@ def test_record_env_outside_root_is_absolute(root: Path, tmp_path_factory: pytes
 
 
 def test_record_env_escaping_root_via_parent_is_absolute(root: Path) -> None:
-    outside: Final[Path] = root.parent / "outside-dev"
     unnormalized: Final[Path] = root / ".." / "outside-dev"
 
+    redirect: Final[Path] = root / ".venv"
+    redirect.write_text("../outside-dev\n", encoding="utf-8")
     record_venv_redirect(root, unnormalized, lambda _: True)
 
-    redirect: Final[Path] = root / ".venv"
-    assert redirect.read_text(encoding="utf-8") == f"{outside}\n"
+    assert redirect.read_text(encoding="utf-8") == f"{root.parent / 'outside-dev'}\n"
     os.utime(redirect, ns=(1_000_000_000, 1_000_000_000))
     record_venv_redirect(root, unnormalized, lambda _: True)
     assert redirect.stat().st_mtime_ns == 1_000_000_000
@@ -85,18 +85,18 @@ def test_record_env_with_parent_segments_inside_root_is_normalized(root: Path) -
     assert (root / ".venv").read_text(encoding="utf-8") == ".tox/dev\n"
 
 
-def test_forget_removes_redirect_for_unnormalized_env(root: Path) -> None:
+@pytest.mark.parametrize(
+    ("env", "line"),
+    [
+        pytest.param("sub/../.tox/dev", ".tox/dev", id="inside"),
+        pytest.param("../outside-dev", "../outside-dev", id="outside"),
+    ],
+)
+def test_forget_removes_redirect_for_unnormalized_env(root: Path, env: str, line: str) -> None:
     redirect: Final[Path] = root / ".venv"
-    redirect.write_text(".tox/dev\n", encoding="utf-8")
+    redirect.write_text(f"{line}\n", encoding="utf-8")
 
-    forget_venv_redirect(root, root / "sub" / ".." / ".tox" / "dev")
-
-    assert not redirect.exists()
-
-    outside: Final[Path] = root.parent / "outside-dev"
-    redirect.write_text(f"{outside}\n", encoding="utf-8")
-
-    forget_venv_redirect(root, root / ".." / "outside-dev")
+    forget_venv_redirect(root, root / env)
 
     assert not redirect.exists()
 
@@ -123,6 +123,7 @@ def test_record_replaces_own_redirect(root: Path, existing: str) -> None:
     [
         pytest.param("../shared\n", id="foreign"),
         pytest.param("", id="empty"),
+        pytest.param(".tox/../.tox/invalid\0", id="invalid_path"),
         pytest.param("\n", id="newline_only"),
         pytest.param(".tox/../../escape\n", id="escapes_work_dir"),
     ],

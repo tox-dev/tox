@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -261,3 +262,18 @@ def test_venv_redirect_release_with_parent_work_dir(tox_project: ToxProjectCreat
     project.run("r", "-e", "dev", "--notest").assert_success()
 
     assert (project.path / ".venv" / "pyvenv.cfg").is_file()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX parent traversal through a symlink")
+def test_venv_redirect_external_env_after_link_parent(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    (tmp_path / "target" / "child").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "target" / "child", target_is_directory=True)
+    project = tox_project({
+        "tox.toml": f'env_list = [ "lint", "dev" ]\nno_package = true\n[env.dev]\nenv_dir = "{tmp_path}/link/../dev"\n',
+    })
+    (tmp_path / "target" / "dev").mkdir()
+    (tmp_path / "target" / "dev" / "pyvenv.cfg").touch()
+
+    project.run("r", "-e", "lint", "--notest").assert_success()
+
+    assert _redirect(project) == f"{tmp_path / 'target' / 'dev'}\n"

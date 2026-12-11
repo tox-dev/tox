@@ -36,7 +36,26 @@ def venv_redirect_path(root: Path) -> Path:
     :returns: the path of the redirect file
 
     """
-    return Path(os.path.normpath(root / _FILE_NAME))
+    return normalize_venv_path(root) / _FILE_NAME
+
+
+def normalize_venv_path(path: Path) -> Path:
+    """Normalize parent segments using the directory they traverse.
+
+    :param path: the environment or project path
+
+    :returns: the normalized path
+
+    """
+    if ".." not in path.parts:
+        return path
+    plain = Path(os.path.normpath(path))
+    if sys.platform != "win32":  # pragma: win32 no cover
+        # On POSIX a parent segment following a symlink is relative to the link's destination.
+        resolved = Path(os.path.realpath(path))
+        if os.path.realpath(plain) != str(resolved):
+            return resolved
+    return plain
 
 
 def record_venv_redirect(root: Path, env: Path, is_ours: Callable[[Path], bool]) -> None:
@@ -48,18 +67,18 @@ def record_venv_redirect(root: Path, env: Path, is_ours: Callable[[Path], bool])
 
     """
     file: Final[Path] = root / _FILE_NAME
-    root_norm: Final[Path] = Path(os.path.normpath(root))
-    env_norm: Final[Path] = Path(os.path.normpath(env))
+    root = normalize_venv_path(root)
+    env = normalize_venv_path(env)
+    line = env.relative_to(root).as_posix() if env.is_relative_to(root) else str(env)
     try:
-        with _open_dir(root) as dir_fd:
+        with _open_dir(file.parent) as dir_fd:
             # A foreign redirect or directory belongs to the user or another tool.
             if _mode(file, dir_fd) is not None and (
-                (target := _redirect_target(file, dir_fd)) is None or target == env_norm or not is_ours(target)
+                (existing := _redirect_line(file, dir_fd)) is None
+                or existing == line
+                or not is_ours(normalize_venv_path(file.parent / existing))
             ):
                 return
-            line: Final[str] = (
-                env_norm.relative_to(root_norm).as_posix() if env_norm.is_relative_to(root_norm) else str(env_norm)
-            )
             _write_redirect(file, dir_fd, f"{line}\n")
     except OSError as exc:
         logging.getLogger(__name__).warning("could not point %s at %s: %s", file, env, exc)
@@ -92,12 +111,12 @@ def _mode(file: Path, dir_fd: int) -> int | None:
         return None
 
 
-def _redirect_target(file: Path, dir_fd: int) -> Path | None:
+def _redirect_line(file: Path, dir_fd: int) -> str | None:
     if (mode := _mode(file, dir_fd)) is None or not stat.S_ISREG(mode):
         return None
     try:
         with _open(file, dir_fd) as handler:
-            return Path(os.path.normpath(file.parent / handler.read().removesuffix("\n")))
+            return _read_redirect_line(handler)
     except (OSError, UnicodeDecodeError):  # not a redirect file tox can read, so not one tox wrote
         return None
 
@@ -136,6 +155,11 @@ def _write_redirect(file: Path, dir_fd: int, text: str) -> None:
     finally:
         with suppress(FileNotFoundError):
             os.unlink(name, dir_fd=dir_fd)
+
+
+def _read_redirect_line(reader: IO[str]) -> str | None:
+    line = reader.read().removesuffix("\n")
+    return None if "\0" in line else line
 
 
 if sys.platform == "win32":  # pragma: win32 cover
@@ -285,17 +309,17 @@ def forget_venv_redirect(root: Path, env: Path) -> None:
 
     """
     file: Final[Path] = root / _FILE_NAME
-    env_norm: Final[Path] = Path(os.path.normpath(env))
+    env = normalize_venv_path(env)
     if sys.platform == "win32":  # pragma: win32 cover
         try:
             with _pin_windows_directory(root) as root_handle:
-                _delete_windows_redirect(root_handle, file, lambda target: target == env_norm)
+                _delete_windows_redirect(root_handle, file, lambda target: target == env)
         except (FileNotFoundError, NotADirectoryError):
             pass
         return
     try:
         with _open_dir(root) as dir_fd:
-            if _redirect_target(file, dir_fd) == env_norm:
+            if (line := _redirect_line(file, dir_fd)) is not None and normalize_venv_path(root / line) == env:
                 # PEP 832 rejects an empty redirect, so remove it while the environment is rebuilt.
                 _unlink(file, dir_fd)
     except (FileNotFoundError, NotADirectoryError):  # no root, so no redirect
@@ -343,10 +367,10 @@ if sys.platform == "win32":  # pragma: win32 cover
             ) or info.file_attributes & (0x400 | 0x10):
                 return False
             try:
-                target: Final[Path] = Path(os.path.normpath(file.parent / reader.read().removesuffix("\n")))
+                line = _read_redirect_line(reader)
             except (OSError, UnicodeDecodeError):
                 return False
-            if not is_ours(target):
+            if line is None or not is_ours(normalize_venv_path(file.parent / line)):
                 return False
             # PEP 832 rejects an empty redirect, so remove it while the environment is rebuilt.
             disposition: Final[wintypes.BYTE] = wintypes.BYTE(1)
@@ -371,7 +395,7 @@ def release_venv_redirect(path: Path, is_ours: Callable[[Path], bool]) -> bool:
             with _pin_windows_directory(path.parent) as root_handle:
                 return _delete_windows_redirect(root_handle, path, is_ours)
         with _open_dir(path.parent) as dir_fd:
-            if (target := _redirect_target(path, dir_fd)) is None or not is_ours(target):
+            if (line := _redirect_line(path, dir_fd)) is None or not is_ours(normalize_venv_path(path.parent / line)):
                 return False
             _unlink(path, dir_fd)
     except (FileNotFoundError, NotADirectoryError):  # no directory, so no redirect
@@ -381,6 +405,7 @@ def release_venv_redirect(path: Path, is_ours: Callable[[Path], bool]) -> bool:
 
 __all__ = [
     "forget_venv_redirect",
+    "normalize_venv_path",
     "record_venv_redirect",
     "release_venv_redirect",
     "venv_redirect_path",
