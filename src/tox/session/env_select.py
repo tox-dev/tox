@@ -144,39 +144,6 @@ class _CliEnvAction(argparse.Action):
             setattr(namespace, self.dest, new)
 
 
-class _CliLabelsAction(argparse._StoreAction):  # ruff:ignore[private-member-access]  # argparse has no public class
-    @override
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: Any,
-        option_string: str | None = None,
-    ) -> None:
-        # argparse rejects -f next to -m, so a set value is a default from TOX_FACTORS or the user config
-        if getattr(namespace, "factors", None):
-            namespace.factors = []
-        super().__call__(parser, namespace, values, option_string)
-
-
-class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
-    @override
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: Any,
-        option_string: str | None = None,
-    ) -> None:
-        # argparse rejects -m next to -f, so a set value is a default from TOX_LABELS or the user config
-        if getattr(namespace, "labels", None):
-            namespace.labels = []
-        # the first -f replaces the default from TOX_FACTORS or the user config instead of appending to it
-        if getattr(namespace, self.dest, None) is self.default:
-            setattr(namespace, self.dest, [])
-        super().__call__(parser, namespace, values, option_string)
-
-
 class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
     """The user's selection of tox test environments via ``-e`` or ``env_list`` config.
 
@@ -278,6 +245,39 @@ def _env_completer(
         return []
     else:
         return ["ALL", *conf]
+
+
+class _CliLabelsAction(argparse._StoreAction):  # ruff:ignore[private-member-access]  # argparse has no public class
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        # argparse rejects -f next to -m, so a set value is a default from TOX_FACTORS or the user config
+        if getattr(namespace, "factors", None):
+            namespace.factors = []
+        super().__call__(parser, namespace, values, option_string)
+
+
+class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        # argparse rejects -m next to -f, so a set value is a default from TOX_LABELS or the user config
+        if getattr(namespace, "labels", None):
+            namespace.labels = []
+        # the first -f replaces the default from TOX_FACTORS or the user config instead of appending to it
+        if getattr(namespace, self.dest, None) is self.default:
+            setattr(namespace, self.dest, [])
+        super().__call__(parser, namespace, values, option_string)
 
 
 _DEFAULT_ENV: Final[str] = "py"  #: run when no environment is selected
