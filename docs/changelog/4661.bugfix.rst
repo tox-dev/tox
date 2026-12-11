@@ -1,1 +1,2 @@
-Recreate a virtual environment that was moved or copied to another path, instead of reusing it with console scripts that still point at the old interpreter.
+Recreate a virtual environment that was moved or copied to another path, instead of reusing it with console scripts that
+still point at the old interpreter.
