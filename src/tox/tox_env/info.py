@@ -46,6 +46,18 @@ class Info:
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(path={self._path})"
 
+    def has(self, section: str, sub_section: str) -> bool:
+        """Check for a cached entry without updating it.
+
+        :param section: the primary key
+        :param sub_section: the secondary key
+
+        :returns: whether the entry exists
+
+        """
+        entries = self._content.get(section)
+        return isinstance(entries, dict) and sub_section in entries
+
     @contextmanager
     def compare(
         self,

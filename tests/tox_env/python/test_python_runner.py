@@ -467,6 +467,21 @@ def test_dependency_groups_install(
     assert install_calls(files) == [("py", "install_dependency-groups", [*pip_install, *requirements])]
 
 
+def test_recreate_after_removing_last_dependency_group(tox_project: ToxProjectCreator) -> None:
+    config = '[env_run_base]\npackage = "skip"\ndependency_groups = ["test"]\n'
+    project = tox_project({
+        "tox.toml": config,
+        "pyproject.toml": '[dependency-groups]\ntest = ["example-package"]\n',
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "tox.toml").write_text(config.replace('["test"]', "[]"), encoding="utf-8")
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "recreate env because dependencies removed: example-package" in result.out
+
+
 @pytest.mark.parametrize(
     ("project_name", "requirement_name", "extra_name", "requested_extra"),
     [

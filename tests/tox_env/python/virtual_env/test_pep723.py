@@ -35,6 +35,18 @@ def _tox_ini(extra: str = "") -> str:
     return "\n".join([*lines, ""])
 
 
+def test_pep723_recreates_after_removing_last_dependency(tox_project: ToxProjectCreator) -> None:
+    script = '# /// script\n# dependencies = ["example-package"]\n# ///\nprint("ok")\n'
+    project = tox_project({"tox.ini": _tox_ini(), "check.py": script})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "-e", "check", "--discover", sys.executable).assert_success()
+
+    (project.path / "check.py").write_text(script.replace('["example-package"]', "[]"), encoding="utf-8")
+    result = project.run("r", "-e", "check", "--discover", sys.executable)
+    result.assert_success()
+    assert "recreate env because requirements removed: example-package" in result.out
+
+
 def test_no_deps_when_only_requires_python(tox_project: ToxProjectCreator) -> None:
     script = f'# /// script\n# requires-python = ">={_py_ver()}"\n# ///\nprint("ok")\n'
     result, execute_calls = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})

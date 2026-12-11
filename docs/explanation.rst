@@ -317,7 +317,8 @@ the file:
 
 The ``virtualenv-pep-723`` runner reads this metadata so that a tox environment needs only a ``runner`` and ``script``
 key — no ``deps`` or ``base_python`` duplication. Both ``requires-python`` and ``dependencies`` are optional per the PEP
-723 spec; omitting ``requires-python`` uses the host Python, and omitting ``dependencies`` installs nothing.
+723 spec; omitting ``requires-python`` uses the host Python, and omitting ``dependencies`` installs nothing. Removing
+the last dependency from a previously used script recreates its environment on the next run.
 
 Before installing, tox checks that ``dependencies`` is a list of valid :PEP:`508` requirement strings. Invalid entries
 fail before tox passes the dependencies to pip. ``--skip-env-install`` bypasses installation and this check.
