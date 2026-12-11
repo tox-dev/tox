@@ -2637,8 +2637,9 @@ Set a CLI option's default with ``TOX_<option>``. For example, ``TOX_WORK_DIR`` 
 explicit ``--workdir`` flag takes precedence. ``TOX_OVERRIDE`` sets the ``--override`` option. For options accepting
 more than one argument, use ``;`` to separate the values.
 
-An explicit ``-e`` takes precedence over ``TOX_LABELS`` and ``TOX_FACTORS`` and over ``labels`` and ``factors`` in the
-user configuration file. For example, ``TOX_LABELS=check tox -e docs`` runs only ``docs``.
+An explicit ``-e``, ``-m`` or ``-f`` takes precedence over ``TOX_LABELS`` and ``TOX_FACTORS`` and over ``labels`` and
+``factors`` in the user configuration file. For example, ``TOX_LABELS=check tox -e docs`` runs only ``docs`` and
+``TOX_FACTORS=py313 tox -f lint`` runs only the environments with the ``lint`` factor.
 
 Relative ``TOX_INSTALL_PKG`` and user configuration ``install_pkg`` defaults are resolved from the invocation directory,
 like an explicit ``--installpkg`` path.
