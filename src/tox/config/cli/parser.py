@@ -569,6 +569,24 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
         return None
 
 
+def _completing_path(value: str) -> Path:
+    """Convert a ``-c``/``--conf``/``--root`` value, expanding ``~`` and ``$VAR`` only while completing.
+
+    The shell expands those before tox runs, but not in ``COMP_LINE``. One ``expanduser`` plus one ``expandvars``
+    pass matches that. A value that is empty or still contains ``~`` or ``$`` becomes a missing absolute path, so
+    completion does not open a relative ``./~`` or ``./$VAR`` directory. The word under the cursor is not parsed as a
+    finished value, and execution leaves the text unchanged.
+
+    """
+    if "_ARGCOMPLETE" not in os.environ:
+        return Path(value)
+    # Path.expanduser("") is "." and Path.expanduser("~nosuch") raises. os.path leaves both for the check below.
+    expanded = os.path.expandvars(os.path.expanduser(value))  # ruff:ignore[os-path-expanduser]
+    if not expanded or expanded.startswith("~") or "$" in expanded:
+        return Path(Path.cwd().anchor) / "tox-completion-unexpanded"
+    return Path(expanded)
+
+
 def _add_core_arguments(parser: ArgumentParser) -> None:
     _add_color_flags(parser)
     _add_verbosity_flags(parser)
@@ -587,7 +605,7 @@ def _add_core_arguments(parser: ArgumentParser) -> None:
         dest="config_file",
         metavar="file",
         default=None,
-        type=Path,
+        type=_completing_path,
         of_type=Path | None,
         help="configuration file/folder for tox (if not specified will discover one)",
     )
@@ -605,7 +623,7 @@ def _add_core_arguments(parser: ArgumentParser) -> None:
         dest="root_dir",
         metavar="dir",
         default=None,
-        type=Path,
+        type=_completing_path,
         of_type=Path | None,
         help="project root directory (if not specified will be the folder of the config file)",
     )

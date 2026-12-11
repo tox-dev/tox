@@ -64,70 +64,14 @@ def _completion_args(args: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
         return args, ""
     if "COMP_LINE" not in os.environ or "COMP_POINT" not in os.environ:
         raise SystemExit(0)
-    point: Final[int] = int(os.environ["COMP_POINT"])
-    _, current, _, words, _ = lexers.split_line(os.environ["COMP_LINE"], point)
-    skip: Final[int] = int(os.environ["_ARGCOMPLETE"])
-    # Words before the cursor. The word under the cursor stays as typed.
-    completed: Final[list[str]] = words[skip:]
-    original: Final[list[str]] = list(completed)
-    _expand_completion_selectors(completed)
-    typed: Final[list[str]] = list(completed)
+    _, current, _, words, _ = lexers.split_line(os.environ["COMP_LINE"], int(os.environ["COMP_POINT"]))
+    typed: Final[list[str]] = words[int(os.environ["_ARGCOMPLETE"]) :]
     if current.startswith("--"):
         if "=" in current:
             typed.append(current.split("=", 1)[0])
     elif current.startswith("-"):
         typed.append(current[:2])
-    if completed != original:
-        # argcomplete reads COMP_LINE again for _env_completer, so the expanded words have to be there too.
-        _rewrite_completion_line(words[:skip], completed, current, point)
     return tuple(typed), current
-
-
-def _rewrite_completion_line(prefix: list[str], completed: list[str], current: str, point: int) -> None:
-    import shlex  # ruff:ignore[import-outside-top-level]  # used only while completing
-
-    parts: Final[list[str]] = [*prefix, *completed]
-    if current:
-        parts.append(current)
-        rewritten = " ".join(shlex.quote(part) for part in parts)
-    else:
-        rewritten = " ".join(shlex.quote(part) for part in parts) + " "
-    os.environ["COMP_LINE"] = rewritten + os.environ["COMP_LINE"][point:]
-    os.environ["COMP_POINT"] = str(len(rewritten))
-
-
-def _expand_completion_selectors(typed: list[str]) -> None:
-    expect_value = False
-    for index, word in enumerate(typed):
-        if word == "--":
-            return
-        if expect_value:
-            typed[index] = _expand_completion_value(word)
-            expect_value = False
-            continue
-        joined = _expand_joined_selector(word)
-        if joined is not None:
-            typed[index] = joined
-        elif word in {"-c", "--conf", "--root"}:
-            expect_value = True
-
-
-def _expand_joined_selector(word: str) -> str | None:
-    for prefix in ("--conf=", "--root=", "-c="):
-        if word.startswith(prefix):
-            return prefix + _expand_completion_value(word[len(prefix) :])
-    if word.startswith("-c") and word != "-c":
-        return "-c" + _expand_completion_value(word[2:])
-    return None
-
-
-def _expand_completion_value(value: str) -> str:
-    # Path.expanduser("") is "." and Path.expanduser("~nosuch") raises. os.path leaves both for the check below.
-    expanded = os.path.expandvars(os.path.expanduser(value))  # ruff:ignore[os-path-expanduser]
-    if not expanded or expanded.startswith("~") or "$" in expanded:
-        # A missing absolute path: discover_source raises instead of reading ./~ or ./${VAR}.
-        return str(Path(Path.cwd().anchor) / "tox-completion-unexpanded")
-    return expanded
 
 
 def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptions:

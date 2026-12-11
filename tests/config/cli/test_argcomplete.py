@@ -169,7 +169,11 @@ def test_argcomplete_environment_candidates_from_typed_config(
 class _CompletionFinder(argcomplete.CompletionFinder):
     @override
     def _init_debug_stream(self) -> None:
-        # CompletionFinder otherwise opens file descriptor 9, which pytest does not provide.
+        # The base method does os.fdopen(9). Pytest may keep the saved stderr on that descriptor, and replacing the
+        # stream closes it, which kills the process with "lost sys.stderr" on the next test.
+        stream = argcomplete_io.debug_stream
+        if stream is not None and not getattr(stream, "closed", False):
+            return
         argcomplete_io.debug_stream = StringIO()
 
 
