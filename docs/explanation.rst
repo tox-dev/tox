@@ -789,7 +789,8 @@ for environment creation from the one tox imports. When non-empty, tox:
 
 The bootstrap is cached in ``.virtualenv-bootstrap/`` under :ref:`work_dir` and keyed by a hash of the spec string, so
 different specs get separate environments. A file lock protects against concurrent bootstrap creation (relevant in
-parallel mode). Once bootstrapped, subsequent runs skip directly to step 3.
+parallel mode). Subsequent runs reuse the bootstrap if its virtualenv version still matches and the module is present.
+If the module has been removed, tox rebuilds the bootstrap before creating the environment.
 
 Before reusing or creating a bootstrap, tox checks that the cache parent resolves within :ref:`work_dir`. A symlink or
 Windows junction pointing outside it stops the bootstrap.
