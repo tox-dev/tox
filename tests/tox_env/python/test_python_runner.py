@@ -1016,6 +1016,52 @@ def test_resolve_extras_static_dynamic_optional_deps_without_extras(tmp_path: Pa
     assert resolve_extras_static(tmp_path, set()) == [Requirement("first>=1")]
 
 
+@pytest.mark.parametrize(
+    ("project", "extras", "expected"),
+    [
+        pytest.param(
+            '[project]\nname = "demo-pkg"\ndependencies = ["demo-pkg==1.0"]',
+            set(),
+            ["demo-pkg==1.0"],
+            id="versioned-self-reference-in-dependencies",
+        ),
+        pytest.param(
+            '[project]\nname = "demo-pkg"\n[project.optional-dependencies]\n'
+            "pinned = [\"demo-pkg==1.0; python_version >= '3.10'\"]",
+            {"pinned"},
+            ['demo-pkg==1.0; python_version >= "3.10"'],
+            id="versioned-self-reference-in-extra",
+        ),
+        pytest.param(
+            '[project]\nname = "demo-pkg"\n[project.optional-dependencies]\n'
+            'pinned = ["Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"]',
+            {"pinned"},
+            ["Demo_Pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=abc"],
+            id="url-self-reference-in-extra",
+        ),
+        pytest.param(
+            '[project]\nname = "demo-pkg"\n[project.optional-dependencies]\n'
+            'dev = ["first>=1"]\npinned = ["demo-pkg[dev]==1.0"]',
+            {"pinned"},
+            ["demo-pkg[dev]==1.0"],
+            id="versioned-self-reference-with-extra",
+        ),
+        pytest.param(
+            '[project]\nname = "demo-pkg"\n[project.optional-dependencies]\nplain = ["demo-pkg"]',
+            {"plain"},
+            [],
+            id="bare-self-reference-still-dropped",
+        ),
+    ],
+)
+def test_resolve_extras_static_keeps_release_of_project(
+    tmp_path: Path, project: str, extras: set[str], expected: list[str]
+) -> None:
+    """A requirement on the project itself with a version or URL names a release, not the checkout (#4597)."""
+    (tmp_path / "pyproject.toml").write_text(project)
+    assert [str(requirement) for requirement in resolve_extras_static(tmp_path, extras) or []] == expected
+
+
 # kept after test-pruning defense (do not re-nominate): making VenvCmdBuilder.load_deps_for_env return []
 # fails only this test across the whole suite, nothing end-to-end covers the sdist-metadata delegation
 def test_cmd_builder_load_deps_for_env(mocker: MockerFixture) -> None:

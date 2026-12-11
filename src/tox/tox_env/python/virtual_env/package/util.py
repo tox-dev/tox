@@ -93,7 +93,10 @@ def dependencies_with_extras_from_markers(
             for extra, via in ordered_todo:
                 if extra not in extra_markers:
                     continue
-                if canonicalize_name(req.name) == normalized_package_name:
+                if canonicalize_name(req.name) == normalized_package_name and not req.specifier and not req.url:
+                    # a bare self-reference names the checkout, so only its extras expand; a version or URL names a
+                    # release of the project instead, so the installer has to provide it (see #4597 for the same rule
+                    # in dependency groups)
                     nested = via | {req.marker} if req.marker is not None else via
                     new_extras.update((canonicalize_name(extra_name), nested) for extra_name in req.extras)
                 else:
