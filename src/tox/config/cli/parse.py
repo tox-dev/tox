@@ -40,7 +40,7 @@ def get_options(*args: str) -> Options:
     """
     completion_current: str | None = None
     if "_ARGCOMPLETE" in os.environ:
-        args, completion_current = _completion_args(args)
+        args, completion_current = _completion_args()
     pos_args: tuple[str, ...] | None = None
     try:  # remove positional arguments passed to parser if specified, they are pulled directly from sys.argv
         pos_arg_at = args.index("--")
@@ -57,7 +57,7 @@ def get_options(*args: str) -> Options:
     return Options(parsed, pos_args, source, cmd_handlers, log_handler)
 
 
-def _completion_args(args: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
+def _completion_args() -> tuple[tuple[str, ...], str]:
     try:
         from argcomplete import lexers  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
     except ImportError:
