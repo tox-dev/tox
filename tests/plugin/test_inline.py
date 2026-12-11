@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from tox.config.cli.parser import ToxParser
     from tox.config.sets import ConfigSet
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
@@ -186,6 +186,48 @@ def test_inline_help_invalid_conf_loads_project_plugin(
     result: Final[ToxRunOutcome] = project.run("--help", "-c", str(project.path / conf), from_cwd=cwd)
 
     assert (result.code, "--magic" in result.out) == (0, True), repr(result)
+
+
+def test_toxfile_imports_prefer_standard_library_over_project_files(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delitem(sys.modules, "colorsys", raising=False)
+    monkeypatch.delitem(sys.modules, "toxfile_helper", raising=False)
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": "[env.docs]\npackage = 'skip'\n",
+        "colorsys.py": "from pathlib import Path\nPath(__file__).with_name('shadowed').write_text('yes')\n",
+        "toxfile_helper.py": "VALUE = 'helper'\n",
+        "toxfile.py": """
+            import colorsys
+            from pathlib import Path
+
+            import toxfile_helper
+
+            Path(__file__).with_name("imported").write_text(f"{colorsys.__file__}|{toxfile_helper.VALUE}")
+        """,
+    })
+
+    project.run("l").assert_success()
+
+    colorsys_file, helper_value = (project.path / "imported").read_text().split("|")
+    assert Path(colorsys_file).parent != project.path
+    assert helper_value == "helper"
+    assert not (project.path / "shadowed").exists()
+
+
+def test_toxfile_load_restores_only_its_own_path_entry(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": "[env.docs]\npackage = 'skip'\n",
+        "toxfile.py": "import sys\nsys.path.insert(0, 'added-by-toxfile')\n",
+    })
+
+    project.run("l").assert_success()
+
+    assert sys.path[0] == "added-by-toxfile"
+    assert str(project.path) not in sys.path
 
 
 def test_toxfile_unknown_hook_skipped(tox_project: ToxProjectCreator) -> None:

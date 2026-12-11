@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-__lazy_modules__ = ["importlib"]
+__lazy_modules__ = ["importlib.util"]
 
-import importlib
+import importlib.util
 import sys
 from typing import TYPE_CHECKING
 
@@ -29,16 +29,24 @@ def load_inline(path: Path) -> ModuleType | None:
 
 
 def _load_plugin(path: Path) -> ModuleType:
-    in_folder = path.parent
     module_name = path.stem
-
-    sys.path.insert(0, str(in_folder))
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:  # pragma: no cover  # a .py file always has a source loader
+        msg = f"cannot load {path}"
+        raise ImportError(msg)
+    module = importlib.util.module_from_spec(spec)
+    in_folder = str(path.parent)
+    # last on the path, so the standard library and installed modules win over same-named files next to the toxfile
+    sys.path.append(in_folder)
+    sys.modules[module_name] = module
     try:
-        if module_name in sys.modules:
-            del sys.modules[module_name]  # pragma: no cover  # untested error path
-        return importlib.import_module(module_name)
+        spec.loader.exec_module(module)
+    except BaseException:
+        del sys.modules[module_name]
+        raise
     finally:
-        del sys.path[0]
+        del sys.path[len(sys.path) - 1 - sys.path[::-1].index(in_folder)]
+    return module
 
 
 __all__ = [
