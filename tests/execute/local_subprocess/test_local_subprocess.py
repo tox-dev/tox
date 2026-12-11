@@ -1000,42 +1000,85 @@ def test_read_via_thread_drain_no_data() -> None:
     assert len(data_received) == 0
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
-def test_allow_list_long_relative_path_rejected(tmp_path: Path, mocker: MockerFixture) -> None:
-    cwd: Final[Path] = tmp_path / "p"
-    tool: Final[Path] = cwd / "checks" / "tool"
-    tool.parent.mkdir(parents=True)
-    tool.write_text("#!/bin/sh\necho ran\n")
-    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
-    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "tool")
-
-    popen: Final[MockType] = mocker.patch.object(execute, "Popen", autospec=True)
-    request: Final[ExecuteRequest] = ExecuteRequest(
-        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["checks/lint"]
+@pytest.fixture
+def relative_program(tmp_path: Path, mocker: MockerFixture) -> LocalSubProcessExecuteInstance:
+    path = tmp_path / "checks" / "tool"
+    path.parent.mkdir()
+    path.touch()
+    request = ExecuteRequest(
+        cmd=["checks/tool", "--version"],
+        cwd=tmp_path,
+        env={"PATH": ""},
+        stdin=StdinSource.OFF,
+        run_id="",
+        allow=[str(path)],
     )
-    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
-        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
-    )
-
-    with pytest.raises(Fail, match="is not allowed, use allowlist_externals to allow it"):
-        _ = inst.cmd
-    assert popen.call_count == 0
+    writer = SyncWrite("out", None)
+    return LocalSubProcessExecuteInstance(request, ExecuteOptions(_create_mock_env(mocker)), writer, writer)
 
 
-def _long_relative_cmd(cwd: Path, segment: str, suffix: str) -> str:
-    if sys.platform == "win32":  # pragma: win32 cover
-        msg = "POSIX-only helper"
-        raise AssertionError(msg)
-    path_max: Final[int] = os.pathconf(cwd, "PC_PATH_MAX")
-    limit: Final[int] = path_max if path_max > 0 else 4096
-    prefix = "checks/"
-    repeat: Final[int] = max(
-        1, (limit - len(str(cwd)) - 1 - len(prefix) - len(suffix) + len(segment) - 1) // len(segment)
-    )
-    cmd = f"{prefix}{segment * repeat}{suffix}"
-    assert len(cmd) < limit
-    assert len(str(cwd / cmd)) >= limit
-    return cmd
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX relative command lookup")
+@pytest.mark.parametrize(
+    ("boundary", "error", "result"),
+    [
+        pytest.param("os.open", PermissionError, None, id="directory-inaccessible"),
+        pytest.param("os.path.samestat", None, False, id="different-file"),
+        pytest.param("pathlib.Path.stat", PermissionError, None, id="comparison-unavailable"),
+    ],
+)
+def test_relative_lookup_unverified(
+    relative_program: LocalSubProcessExecuteInstance,
+    mocker: MockerFixture,
+    boundary: str,
+    error: type[OSError] | None,
+    result: bool | None,
+) -> None:
+    mocker.patch("shutil.which", autospec=True, return_value=None)
+    mocker.patch(boundary, autospec=True, side_effect=error, return_value=result)
+    with pytest.raises(Fail, match="checks/tool is not allowed"):
+        _ = relative_program.cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX relative command lookup")
+@pytest.mark.parametrize(
+    ("boundary", "error"),
+    [
+        pytest.param("os.open", PermissionError, id="directory-inaccessible"),
+        pytest.param("os.path.samestat", None, id="different-file"),
+    ],
+)
+def test_relative_lookup_allowed_by_name(
+    relative_program: LocalSubProcessExecuteInstance, mocker: MockerFixture, boundary: str, error: type[OSError] | None
+) -> None:
+    mocker.patch("shutil.which", autospec=True, return_value=None)
+    mocker.patch(boundary, autospec=True, side_effect=error, return_value=False)
+    relative_program.request.allow = ["checks/tool"]
+    assert relative_program.cmd == ["checks/tool", "--version"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX relative command lookup")
+@pytest.mark.parametrize(
+    ("name", "error"),
+    [
+        pytest.param("checks/missing", errno.ENOENT, id="missing"),
+        pytest.param("checks/tool", errno.EACCES, id="nonexecutable"),
+    ],
+)
+def test_relative_lookup_native_error(
+    relative_program: LocalSubProcessExecuteInstance, mocker: MockerFixture, name: str, error: int
+) -> None:
+    popen = mocker.patch.object(execute, "Popen", autospec=True)
+    relative_program.request.cmd[0] = name
+    with relative_program as status:
+        assert (status.exit_code, popen.call_count) == (error, 0)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX FIFO")
+def test_relative_lookup_with_fifo_cwd(relative_program: LocalSubProcessExecuteInstance, tmp_path: Path) -> None:
+    relative_program.request.cwd = tmp_path / "fifo"
+    os.mkfifo(relative_program.request.cwd)
+    with relative_program as status:
+        assert status.exit_code == errno.ENOTDIR
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
@@ -1057,62 +1100,17 @@ def test_allow_list_long_relative_path_allowed_by_resolved(tmp_path: Path, mocke
     assert inst.cmd == [str(tool)]
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
-def test_allow_list_long_relative_path_symlink_fallback_rejected(tmp_path: Path, mocker: MockerFixture) -> None:
-    cwd: Final[Path] = tmp_path / "p"
-    (cwd / "checks").mkdir(parents=True)
-    deep_parent: Final[Path] = tmp_path / "a" / "b"
-    deep_parent.mkdir(parents=True)
-    tool: Final[Path] = tmp_path / "a" / "tool"
-    tool.write_text("#!/bin/sh\necho ran\n")
-    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
-    (cwd / "checks" / "link").symlink_to(deep_parent)
-    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "link/../tool")
-
-    request: Final[ExecuteRequest] = ExecuteRequest(
-        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["checks/lint"]
+def _long_relative_cmd(cwd: Path, segment: str, suffix: str) -> str:
+    if sys.platform == "win32":  # pragma: win32 cover
+        msg = "POSIX-only helper"
+        raise AssertionError(msg)
+    path_max: Final[int] = os.pathconf(cwd, "PC_PATH_MAX")
+    limit: Final[int] = path_max if path_max > 0 else 4096
+    prefix = "checks/"
+    repeat: Final[int] = max(
+        1, (limit - len(str(cwd)) - 1 - len(prefix) - len(suffix) + len(segment) - 1) // len(segment)
     )
-    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
-        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
-    )
-
-    with pytest.raises(Fail, match="is not allowed, use allowlist_externals to allow it"):
-        _ = inst.cmd
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
-def test_allow_list_long_relative_path_symlink_fallback_allowed(tmp_path: Path, mocker: MockerFixture) -> None:
-    cwd: Final[Path] = tmp_path / "p"
-    (cwd / "checks").mkdir(parents=True)
-    deep_parent: Final[Path] = tmp_path / "a" / "b"
-    deep_parent.mkdir(parents=True)
-    tool: Final[Path] = tmp_path / "a" / "tool"
-    tool.write_text("#!/bin/sh\necho ran\n")
-    tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
-    (cwd / "checks" / "link").symlink_to(deep_parent)
-    cmd_str: Final[str] = _long_relative_cmd(cwd, "../checks/", "link/../tool")
-
-    request: Final[ExecuteRequest] = ExecuteRequest(
-        cmd=[cmd_str], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["*"]
-    )
-    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
-        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
-    )
-
-    assert inst.cmd == [cmd_str]
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX PATH_MAX relative path lookup")
-def test_missing_relative_path_still_raises_enoent(tmp_path: Path, mocker: MockerFixture) -> None:
-    cwd: Final[Path] = tmp_path / "p"
-    cwd.mkdir()
-    request: Final[ExecuteRequest] = ExecuteRequest(
-        cmd=["checks/missing"], cwd=cwd, env={"PATH": ""}, stdin=StdinSource.OFF, run_id="", allow=["checks/lint"]
-    )
-    inst: Final[LocalSubProcessExecuteInstance] = LocalSubProcessExecuteInstance(
-        request, ExecuteOptions(_create_mock_env(mocker)), out=SyncWrite("out", None), err=SyncWrite("err", None)
-    )
-
-    assert inst.cmd == ["checks/missing"]
-    with inst as status:
-        assert status.exit_code == errno.ENOENT
+    cmd = f"{prefix}{segment * repeat}{suffix}"
+    assert len(cmd) < limit
+    assert len(str(cwd / cmd)) >= limit
+    return cmd

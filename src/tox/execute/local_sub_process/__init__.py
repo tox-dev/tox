@@ -25,7 +25,6 @@ import fnmatch
 import logging
 import os
 import shutil
-import stat
 import struct
 import sys
 from contextlib import suppress
@@ -129,7 +128,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         super().__init__(request, options, out, err)
         self.process: Popen[bytes] | None = None
         self._cmd: list[str] | None = None
-        self._lookup_error: FileNotFoundError | None = None
+        self._lookup_error: OSError | None = None
         self._read_stderr: ReadViaThread | None = None
         self._read_stdout: ReadViaThread | None = None
         self._file_no_generators: list[Generator[int, Popen[bytes], None]] = []
@@ -225,22 +224,11 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
     def cmd(self) -> Sequence[str]:
         if self._cmd is None:
             base = self.request.cmd[0]
-            if (executable := self._which(base)) is not None:
+            if (executable := self._which(base)) is None:
+                cmd = self.request.cmd  # if failed to find leave as it is
+            else:
                 self._check_allowed(base, executable)
                 cmd = self._executable_cmd(executable)
-            elif sys.platform != "win32" and os.sep in base and not Path(base).is_absolute():
-                cwd: Final[Path] = self.request.cwd.absolute()
-                resolved, exists = self._which_in_cwd(cwd, base)
-                if resolved is not None:
-                    self._check_allowed(base, resolved)
-                    cmd = self._executable_cmd(resolved)
-                elif exists:
-                    self._check_allowed(base, os.path.normpath(str(cwd / base)))
-                    cmd = self.request.cmd
-                else:
-                    cmd = self.request.cmd
-            else:
-                cmd = self.request.cmd  # if failed to find leave as it is
             self._cmd = cmd
         return self._cmd
 
@@ -251,7 +239,10 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         # The allowlist and shebang checks must inspect the file the child runs.
         cwd = self.request.cwd.absolute()
         lookup = str(cwd / base) if os.sep in base else base
-        return shutil.which(lookup, path=os.pathsep.join(str(cwd / entry) for entry in path.split(os.pathsep)))
+        executable = shutil.which(lookup, path=os.pathsep.join(str(cwd / entry) for entry in path.split(os.pathsep)))
+        if executable is None and os.sep in base and not Path(base).is_absolute():
+            return self._which_relative(cwd, base)
+        return executable
 
     def _which_on_windows_path(self, base: str, path: str) -> str | None:
         # shutil.which searches the current directory before PATH on Windows, and Python 3.11 ignores the
@@ -267,13 +258,42 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         self._lookup_error = FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), base)
         return None
 
-    def _check_allowed(self, base: str, executable: str) -> None:
+    def _which_relative(self, cwd: Path, base: str) -> str | None:  # pragma: win32 no cover
+        # The child can resolve a relative path even when adding cwd exceeds the platform's path length limit.
+        try:
+            original = self._stat_relative(cwd, base)
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            self._lookup_error = type(exc)(exc.errno, exc.strerror, base)
+            return None
+        except OSError:
+            self._check_allowed(base, None)
+            return None
+        normalized = os.path.normpath(str(cwd / base))
+        with suppress(OSError):
+            if os.path.samestat(original, Path(normalized).stat()):
+                if shutil.which(normalized) is not None:
+                    return normalized
+                self._lookup_error = PermissionError(errno.EACCES, os.strerror(errno.EACCES), base)
+                return None
+        # Only the requested spelling can authorize a file whose normalized path we could not verify.
+        self._check_allowed(base, None)
+        return None
+
+    @staticmethod
+    def _stat_relative(cwd: Path, base: str) -> os.stat_result:  # pragma: win32 no cover
+        directory = os.open(cwd, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NONBLOCK)
+        try:
+            return os.stat(base, dir_fd=directory)
+        finally:
+            os.close(directory)
+
+    def _check_allowed(self, base: str, executable: str | None) -> None:
         if self.request.allow is None:
             return
         for allow in self.request.allow:
             # 1. allow matches just the original name of the executable
             # 2. allow matches the entire resolved path
-            if fnmatch.fnmatch(self.request.cmd[0], allow) or fnmatch.fnmatch(executable, allow):
+            if fnmatch.fnmatch(base, allow) or (executable is not None and fnmatch.fnmatch(executable, allow)):
                 return
         msg = f"{base} (resolves to {executable})" if base == executable else base
         msg = f"{msg} is not allowed, use allowlist_externals to allow it"
@@ -286,37 +306,6 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
                 cmd = [*shebang_line, executable]
         cmd.extend(self.request.cmd[1:])
         return cmd
-
-    @staticmethod
-    def _which_in_cwd(cwd: Path, base: str) -> tuple[str | None, bool]:  # pragma: win32 no cover
-        # Resolve relative path specs via dir_fd so paths whose cwd-joined length exceeds PATH_MAX still get checked.
-        flags: Final[int] = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-        try:
-            dir_fd: Final[int] = os.open(cwd, flags)
-        except OSError:
-            return None, False
-        try:
-            try:
-                st: Final[os.stat_result] = os.stat(base, dir_fd=dir_fd)
-            except OSError:
-                return None, False
-            if not stat.S_ISREG(st.st_mode):
-                return None, False
-            can_exec: Final[bool] = (
-                os.access(base, os.X_OK, dir_fd=dir_fd)
-                if os.access in os.supports_dir_fd  # pragma: no branch  # Linux supports dir_fd on os.access
-                else bool(st.st_mode & 0o111)
-            )
-            if not can_exec:
-                return None, False
-        finally:
-            os.close(dir_fd)
-        norm: Final[str] = os.path.normpath(str(cwd / base))
-        try:
-            norm_st: Final[os.stat_result] = Path(norm).stat()
-        except OSError:
-            return None, True
-        return (norm, True) if os.path.samestat(st, norm_st) else (None, True)
 
     @override
     def __exit__(
