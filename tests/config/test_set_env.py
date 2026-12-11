@@ -708,7 +708,7 @@ def test_set_env_environment_file_utf8_bom(tox_project: ToxProjectCreator) -> No
     assert project.run("c", "-e", "py", "-k", "set_env").env_conf("py")["set_env"].load("MAGIC") == "1"
 
 
-@pytest.mark.parametrize("nested", [False, True], ids=["direct", "nested"])
+@pytest.mark.parametrize("nested", [pytest.param(False, id="direct"), pytest.param(True, id="nested")])
 @pytest.mark.parametrize(
     ("lines", "expected"),
     [
