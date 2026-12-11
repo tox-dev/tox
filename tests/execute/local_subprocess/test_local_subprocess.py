@@ -1023,10 +1023,18 @@ def test_allow_list_long_relative_path_rejected(tmp_path: Path, mocker: MockerFi
 
 
 def _long_relative_cmd(cwd: Path, segment: str, suffix: str) -> str:
+    if sys.platform == "win32":  # pragma: win32 cover
+        msg = "POSIX-only helper"
+        raise AssertionError(msg)
+    path_max: Final[int] = os.pathconf(cwd, "PC_PATH_MAX")
+    limit: Final[int] = path_max if path_max > 0 else 4096
     prefix = "checks/"
-    cmd = f"{prefix}{segment * max(1, (4096 - len(str(cwd)) - len(prefix) - len(suffix)) // len(segment) + 2)}{suffix}"
-    assert len(cmd) < 4096
-    assert len(str(cwd / cmd)) >= 4096
+    repeat: Final[int] = max(
+        1, (limit - len(str(cwd)) - 1 - len(prefix) - len(suffix) + len(segment) - 1) // len(segment)
+    )
+    cmd = f"{prefix}{segment * repeat}{suffix}"
+    assert len(cmd) < limit
+    assert len(str(cwd / cmd)) >= limit
     return cmd
 
 
