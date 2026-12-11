@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "copy",
     "functools",
     "glob",
     "itertools",
@@ -20,6 +21,7 @@ import shlex
 import sys
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from copy import copy
 from functools import partial
 from itertools import starmap
 from pathlib import Path
@@ -606,12 +608,21 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         return f"{{{_ARG_DELIMITER.join(args)}}}"
 
     def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
-        replaced: Final[list[Sequence[str]]] = [self(arg) for arg in value.expr]
+        replaced: Final[list[Sequence[str]]] = [
+            self._argument_replacer(value.expr, at)(arg) for at, arg in enumerate(value.expr)
+        ]
         flattened_args: Final[list[str]] = list(starmap(self._flatten_arg, zip(value.expr, replaced, strict=True)))
         replace_value: Final[str | ConfigDefault | None] = self._replace_args(flattened_args)
         if replace_value is not None:
             return self._resolved(replace_value, value, replaced), True
         return self._unresolved(value, flattened_args), False
+
+    def _argument_replacer(self, expr: Sequence[MatchArg], at: int) -> Self:
+        if expr[0] != ["glob"] or at != 1 or self.conf_args.glob_pattern:
+            return self
+        replacement = copy(self)
+        replacement.conf_args = self.conf_args.copy(glob_pattern=True)
+        return replacement
 
     def _flatten_arg(  # ruff:ignore[no-self-use]  # override keeps self
         self,
@@ -795,7 +806,8 @@ def _load_set_env(conf: Config, env_name: str, conf_args: ConfigLoadArgs, key: s
             raise
         return None
     if key in set_env:
-        return set_env.load(key, conf_args)
+        # SetEnv caches the value for callers outside the glob.
+        return set_env.load(key, conf_args.copy(glob_pattern=False) if conf_args.glob_pattern else conf_args)
     return None
 
 
@@ -1004,7 +1016,10 @@ class _CommandLinesReplacer(Replacer):
             return [part]
         if part.literal or self.root.depth_exhausted:
             return [self._literal_match(part)]
-        args: Final[list[list[str | _Replaced]]] = [list(self._split_replaced(arg)) for arg in part.expr]
+        args: Final[list[list[str | _Replaced]]] = [
+            list(self._argument_replacer(part.expr, at)._split_replaced(arg))  # ruff: ignore[private-member-access]  # same class
+            for at, arg in enumerate(part.expr)
+        ]
         flattened_args: Final[list[str]] = [
             HostText.from_parts([piece.text if isinstance(piece, _Replaced) else piece for piece in arg])
             for arg in args
@@ -1376,8 +1391,10 @@ class _EntriesReplacer(Replacer):
     @override
     def _replace_match(self, value: MatchExpression) -> tuple[str, bool]:
         args: Final[list[list[tuple[str, bool]]]] = []
-        for arg in value.expr:
-            args.append(self._replace_parts(arg))
+        for at, arg in enumerate(value.expr):
+            args.append(
+                self._argument_replacer(value.expr, at)._replace_parts(arg)  # ruff: ignore[private-member-access]  # same class
+            )
         flattened_args: Final[list[str]] = [HostText.from_parts([part for part, _ in arg]) for arg in args]
         # calls _replace_args directly: on Python 3.11 every extra frame per nesting level counts against the limit
         if (replace_value := self._replace_args(flattened_args)) is not None:

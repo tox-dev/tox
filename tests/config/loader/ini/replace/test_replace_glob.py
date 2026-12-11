@@ -135,6 +135,68 @@ def test_replace_glob_relative_pattern_root_with_glob_characters(
     assert outcome.env_conf("py")["commands"] == [Command(args=["python", str(project.path / "dist" / "a.whl")])]
 
 
+@pytest.mark.parametrize(
+    ("config_name", "config", "argument"),
+    [
+        pytest.param(
+            "tox.ini",
+            "[testenv]\nchange_dir = reports[2025]\ncommands = python {change_dir} {glob:{change_dir}/*.txt}",
+            "reports[2025]",
+            id="ini-change-dir",
+        ),
+        pytest.param(
+            "tox.ini",
+            "[testenv]\ncommands = python {tox_root} {glob:{tox_root}/reports*/*.txt}",
+            "",
+            id="ini-tox-root",
+        ),
+        pytest.param(
+            "tox.toml",
+            '[env_run_base]\nchange_dir = "reports[2025]"\n'
+            'commands = [["python", "{change_dir}", { replace = "glob", pattern = "{change_dir}/*.txt", '
+            "extend = true }]]",
+            "reports[2025]",
+            id="toml-change-dir",
+        ),
+        pytest.param(
+            "tox.toml",
+            '[env_run_base]\ncommands = [["python", "{tox_root}", '
+            '{ replace = "glob", pattern = "{tox_root}/reports*/*.txt", extend = true }]]',
+            "",
+            id="toml-tox-root",
+        ),
+        pytest.param(
+            "tox.toml",
+            '[env.source]\nchange_dir = "reports[2025]/summary.txt"\n[env_run_base]\ncommands = [['
+            '"python", "{tox_root}", '
+            '{ replace = "glob", pattern = { replace = "ref", env = "source", key = "change_dir" }, extend = true }]]',
+            "",
+            id="toml-ref",
+        ),
+    ],
+)
+def test_replace_glob_uses_literal_path_settings(
+    tox_project: ToxProjectCreator, tmp_path: Path, config_name: str, config: str, argument: str
+) -> None:
+    project = tox_project({config_name: config, "reports[2025]": {"summary.txt": ""}}, prj_path=tmp_path / "proj[1]")
+    outcome = project.run("c", "-k", "commands")
+    outcome.assert_success()
+    expected_path = project.path / "reports[2025]" / "summary.txt"
+    assert outcome.env_conf("py")["commands"] == [
+        Command(args=["python", str(project.path / argument), str(expected_path)])
+    ]
+
+
+def test_replace_glob_keeps_cached_set_env_value_literal(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\nchange_dir = reports[2025]\nset_env = SAVED={change_dir}\n"
+        "commands = python {glob:{env:SAVED}/*.txt:none} {env:SAVED}",
+    })
+    outcome = project.run("c", "-k", "commands")
+    outcome.assert_success()
+    assert outcome.env_conf("py")["commands"] == [Command(args=["python", "none", str(project.path / "reports[2025]")])]
+
+
 def test_replace_glob_match_not_substituted_next_to_host_variable(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:

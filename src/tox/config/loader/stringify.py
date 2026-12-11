@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "collections.abc",
+    "glob",
     "packaging.requirements",
     "pathlib",
     "tox.config.set_env",
@@ -11,6 +12,7 @@ __lazy_modules__ = [
 ]
 
 from collections.abc import Mapping, Sequence
+from glob import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -30,11 +32,13 @@ def stringify_reference(
     value: object,  # simplint: ignore[imprecise-annotation]  # stringifies any configuration value
     *,
     constant: bool,
+    glob_pattern: bool = False,
 ) -> str:
     """Convert a value to the text a replacement expands to.
 
     :param value: the value to convert
     :param constant: whether the value is a constant of the configuration
+    :param glob_pattern: whether to quote glob metacharacters in a path
 
     :returns: the text of the value
 
@@ -44,7 +48,7 @@ def stringify_reference(
     if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
         return stringify(value)[0]
     if isinstance(value, (str, Path)):
-        return Arguments([str(value)])
+        return Arguments([escape(str(value)) if glob_pattern and isinstance(value, Path) else str(value)])
     entries: Final[list[str]] = [str(entry) for entry in value]
     return Arguments(sorted(entries) if isinstance(value, set) else entries)
 
