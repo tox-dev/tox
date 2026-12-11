@@ -593,7 +593,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     resolves a relative override against that directory.
 
     For relative values of :ref:`work_dir`, :ref:`temp_dir`, :ref:`package_root`, :ref:`env_dir`, :ref:`env_tmp_dir`,
-    :ref:`env_log_dir`, :ref:`meta_dir`, :ref:`pkg_dir` and :ref:`package_glob`, tox uses :ref:`tox_root` as the base,
+    :ref:`env_log_dir`, :ref:`meta_dir`, :ref:`pkg_dir`, :ref:`package_glob`, and for :ref:`base_python` and
+    :ref:`default_base_python` paths with a directory part, tox uses :ref:`tox_root` as the base,
     including when tox starts elsewhere with ``-c``. Absolute values keep their configured location.
 
 .. conf::

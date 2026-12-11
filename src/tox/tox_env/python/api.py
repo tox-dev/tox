@@ -235,9 +235,7 @@ class Python(ToxEnv, ABC):
 
     def _anchor_base_python(self, entry: str) -> str:
         # a relative interpreter path with a directory part, such as ``tools/python``, names a file of the project
-        if not any(sep in entry for sep in (os.sep, os.altsep) if sep) or entry.startswith("~"):
-            return entry
-        if PythonSpec.from_string_spec(entry).path is None or Path(entry).anchor:
+        if Path(entry).anchor or not any(sep in entry for sep in ("/", os.sep)):
             return entry
         return str(self.core.get("tox_root", Path) / entry)
 
