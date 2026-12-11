@@ -6,8 +6,11 @@ from typing import TYPE_CHECKING, Final
 
 import argcomplete
 import pytest
+from argcomplete import io as argcomplete_io
 
 from tox.config.cli.parse import get_options
+from tox.report import HandledError
+from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
     from argparse import ArgumentParser
@@ -161,3 +164,134 @@ def test_argcomplete_environment_candidates_from_typed_config(
 
     assert outcome.value.code == 0
     assert set(output.getvalue().split("\v")) == {"ALL", "py311", "lint"}
+
+
+class _CompletionFinder(argcomplete.CompletionFinder):
+    @override
+    def _init_debug_stream(self) -> None:
+        # CompletionFinder otherwise opens file descriptor 9, which pytest does not provide.
+        argcomplete_io.debug_stream = StringIO()
+
+
+def _completion_candidates(monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, line: str) -> set[str]:
+    monkeypatch.setenv("_ARGCOMPLETE", "1")
+    monkeypatch.setenv("COMP_LINE", f"{line}ignored-as-after-cursor")
+    monkeypatch.setenv("COMP_POINT", str(len(line)))
+    output: Final[StringIO] = StringIO()
+
+    def complete(parser: ArgumentParser) -> None:
+        _CompletionFinder()(parser, exit_method=sys.exit, output_stream=output)
+
+    mocker.patch.object(argcomplete, "autocomplete", autospec=True, side_effect=complete)
+    with pytest.raises(SystemExit) as outcome:
+        get_options()
+    assert outcome.value.code == 0
+    return {item for item in output.getvalue().split("\v") if item}
+
+
+def _write_listed_envs(directory: Path, env_list: str) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "tox.ini").write_text(f"[tox]\nenv_list = {env_list}\n")
+
+
+def _write_marker_plugin(directory: Path, marker: str) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "toxfile.py").write_text(
+        f"from pathlib import Path\nPath(__file__).with_name({marker!r}).write_text('loaded')\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        pytest.param("tox -c ~/p/tox.ini -e ", id="tilde"),
+        pytest.param("tox -c $HOME/p/tox.ini -e ", id="home-var"),
+        pytest.param("tox --conf=~/p/tox.ini -e ", id="conf-equals-tilde"),
+        pytest.param("tox -c~/p/tox.ini -e ", id="conf-attached-tilde"),
+    ],
+)
+def test_argcomplete_expands_tilde_and_env_config(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    line: str,
+) -> None:
+    home: Final[Path] = tmp_path / "home"
+    _write_listed_envs(home / "p", "alpha, beta")
+    cwd: Final[Path] = tmp_path / "cwd"
+    _write_listed_envs(cwd, "here")
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("HOME", home.as_posix())
+
+    assert _completion_candidates(monkeypatch, mocker, line) == {"ALL", "alpha", "beta"}
+
+
+@pytest.mark.plugin_test
+def test_argcomplete_tilde_config_skips_literal_tilde_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    home: Final[Path] = tmp_path / "home"
+    project: Final[Path] = home / "p"
+    _write_listed_envs(project, "alpha, beta")
+    _write_marker_plugin(project, "loaded-home")
+    cwd: Final[Path] = tmp_path / "cwd"
+    literal: Final[Path] = cwd / "~" / "p"
+    _write_listed_envs(literal, "from-tilde-dir")
+    _write_marker_plugin(literal, "loaded-tilde")
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("HOME", home.as_posix())
+
+    assert _completion_candidates(monkeypatch, mocker, "tox -c ~/p/tox.ini -e ") == {"ALL", "alpha", "beta"}
+    assert (project / "loaded-home").is_file()
+    assert not (literal / "loaded-tilde").exists()
+
+
+@pytest.mark.plugin_test
+def test_argcomplete_unexpanded_variable_discovers_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+) -> None:
+    cwd: Final[Path] = tmp_path / "cwd"
+    _write_listed_envs(cwd, "here")
+    literal: Final[Path] = cwd / "$NO_SUCH_TOX_VAR" / "p"
+    _write_listed_envs(literal, "literal-dollar")
+    _write_marker_plugin(literal, "loaded-literal")
+    monkeypatch.chdir(cwd)
+    monkeypatch.delenv("NO_SUCH_TOX_VAR", raising=False)
+
+    assert _completion_candidates(monkeypatch, mocker, "tox -c $NO_SUCH_TOX_VAR/p/tox.ini -e ") == set()
+    assert not (literal / "loaded-literal").exists()
+
+
+@pytest.mark.plugin_test
+def test_argcomplete_expands_tilde_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture) -> None:
+    home: Final[Path] = tmp_path / "home"
+    project: Final[Path] = home / "proj"
+    _write_marker_plugin(project, "loaded-home-root")
+    cwd: Final[Path] = tmp_path / "cwd"
+    literal: Final[Path] = cwd / "~" / "proj"
+    _write_marker_plugin(literal, "loaded-literal-root")
+    monkeypatch.chdir(cwd)
+    monkeypatch.setenv("HOME", home.as_posix())
+
+    monkeypatch.setenv("_ARGCOMPLETE", "1")
+    line: Final[str] = "tox --root ~/proj -e "
+    monkeypatch.setenv("COMP_LINE", f"{line}ignored-as-after-cursor")
+    monkeypatch.setenv("COMP_POINT", str(len(line)))
+    mocker.patch.object(argcomplete, "autocomplete", autospec=True, side_effect=SystemExit(0))
+
+    with pytest.raises(SystemExit):
+        get_options()
+
+    assert (project / "loaded-home-root").is_file()
+    assert not (literal / "loaded-literal-root").exists()
+
+
+def test_runtime_does_not_expand_tilde_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home: Final[Path] = tmp_path / "home"
+    _write_listed_envs(home / "p", "alpha, beta")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", home.as_posix())
+    monkeypatch.delenv("_ARGCOMPLETE", raising=False)
+
+    with pytest.raises(HandledError, match="does not exist"):
+        get_options("-c", "~/p/tox.ini")
