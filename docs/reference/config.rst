@@ -2022,7 +2022,8 @@ Python run
     :version_added: 4.22
 
     A list of names of dependency groups (as defined by :pep:`735`) to install into this Python environment. The
-    installation will happen before installing the package or any of its dependencies.
+    installation will happen before installing the package or any of its dependencies. Clearing the list recreates the
+    environment if the previously selected groups supplied requirements.
 
     A self-reference such as ``demo_pkg[extra_1]`` expands the project's ``optional-dependencies``. Project and extra
     names ignore case and treat each run of ``-``, ``_``, or ``.`` as ``-``. This example resolves to ``pytest>=8``:
