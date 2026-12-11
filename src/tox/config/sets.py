@@ -565,15 +565,12 @@ class EnvConfigSet(ConfigSet):
         """
         # load first: a {env:...} in an environment file name reads this set_env, and the chain would reject that load
         self.load("set_env", chain)
-        loaded: Final[ConfigDynamicDefinition[SetEnv]] = cast(
-            "ConfigDynamicDefinition[SetEnv]", self._defined["set_env"]
-        )
         configured: Final[ConfigDynamicDefinition[SetEnv]] = ConfigDynamicDefinition(
-            loaded.keys,
-            loaded.desc,
+            self._set_env_definition.keys,
+            self._set_env_definition.desc,
             SetEnv,
             SetEnv("", self.name, self.env_name, self._conf.core["tox_root"]),
-            factory=loaded.factory,
+            factory=self._set_env_definition.factory,
         )
         return configured(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name))
 

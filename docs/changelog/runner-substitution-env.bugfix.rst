@@ -1,1 +1,1 @@
-Preserve runner environment defaults and exports when resolving a runner through an environment substitution.
+Keep ``VIRTUAL_ENV`` and ``PIP_USER=0`` when an environment substitution selects the virtualenv :ref:`runner`.
