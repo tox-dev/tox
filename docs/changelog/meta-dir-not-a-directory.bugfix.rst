@@ -1,3 +1,2 @@
-``meta_dir`` now reports a file in its place the way it already reports a link, instead of failing with an internal
-error traceback, and creates the directories leading to it. A nested value such as ``{tox_root}/out/meta`` used to fail
-with ``FileNotFoundError``.
+Create missing parents of :ref:`meta_dir` when preparing package metadata. If a file blocks the path, tox reports the
+configured directory and exits with code 1.

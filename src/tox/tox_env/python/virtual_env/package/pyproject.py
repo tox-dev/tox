@@ -442,8 +442,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
     def meta_folder(self) -> Path:
         """The folder where the build metadata is written, from the ``meta_dir`` setting.
 
-        :raises tox.tox_env.errors.Fail: when the metadata folder, or a directory leading to it, is a link, or a file
-            takes its place
+        :raises tox.tox_env.errors.Fail: when a file or link occupies the metadata folder or one of its parents
 
         """
         meta_folder = self.conf.get("meta_dir", Path)
@@ -457,7 +456,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
         try:
             meta_folder.mkdir(parents=True, exist_ok=True)
         except (FileExistsError, NotADirectoryError) as exc:
-            msg = f"{meta_folder} is not a directory where the package metadata should live; delete it"
+            msg = f"cannot create the metadata directory {meta_folder}: a file is in the way"
             raise Fail(msg) from exc
         return meta_folder
 

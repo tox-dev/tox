@@ -2437,11 +2437,11 @@ Python virtual environment packaging
     :version_added: 4.0.0
     :default: {env_dir}/.meta
 
-    Directory where to put the project metadata files.
+    Directory where to put the project metadata files. tox creates missing parent directories. A file at this path or
+    at a parent directory prevents the build.
 
     tox refuses a symlink or Windows junction at this path, or at a directory leading to it as for :ref:`env_dir`,
-    because the build frontend empties the directory before preparing metadata. A file where the directory should live
-    is refused the same way, and a missing directory leading to it is created.
+    because the build frontend empties the directory before preparing metadata.
 
 .. conf::
     :keys: pkg_dir

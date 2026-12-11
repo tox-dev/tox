@@ -215,31 +215,34 @@ def test_meta_dir_link_fails_without_touching_target(
     assert [(entry.name, entry.read_text()) for entry in outside.iterdir()] == [("keep", "keep")]
 
 
-def test_meta_dir_missing_parents_is_created(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
-    project: Final[ToxProject] = tox_project({
+def test_meta_dir_creates_missing_parents(nested_meta_project: ToxProject) -> None:
+    nested_meta_project.run("r", "--notest").assert_success()
+
+    assert (nested_meta_project.path / "out" / "meta" / "demo_pkg_inline-1.0.0.dist-info" / "METADATA").is_file()
+
+
+@pytest.mark.parametrize("blocked", [pytest.param("out/meta", id="metadata"), pytest.param("out", id="parent")])
+def test_meta_dir_blocked_by_file(nested_meta_project: ToxProject, blocked: str) -> None:
+    blocker = nested_meta_project.path / blocked
+    blocker.parent.mkdir(exist_ok=True)
+    blocker.write_text("in the way")
+
+    result = nested_meta_project.run("r", "--notest")
+
+    result.assert_failed(code=1)
+    meta_dir = nested_meta_project.path / "out" / "meta"
+    assert f"cannot create the metadata directory {meta_dir}: a file is in the way" in result.out
+    assert blocker.read_text() == "in the way"
+
+
+@pytest.fixture
+def nested_meta_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> ToxProject:
+    project = tox_project({
         "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
         "[testenv:.pkg]\nmeta_dir={tox_root}/out/meta\n",
     })
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-
-    project.run("r", "--notest").assert_success()
-
-    assert (project.path / "out" / "meta").is_dir()
-
-
-def test_meta_dir_blocked_by_file(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
-    project: Final[ToxProject] = tox_project({
-        "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg\n"
-        "[testenv:.pkg]\nmeta_dir={tox_root}/a_file\n",
-        "a_file": "in the way",
-    })
-    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-
-    result: Final[ToxRunOutcome] = project.run("r", "--notest")
-
-    result.assert_failed()
-    assert f"{project.path / 'a_file'} is not a directory where the package metadata should live" in result.out
-    assert (project.path / "a_file").read_text() == "in the way"
+    return project
 
 
 @pytest.mark.parametrize(
