@@ -1123,7 +1123,7 @@ class _CommandLinesReplacer(Replacer):
             if isinstance(part, _Replaced):
                 text = self._replaced_text(part, quote, parts, at)
                 if quote:
-                    result.append(self._escape_within_quote(quote, text))
+                    result.append(_escape_within_quote(quote, text))
                     continue
             else:
                 text = str(part)
@@ -1157,13 +1157,6 @@ class _CommandLinesReplacer(Replacer):
         return isinstance(after, _Replaced) or bool(after.partition("\n")[0].strip())
 
     @staticmethod
-    def _escape_within_quote(quote: str, text: str) -> str:
-        if quote == "'":
-            return text.replace("'", "'\"'\"'")
-        # escaped comments are restored before command splitting
-        return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
-
-    @staticmethod
     def _escapes_next_char(text: str) -> bool:
         # Windows command splitting reads a lone backslash before a quote as its escape, so the one ending a value
         # such as {/} would turn the quote after it into text and split the quoted argument at its blanks.
@@ -1187,6 +1180,29 @@ class _Replaced:
             text=self.text.after(offset) if isinstance(self.text, Arguments) else quote + self.text[offset:],
             quoted_text=quoted,
         )
+
+
+def _escape_within_quote(quote: str, text: str) -> str:
+    if quote == "'":
+        return text.replace("'", "'\"'\"'")
+    # escaped comments are restored before command splitting
+    return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
+
+
+class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
+    """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
+
+    :var command_text: the lines as command text, where each requirement is one argument
+
+    """
+
+    __slots__ = ("command_text",)
+    command_text: str
+
+    def __new__(cls, value: str, *, command_text: str) -> Self:
+        result: Final[Self] = super().__new__(cls, value)
+        result.command_text = command_text
+        return result
 
 
 class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values distinct from command text
@@ -1233,20 +1249,13 @@ class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values d
         return Arguments(entries)
 
 
-class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
-    """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
+class PathArgument(Arguments):
+    """A filesystem path supplied by a configuration setting.
 
-    :var command_text: the lines as command text, where each requirement is one argument
-
+    :param entries: the path as a single command argument
     """
 
-    __slots__ = ("command_text",)
-    command_text: str
-
-    def __new__(cls, value: str, *, command_text: str) -> Self:
-        result: Final[Self] = super().__new__(cls, value)
-        result.command_text = command_text
-        return result
+    __slots__ = ()
 
 
 class _RequirementLinesReplacer(Replacer):
@@ -1272,7 +1281,19 @@ class _RequirementLinesReplacer(Replacer):
 
     @override
     def join_value(self, value: MatchArg) -> str:
-        return self._flatten_arg(value, self(value))
+        parts = list(self(value))
+        for at, part in enumerate(parts):
+            if isinstance(part, PathArgument) and (
+                match := _INCLUDE_PATH_START.fullmatch("".join(parts[:at]).rpartition("\n")[2])
+            ):
+                path = self._callbacks.protect_host_value(part)
+                if quote := match["quote"]:
+                    parts[at] = _escape_within_quote(quote, path)
+                elif sys.platform == "win32":  # pragma: win32 cover
+                    parts[at] = shlex.quote(path) if _QUOTE_ARGS_PATTERN.search(path) else path
+                else:
+                    parts[at] = _PATH_ESCAPE.sub(r"\\\g<0>", path)
+        return self._flatten_arg(value, parts)
 
     @override
     def _flatten_arg(self, value: MatchArg, replaced: Sequence[str]) -> str:
@@ -1320,6 +1341,19 @@ class _RequirementLinesReplacer(Replacer):
         )
         nested.root = self.root
         return nested
+
+
+_INCLUDE_PATH_START: Final[re.Pattern[str]] = re.compile(
+    r"""
+    \s*                                        # optional indentation
+    (?: -[rc] \s*                              # a short option can be joined to its path
+      | --(?:requirement|constraint)(?:\s+|=)  # long options need a separator
+    )
+    (?P<quote>['"]?)                           # an authored quote around the path
+    """,
+    re.VERBOSE,
+)
+_PATH_ESCAPE: Final[re.Pattern[str]] = re.compile(r"""[\s\\'"]""")
 
 
 class _RequirementOptionsValidator(Protocol):
@@ -1480,6 +1514,7 @@ __all__ = [
     "MatchError",
     "MatchExpression",
     "MatchRecursionError",
+    "PathArgument",
     "RawText",
     "ReplaceReference",
     "RequirementLineCallbacks",

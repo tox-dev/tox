@@ -20,7 +20,7 @@ from tox.config.set_env import SetEnv
 from tox.config.types import Command, EnvList
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
-from .replacer import Arguments, RequirementLines, quote_args
+from .replacer import Arguments, PathArgument, RequirementLines, quote_args
 
 if TYPE_CHECKING:
     from typing_extensions import TypeIs
@@ -43,8 +43,10 @@ def stringify_reference(
         return RequirementLines(stringify(value)[0], command_text="\n".join(value.lines(for_command=True)))
     if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
         return stringify(value)[0]
-    if isinstance(value, (str, Path)):
-        return Arguments([str(value)])
+    if isinstance(value, Path):
+        return PathArgument([str(value)])
+    if isinstance(value, str):
+        return Arguments([value])
     entries: Final[list[str]] = [str(entry) for entry in value]
     return Arguments(sorted(entries) if isinstance(value, set) else entries)
 

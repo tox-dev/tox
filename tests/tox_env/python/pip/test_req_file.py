@@ -41,6 +41,35 @@ def test_legacy_requirement_file(tmp_path: Path, legacy_flag: str, expected: str
     )
 
 
+@pytest.mark.parametrize(
+    ("config_name", "config"),
+    [
+        pytest.param("tox.ini", "[testenv]\ndeps = -r {toxinidir}/requirements.txt", id="ini"),
+        pytest.param("tox.ini", '[testenv]\ndeps = -r "{tox_root}/requirements.txt"', id="double-quotes"),
+        pytest.param("tox.ini", "[testenv]\ndeps = -r '{tox_root}/requirements.txt'", id="single-quotes"),
+        pytest.param("tox.toml", '[env_run_base]\ndeps = ["-r {tox_root}/requirements.txt"]', id="toml"),
+    ],
+)
+@pytest.mark.parametrize(
+    "folder",
+    [
+        pytest.param("Sam's documents", id="apostrophe"),
+        pytest.param("records${TOX_TEST_YEAR}", id="literal-variable-name"),
+        pytest.param('Chapter "A"', marks=_BACKSLASH_ESCAPE, id="quote"),
+        pytest.param(r"section\one", marks=_BACKSLASH_ESCAPE, id="backslash"),
+    ],
+)
+def test_requirement_include_uses_project_path(
+    tox_project: ToxProjectCreator, tmp_path: Path, config_name: str, config: str, folder: str
+) -> None:
+    project = tox_project({config_name: config, "requirements.txt": "packaging>=20"}, prj_path=tmp_path / folder)
+    result = project.run("c", "-e", "py", "-k", "deps")
+    result.assert_success()
+    deps = result.env_conf("py").get("deps", PythonDeps)
+    assert deps.as_root_args == ["-r", f"{project.path}/requirements.txt"]
+    assert [str(requirement) for requirement in deps.requirements] == ["packaging>=20"]
+
+
 @pytest.mark.parametrize("flag", ["-c", "-r", "-f", "-e"])
 def test_deps_bare_flag_no_argument(tmp_path: Path, flag: str) -> None:
     # A one-argument flag with no argument reports a clean error, not an IndexError.
