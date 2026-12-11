@@ -2593,9 +2593,8 @@ Pip installer
     package dependencies during ``install_package_deps`` stage. When this value is set to false, any conflicting package
     dependencies will override explicit dependencies and constraints passed to :ref:`deps`.
 
-    Each constraint must fit on one line of that file: tox fails the environment when one would contain a line break,
-    end in a backslash or start with a pip option other than ``-e``, since pip would read the rest as a separate line or
-    option.
+    Each constraint must fit on one line of that file. tox fails the environment when a constraint would contain a
+    line break, end in a backslash or start with a pip option.
 
     This option has no effect when :ref:`constraints` is set, as the constraints option already applies to package
     dependency installation.
@@ -2609,12 +2608,13 @@ Pip installer
     :default: false
     :version_added: 4.4.0
 
-    When ``use_frozen_constraints`` is true, then tox will use the ``list_dependencies_command`` to enumerate package
-    versions in order to create ``{env_dir}{/}constraints.txt``. Otherwise the package specifications explicitly listed
-    under ``deps`` (or in requirements / constraints files referenced in ``deps``) will be used as the constraints. pip
-    does not accept extras, editables, local directories or source archives in a constraints file, so tox strips extras
-    and leaves the other three out. If ``constrain_package_deps`` is false or :ref:`constraints` is set, then this
-    setting has no effect.
+    When ``use_frozen_constraints`` is true, tox uses :ref:`list_dependencies_command` to write installed versions to
+    ``{env_dir}{/}constraints.txt``. tox skips editable installs listed with ``-e`` because pip refuses them as constraints.
+
+    When false, tox uses the specifications in :ref:`deps` and any requirements or constraints files they reference.
+    It strips extras and omits editables, local directories and source archives.
+
+    This setting has no effect when :ref:`constrain_package_deps` is false or :ref:`constraints` is set.
 
 ********************
  User configuration
