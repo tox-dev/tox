@@ -216,7 +216,6 @@ class RequirementsFile:
                         req_path, nested_constraint, recurse, self._extend_include_chain(req_path, include_chain)
                     )
                 else:
-                    line.filename = req_path
                     yield line
             else:
                 yield line
@@ -774,7 +773,7 @@ def _merge_find_links(base_opt: Namespace, opt: Namespace, filename: str) -> Non
         value = opt.find_links[0]
         relative_to_reqs_file = Path(filename).absolute().parent / value
         if os.path.exists(str(relative_to_reqs_file)):  # ruff:ignore[os-path-exists] # Path.exists fails on win32 <=3.7 with URI
-            value = str(relative_to_reqs_file)  # pragma: no cover  # setup not built by tests
+            value = str(relative_to_reqs_file)
         if value not in base_opt.find_links:
             base_opt.find_links.append(value)
 
