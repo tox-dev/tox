@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from typing_extensions import TypeIs
 
     from tox.pytest import CaptureFixture, ToxProject, ToxProjectCreator, ToxRunOutcome
+    from tox.tox_env.python.pip.req_file import PythonDeps
     from tox.util.json_types import JsonValue
 
 _PYLOCK_ENV_CONFIG: Final[str] = dedent("""\
@@ -1195,6 +1196,27 @@ def test_pip_install_referenced_host_variable_keeps_requirement_variable_literal
     assert result.env_conf("dest")[key].as_root_args == expected
     assert expected[-1] in result.out
     assert "\x00" not in result.out
+
+
+def test_pip_install_deps_string_reference_keeps_quoted_option(tox_project: ToxProjectCreator) -> None:
+    result: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": """
+        [env.src]
+        package = "skip"
+        deps = ['--find-links "local wheels"', "packaging"]
+
+        [env.dest]
+        package = "skip"
+        deps = ["{[env.src]deps}"]
+        """,
+    }).run("c", "-e", "dest", "-k", "deps")
+
+    result.assert_success()
+    deps: Final[PythonDeps] = result.env_conf("dest")["deps"]
+    assert (deps.lines(preserve_host_values=True), deps.as_root_args) == (
+        ['--find-links "local wheels"', "packaging"],
+        ["packaging", "-f", "local wheels"],
+    )
 
 
 def test_pip_install_path(tox_project: ToxProjectCreator) -> None:

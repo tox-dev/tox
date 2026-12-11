@@ -1237,15 +1237,18 @@ class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the comman
     """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
 
     :var command_text: the lines as command text, where each requirement is one argument
+    :var requirement_text: the lines for another requirement setting, with protected host values
 
     """
 
-    __slots__ = ("command_text",)
+    __slots__ = ("command_text", "requirement_text")
     command_text: str
+    requirement_text: str
 
-    def __new__(cls, value: str, *, command_text: str) -> Self:
+    def __new__(cls, value: str, *, command_text: str, requirement_text: str) -> Self:
         result: Final[Self] = super().__new__(cls, value)
         result.command_text = command_text
+        result.requirement_text = requirement_text
         return result
 
 
@@ -1267,6 +1270,8 @@ class _RequirementLinesReplacer(Replacer):
         self, of_type: str, args: list[str], flattened_args: list[str], conf_args: ConfigLoadArgs
     ) -> str | ConfigDefault | None:
         value: Final[str | ConfigDefault | None] = super()._resolve_replace(of_type, args, flattened_args, conf_args)
+        if isinstance(value, RequirementLines):
+            return value.requirement_text
         # pip's ${NAME} syntax belongs to the configuration, a host variable's value reaches pip as written
         return value.protect(self._callbacks.protect_host_value) if isinstance(value, HostText) else value
 

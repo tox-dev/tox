@@ -40,7 +40,11 @@ def stringify_reference(
 
     """
     if isinstance(value, (PythonDeps, PythonConstraints)):
-        return RequirementLines(stringify(value)[0], command_text="\n".join(value.lines(for_command=True)))
+        return RequirementLines(
+            stringify(value)[0],
+            command_text="\n".join(value.lines(for_command=True)),
+            requirement_text="\n".join(value.lines(preserve_host_values=True)),
+        )
     if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
         return stringify(value)[0]
     if isinstance(value, (str, Path)):

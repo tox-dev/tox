@@ -162,6 +162,15 @@ def test_deps_use_feature_name_left_to_pip(tmp_path: Path, feature: str) -> None
     )
 
 
+def test_reference_lines_keep_option_spelling(tmp_path: Path) -> None:
+    deps: Final[PythonDeps] = PythonDeps('--find-links "local wheels"\npackaging', tmp_path)
+
+    assert (deps.lines(preserve_host_values=True), deps.as_root_args) == (
+        ['--find-links "local wheels"', "packaging"],
+        ["packaging", "-f", "local wheels"],
+    )
+
+
 @pytest.mark.parametrize(
     ("first", "shown", "pip_args"),
     [
