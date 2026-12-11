@@ -708,6 +708,28 @@ def test_set_env_environment_file_utf8_bom(tox_project: ToxProjectCreator) -> No
     assert project.run("c", "-e", "py", "-k", "set_env").env_conf("py")["set_env"].load("MAGIC") == "1"
 
 
+@pytest.mark.parametrize("nested", [False, True], ids=["direct", "nested"])
+@pytest.mark.parametrize(
+    ("lines", "expected"),
+    [
+        pytest.param(("file|ci.env", "{[pins]set_env}"), "unit", id="later-include"),
+        pytest.param(("{[pins]set_env}", "file|ci.env"), "from-file", id="later-file"),
+        pytest.param(("file|ci.env", "{[pins]set_env}", "file|other.env"), "unit", id="later-unrelated-file"),
+        pytest.param(("file|ci.env", "SUITE = local", "{[pins]set_env}"), "local", id="explicit-key"),
+    ],
+)
+def test_set_env_include_file_precedence(
+    eval_set_env: EvalSetEnv, nested: bool, lines: tuple[str, ...], expected: str
+) -> None:
+    config = "[testenv]\npackage = skip\n[pins]\nset_env = SUITE = unit\n"
+    config += "[shared]\n" if nested else "[testenv:py]\n"
+    config += "set_env =\n" + "".join(f"    {line}\n" for line in lines)
+    if nested:
+        config += "[testenv:py]\nset_env = {[shared]set_env}\n"
+    set_env = eval_set_env(config, extra_files={"ci.env": "SUITE=from-file", "other.env": "OTHER=1"})
+    assert set_env.load("SUITE") == expected
+
+
 # https://github.com/tox-dev/tox/issues/2435
 def test_set_env_environment_with_file_and_expanded_substitution(
     tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, mocker: MockerFixture
