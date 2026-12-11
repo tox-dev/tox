@@ -2271,6 +2271,10 @@ Python run
     A list of "extras" from the package to be installed. For example, ``extras = testing`` is equivalent to ``[testing]``
     in a ``pip install`` command.
 
+    When tox installs the local package, a dependency on its own name can constrain its version. For example,
+    ``demo[docs]>=2`` selects the local ``docs`` extra and requires the package being installed to be version 2 or later.
+    If that requirement has a marker, the version constraint applies only when the marker matches the target environment.
+
     With :ref:`package` set to ``deps-only``, a self-reference in an extra can select another extra of the same package.
     A marker on that reference also applies to the dependencies selected through it.
 

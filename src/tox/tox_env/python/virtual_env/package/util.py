@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     )
     from packaging.requirements import Requirement
 
+    from tox.tox_env.python.package import SelfRequirements
+
 
 def dependencies_with_extras(
     deps: list[Requirement],
@@ -40,6 +42,7 @@ def dependencies_with_extras(
     package_name: str,
     *,
     available_extras: set[str] | None = None,
+    self_requirements: SelfRequirements | None = None,
 ) -> list[Requirement]:
     """Get the dependencies that apply to the requested extras of a package.
 
@@ -47,10 +50,13 @@ def dependencies_with_extras(
     :param extras: the requested extras
     :param package_name: the name of the package the dependencies belong to
     :param available_extras: the extras the package provides, ``None`` when unknown
+    :param self_requirements: collect version constraints to check when installing the local package
 
     :returns: the dependencies that apply
 
     """
+    if self_requirements is not None:
+        self_requirements.collect(package_name, ((req, {None}) for req in deps))
     return dependencies_with_extras_from_markers(
         [_extract_extra_markers(dependency) for dependency in deps],
         extras,

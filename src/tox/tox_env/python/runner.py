@@ -16,6 +16,7 @@ __lazy_modules__ = [
     "tox.tox_env.errors",
     f"{__spec__.parent}.dependency_groups",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.extras",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
+    f"{__spec__.parent}.package",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.pip.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.pylock",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -41,6 +42,7 @@ from tox.util.typing_compat import override
 from .api import Python, add_skip_missing_interpreters_to_core, add_skip_missing_interpreters_to_env
 from .dependency_groups import resolve as resolve_dependency_groups
 from .extras import resolve_extras_static
+from .package import PythonPathPackageWithDeps
 from .pip.req_file import PythonDeps
 from .pylock import Pylock
 
@@ -263,6 +265,11 @@ class PythonRun(Python, RunToxEnv, ABC):
             except Skip as exception:
                 msg = f"{exception.args[0]} for package environment {package_env.conf['env_name']}"
                 raise Skip(msg) from exception
+        if not self.options.package_only:
+            for package in packages:
+                if isinstance(package, PythonPathPackageWithDeps) and package.version_constraints is not None:
+                    version, requirements = package.version_constraints
+                    requirements.validate(version, self.conf.get("extras", set[str]), self._target_marker_environment)
         return packages
 
 
