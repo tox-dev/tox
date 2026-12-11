@@ -2971,7 +2971,9 @@ answers to ``tox run -e docs`` even when ``docs`` appears in no ``env_list``.
 
 These additional rules are active for native TOML configuration files.
 
-String elements (excluding keys) will be transformed according to the :ref:`Substitutions <substitution>` section.
+String elements (excluding keys) will be transformed according to the :ref:`Substitutions <substitution>` section. If a
+substitution fails, tox names the setting and the cause. For example, ``{glob:}`` in ``env.py.commands`` reports
+``failed to load py.commands: No pattern was supplied in glob substitution``.
 
 .. _toml-string-references:
 

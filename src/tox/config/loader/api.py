@@ -9,7 +9,6 @@ __lazy_modules__ = [
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req_file",
     "tox.util.redact",
-    f"{__spec__.parent}.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import inspect
@@ -29,7 +28,6 @@ from tox.util.redact import redact_argv, redact_text
 from tox.util.typing_compat import override
 
 from .convert import Convert, Factory
-from .replacer import MatchError
 from .str_convert import StrConvert
 
 if TYPE_CHECKING:
@@ -345,7 +343,7 @@ class Loader(Convert[T]):
 def _handle_bad_value(key: str, args: ConfigLoadArgs) -> Generator[None]:
     try:
         yield
-    except (HandledError, MatchError, Skip):  # already reported, or control flow the callers handle
+    except (HandledError, Skip):  # already reported, or control flow the callers handle
         raise
     except Exception as exception:  # a bad value is a user error, report it without a traceback
         msg = f"failed to load {args.env_name or 'core'}.{key}: {redact_text(str(exception))}"
