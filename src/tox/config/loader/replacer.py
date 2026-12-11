@@ -1253,6 +1253,7 @@ class PathArgument(Arguments):
     """A filesystem path supplied by a configuration setting.
 
     :param entries: the path as a single command argument
+
     """
 
     __slots__ = ()
