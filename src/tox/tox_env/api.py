@@ -44,7 +44,7 @@ from tox.util.path import (
 )
 from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
-from tox.util.venv_redirect import forget_venv_redirect, release_venv_redirect
+from tox.util.venv_redirect import forget_venv_redirect, normalize_venv_path, release_venv_redirect
 
 from .errors import Fail, Recreate, Skip
 from .info import Info
@@ -420,7 +420,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         for directory in (self.env_dir, self.env_tmp_dir, self.env_log_dir):
             self._refuse_link_above(directory)
         if self.env_dir.is_file() and not release_venv_redirect(
-            self.env_dir, lambda target: target.is_relative_to(self.core.get("work_dir", Path))
+            self.env_dir,
+            lambda target: target.is_relative_to(normalize_venv_path(self.core.get("work_dir", Path))),
         ):
             msg = f"{self.env_dir} is a file where this environment should live and not a redirect tox wrote; delete it"
             raise Fail(msg)
