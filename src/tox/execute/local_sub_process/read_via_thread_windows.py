@@ -63,23 +63,24 @@ class ReadViaThreadWindows(ReadViaThread):  # pragma: win32 cover
             except OSError:
                 break
 
+            wait = False
             while True:
                 try:
-                    data = cast(  # mirrors signature
-                        "bytes",
-                        ov.getresult(False),  # ruff:ignore[boolean-positional-value-in-call]  # mirrors signature
-                    )
+                    data = ov.getresult(wait)
                     break
                 except OSError as exception:
                     if getattr(exception, "winerror", None) != ERROR_IO_INCOMPLETE:
                         return
-                    if self.stop.is_set():  # stop requested while the read is still pending; abandon it
-                        return
-                    time.sleep(poll_interval)
+                    if self.stop.is_set():
+                        ov.cancel()
+                        # Windows can still access the read buffer after cancel() returns.
+                        wait = True
+                    else:
+                        time.sleep(poll_interval)
 
             if not data:
                 break
-            self.handler(data)
+            self.handler(cast("bytes", data))  # ReadFile produces bytes.
 
     @override
     def _drain_stream(self) -> None:

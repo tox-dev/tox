@@ -2038,6 +2038,10 @@ Python run
         [dependency-groups]
         test = ["Demo.Pkg[extra-1]"]
 
+    Dependency groups can only expand extras listed in ``[project.optional-dependencies]``. If the build backend
+    supplies an extra dynamically, remove the self-reference from the group and select the extra with :ref:`extras` in
+    environments that install the project's dependencies. To keep the requirements in a group, list them there directly.
+
     A marker on the self-reference applies to every requirement it expands to, so with
     ``"demo-pkg[extra-1]; sys_platform == 'win32'"`` the group resolves to ``pytest>=8; sys_platform == "win32"``.
 
@@ -2270,6 +2274,10 @@ Python run
 
     A list of "extras" from the package to be installed. For example, ``extras = testing`` is equivalent to ``[testing]``
     in a ``pip install`` command.
+
+    When tox installs the local package, a dependency on its own name can constrain its version. For example,
+    ``demo[docs]>=2`` selects the local ``docs`` extra and requires the package being installed to be version 2 or later.
+    If that requirement has a marker, the version constraint applies only when the marker matches the target environment.
 
     With :ref:`package` set to ``deps-only``, a self-reference in an extra can select another extra of the same package.
     A marker on that reference also applies to the dependencies selected through it.
@@ -3002,6 +3010,10 @@ You can reference other configurations via the ``ref`` replacement. This can eit
           extras = [{ replace = "ref", env = "src", key = "extras", extend = true }, "B"]
 
   In this case ``dest`` environments ``extras`` will be ``A``, ``src``, ``B``.
+
+  Inside ``set_env`` the table resolves like the ``{[env.src]key}`` string it stands for: the variable gets the value
+  ``src`` resolved, and tox does not substitute it a second time. A list setting such as ``deps`` gives its entries
+  joined by line breaks.
 
 - ``raw``, in this case the configuration is loaded as raw, and substitution executed in the current environments scope:
 
