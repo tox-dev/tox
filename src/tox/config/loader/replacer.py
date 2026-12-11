@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "bisect",
     "functools",
     "glob",
     "itertools",
+    "operator",
     "pathlib",
     "shlex",
     "tox.config.types",
@@ -19,9 +21,11 @@ import re
 import shlex
 import sys
 from abc import ABC, abstractmethod
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import partial
 from itertools import starmap
+from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar, Union, get_args, get_origin
 
@@ -458,10 +462,10 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
 
     @staticmethod
     def _fragment_spans(spans: tuple[tuple[int, int], ...], start: int, stop: int) -> tuple[tuple[int, int], ...]:
+        first = bisect_right(spans, start, key=itemgetter(1))
+        last = bisect_left(spans, stop, key=itemgetter(0))
         return tuple(
-            (max(span_start, start) - start, min(span_end, stop) - start)
-            for span_start, span_end in spans
-            if span_start < stop and span_end > start
+            (max(span_start, start) - start, min(span_end, stop) - start) for span_start, span_end in spans[first:last]
         )
 
     @override
@@ -498,9 +502,28 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
 
         """
         at = self.find(char, start)
-        while at != -1 and any(span_start <= at < span_end for span_start, span_end in self.spans):
+        while at != -1 and self.is_host_at(at):
             at = self.find(char, at + 1)
         return at
+
+    def is_host_at(self, position: int) -> bool:
+        """Check whether a character came from a host value.
+
+        :param position: the character offset
+        :returns: whether a host span contains the character
+        """
+        index = bisect_right(self.spans, position, key=itemgetter(0))
+        return bool(index) and position < self.spans[index - 1][1]
+
+    @classmethod
+    def command_argument(cls, text: str) -> str:
+        """Keep substituted dashes distinct from exit-code prefixes.
+
+        :param text: the rendered command argument
+        :returns: the text with its dashes marked as data
+        """
+        spans = tuple((at, at + 1) for at, char in enumerate(text) if char == "-")
+        return cls(text, spans=spans) if spans else str(text)
 
     def protect(self, protector: _HostValueProtector) -> str:
         """Protect the spans of the text that came from the configuration, so they are not replaced again.
@@ -1024,7 +1047,13 @@ class _CommandLinesReplacer(Replacer):
                 and (pos_args := load_posargs(self.conf, self.conf_args, program_first=self.program)) is not None
                 else None
             )
-            return [_Replaced(text=replaced, quoted_text=quoted_text)]
+            return [
+                _Replaced(
+                    text=replaced,
+                    quoted_text=quoted_text,
+                    data=flattened_args[0] in {"env", "posargs", "glob"} or isinstance(replaced, Arguments),
+                )
+            ]
         unresolved_parts: Final[list[str | _Replaced]] = [_REPLACE_START]
         for at, arg in enumerate(args):
             if at:
@@ -1104,10 +1133,13 @@ class _CommandLinesReplacer(Replacer):
         )
         return _Replaced(
             text=nested._join_replaced(nested_parts),  # ruff:ignore[private-member-access]  # same class
-            quoted_text="".join(
-                part.quoted_text if isinstance(part, _Replaced) and part.quoted_text is not None else str(part)
+            quoted_text=HostText.from_parts([
+                part.dash_origin(part.quoted_text if part.quoted_text is not None else part.text)
+                if isinstance(part, _Replaced)
+                else part
                 for part in nested_parts
-            ),
+            ]),
+            data=isinstance(replaced, HostText),
         )
 
     @override
@@ -1123,15 +1155,16 @@ class _CommandLinesReplacer(Replacer):
             if isinstance(part, _Replaced):
                 text = self._replaced_text(part, quote, parts, at)
                 if quote:
-                    result.append(self._escape_within_quote(quote, text))
+                    result.append(part.dash_origin(self._escape_within_quote(quote, text), quoted=True))
                     continue
+                text = part.dash_origin(text)
             else:
-                text = str(part)
+                text = part
             if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
                 result.append("\\")
             quote = self._open_quote(quote, text)
             result.append(text)
-        return "".join(result)
+        return HostText.from_parts(result)
 
     def _replaced_text(self, part: _Replaced, quote: str, parts: Sequence[str | _Replaced], at: int) -> str:
         text = part.quoted_text if quote and part.quoted_text is not None else str(part)
@@ -1174,10 +1207,25 @@ class _CommandLinesReplacer(Replacer):
 class _Replaced:
     text: str
     quoted_text: str | None
+    data: bool
 
     @override
     def __str__(self) -> str:
         return self.text
+
+    def dash_origin(self, text: str, *, quoted: bool = False) -> str:
+        if self.data:
+            return HostText.command_argument(text)
+        source = self.quoted_text if quoted and self.quoted_text is not None else self.text
+        if not isinstance(source, HostText):
+            return text
+        if source == text:
+            return source
+        # Quoting and folding whitespace can move dashes, but keep their order.
+        before = (at for at, char in enumerate(source) if char == "-")
+        after = (at for at, char in enumerate(text) if char == "-")
+        spans = tuple((new, new + 1) for old, new in zip(before, after, strict=True) if source.is_host_at(old))
+        return HostText(text, spans=spans) if spans else text
 
     def reference_default(self, offset: int, *, quote: str) -> _Replaced:
         if (quoted := self.quoted_text) is not None:
@@ -1186,6 +1234,7 @@ class _Replaced:
         return _Replaced(
             text=self.text.after(offset) if isinstance(self.text, Arguments) else quote + self.text[offset:],
             quoted_text=quoted,
+            data=self.data,
         )
 
 

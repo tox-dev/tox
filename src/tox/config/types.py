@@ -31,13 +31,14 @@ class MissingRequiredConfigKeyError(ValueError):
 class Command:  # ruff:ignore[eq-without-hash]  # mutable value type
     """A command to execute."""
 
-    def __init__(self, args: list[str]) -> None:
+    def __init__(self, args: list[str], *, parse_dash: bool = True) -> None:
         """Create a new command to execute.
 
         :param args: the command line arguments (first value can be ``-`` to indicate ignore the exit code)
+        :param parse_dash: whether a leading dash argument is an exit-code prefix
 
         """
-        self.ignore_exit_code: bool = args[0] == "-"  #: a flag indicating if the exit code should be ignored
+        self.ignore_exit_code: bool = parse_dash and args[0] == "-"  #: Ignore a nonzero exit code.
         self.invert_exit_code: bool = args[0] == "!"  #: a flag for flipped exit code (non-zero = success, 0 = error)
         self.args: list[str] = (
             args[1:] if self.ignore_exit_code or self.invert_exit_code else args

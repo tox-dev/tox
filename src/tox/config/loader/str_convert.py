@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "itertools",
     "pathlib",
     "shlex",
+    "tox.config.loader.replacer",
     "tox.config.types",
 ]
 
@@ -17,6 +18,7 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from tox.config.loader.replacer import HostText
 from tox.config.types import Command, EnvList
 from tox.util.typing_compat import override
 
@@ -66,10 +68,15 @@ class StrConvert(Convert[str]):
     ) -> Iterator[str]:
         splitter = "\n" if (isclass(of_type) and issubclass(of_type, Command)) or "\n" in value else ","
         splitter = splitter.replace("\r", "")
+        offset = 0
         for token in value.split(splitter):
-            value = token.strip()
-            if value:
-                yield value
+            if stripped := token.strip():
+                if isinstance(value, HostText):
+                    start = offset + len(token) - len(token.lstrip())
+                    yield value.fragment(start, start + len(stripped))
+                else:
+                    yield stripped
+            offset += len(token) + len(splitter)
 
     @staticmethod
     @override
@@ -96,6 +103,7 @@ class StrConvert(Convert[str]):
         Value will typically be stripped of whitespace when coming from an ini file.
 
         """
+        parse_dash = not isinstance(value, HostText) or not value.is_host_at(value.find("-"))
         if sys.platform == "win32":  # pragma: win32 cover
             value = StrConvert.protect_windows_path_backslashes(value)
         splitter = shlex.shlex(value, posix=True)
@@ -109,10 +117,10 @@ class StrConvert(Convert[str]):
                 pos = cast("StringIO", splitter.instream).tell()
         except ValueError:
             args.append(value[pos:])
-        if args and args[0] != "-" and args[0].startswith("-"):
+        if parse_dash and args and args[0] != "-" and args[0].startswith("-"):
             args[0] = args[0][1:]
             args = ["-", *args]
-        if not args or not (command := Command(args)).args:
+        if not args or not (command := Command(args, parse_dash=parse_dash)).args:
             msg = f"attempting to parse {value!r} into a command failed"
             raise ValueError(msg)
         return command
