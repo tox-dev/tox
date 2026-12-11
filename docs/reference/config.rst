@@ -2723,6 +2723,12 @@ You could add additional dependencies by running:
 
        tox --override testenv.deps+=pytest-xdist
 
+The section an override names is the section the configuration file writes. In a ``tox.toml`` file that is
+``env_run_base``, or ``env.<name>`` for a single environment. In a ``pyproject.toml`` file the same tables live under
+``tool.tox``, so the override is ``tool.tox.env_run_base`` or ``tool.tox.env.<name>``. An override that names no section
+of the configuration is ignored, so ``-x env_run_base.deps+=pytest-xdist`` changes nothing in a ``pyproject.toml``
+project.
+
 An append override aimed at one environment, such as ``env.py.deps+=pytest-xdist`` or ``testenv:py.deps+=pytest-xdist``,
 adds to the value that environment inherits from ``env_run_base`` or ``[testenv]`` when it does not set the key itself.
 
