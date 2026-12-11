@@ -33,6 +33,7 @@ from tox.config.loader.api import (
     Override,
 )
 from tox.config.loader.replacer import (
+    MatchError,
     MatchExpression,
     MatchRecursionError,
     RequirementLineCallbacks,
@@ -161,7 +162,7 @@ class TomlLoader(Loader[TomlTypes]):
             def _toml_replacer(value: str | MatchExpression, args_: ConfigLoadArgs, *, recursive: bool = True) -> str:
                 try:
                     return (replace if recursive else replace_once)(conf, TomlReplaceLoader(conf, loader), value, args_)
-                except (CircularChainError, MatchRecursionError) as exception:
+                except (CircularChainError, MatchError, MatchRecursionError) as exception:
                     msg = f"failed to load {args.env_name}.{key}: {exception}"
                     raise HandledError(msg) from exception
 

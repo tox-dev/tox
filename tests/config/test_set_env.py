@@ -1549,6 +1549,50 @@ def test_set_env_cycle_fails_env(
     assert f"{message}\n" in result.out
 
 
+@pytest.mark.parametrize(
+    ("of_type", "config", "message"),
+    [
+        pytest.param(
+            "ini",
+            """
+            [testenv]
+            package = skip
+            set_env = A = {glob:}
+            """,
+            "py: replace failed in py.set_env with MatchError('No pattern was supplied in glob substitution')",
+            id="ini-string",
+        ),
+        pytest.param(
+            "toml",
+            """
+            [env_run_base]
+            package = "skip"
+            set_env = { A = "{glob:}" }
+            """,
+            "py: failed to load py.set_env: No pattern was supplied in glob substitution",
+            id="toml-string",
+        ),
+        pytest.param(
+            "toml",
+            """
+            [env_run_base]
+            package = "skip"
+            set_env = { A = { replace = "glob" } }
+            """,
+            "py: failed to load py.set_env: No pattern was supplied in glob substitution",
+            id="toml-table",
+        ),
+    ],
+)
+def test_set_env_invalid_substitution_fails_env(
+    tox_project: ToxProjectCreator, of_type: ConfigFileFormat, config: str, message: str
+) -> None:
+    result = tox_project({f"tox.{of_type}": textwrap.dedent(config)}).run("r", "-e", "py")
+
+    result.assert_failed(code=1)
+    assert f"{message}\n" in result.out
+
+
 _INCLUDE_ENV: Final[list[pytest.ParameterSet]] = [
     pytest.param(
         "ini",

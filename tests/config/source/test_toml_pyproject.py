@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import sys
 import sysconfig
@@ -11,7 +12,6 @@ from typing import TYPE_CHECKING, Final
 import pytest
 from python_discovery import normalize_isa
 
-from tox.config.loader.replacer import MatchError
 from tox.config.types import Command, EnvList
 
 _MACHINE_ISA: Final[str] = normalize_isa(sysconfig.get_platform().rsplit("-", 1)[-1])
@@ -857,31 +857,33 @@ def test_config_in_toml_replace_extend_with_marker_rejected(
     then: str,
 ) -> None:
     monkeypatch.setenv("CI", "1")
-    with pytest.raises(MatchError, match=r"\Aa replace with extend=true cannot have a marker\Z"):
-        tox_project({
-            "pyproject.toml": f"""\
-            [tool.tox.env.A]
-            {key} = [
-                {first},
-                {{ replace = "if", condition = "env.CI", then = {then}, extend = true, marker = "os_name == 'posix'" }},
-            ]
-            """
-        }).run("c", "-e", "A", "-k", key)
+    outcome = tox_project({
+        "pyproject.toml": f"""\
+        [tool.tox.env.A]
+        {key} = [
+            {first},
+            {{ replace = "if", condition = "env.CI", then = {then}, extend = true, marker = "os_name == 'posix'" }},
+        ]
+        """
+    }).run("c", "-e", "A", "-k", key)
+    outcome.assert_failed()
+    assert f"failed to load A.{key}: a replace with extend=true cannot have a marker" in outcome.out
 
 
 def test_config_in_toml_replace_extend_with_marker_rejected_in_requires(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("CI", "1")
-    with pytest.raises(MatchError, match="a replace with extend=true cannot have a marker"):
-        tox_project({
-            "tox.toml": """\
-            requires = [
-              "tox>=4",
-              { replace = "if", condition = "env.CI", then = ["demo"], extend = true, marker = "extra == 'x'" },
-            ]
-            """
-        }).run("c", "--core", "-k", "requires")
+    outcome = tox_project({
+        "tox.toml": """\
+        requires = [
+          "tox>=4",
+          { replace = "if", condition = "env.CI", then = ["demo"], extend = true, marker = "extra == 'x'" },
+        ]
+        """
+    }).run("c", "--core", "-k", "requires")
+    outcome.assert_failed()
+    assert "failed to load core.requires: a replace with extend=true cannot have a marker" in outcome.out
 
 
 @pytest.mark.parametrize(
@@ -921,8 +923,23 @@ def test_config_in_toml_replace_if_error(tox_project: ToxProjectCreator, conditi
         description = {{ replace = "if", {condition_toml} }}
         """),
     })
-    with pytest.raises(MatchError, match=error_match):
-        project.run("c", "-e", "A", "-k", "description")
+    outcome = project.run("c", "-e", "A", "-k", "description")
+    outcome.assert_failed()
+    assert re.search(rf"failed to load A\.description: {error_match}", outcome.out)
+
+
+def test_config_in_toml_invalid_substitution_fails_run(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": """\
+        [env.A]
+        package = "skip"
+        commands = [["python", "{glob:}"]]
+        """,
+    })
+    outcome = project.run("r", "-e", "A")
+    outcome.assert_failed(code=1)
+    assert "A: failed to load A.commands: No pattern was supplied in glob substitution\n" in outcome.out
+    assert "internal error" not in outcome.out
 
 
 @pytest.mark.parametrize(
