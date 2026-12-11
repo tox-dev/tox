@@ -13,6 +13,7 @@ __lazy_modules__ = [
     "shutil",
     "subprocess",
     "tempfile",
+    "textwrap",
     "tox.tox_env.errors",
     "tox.tox_env.python.pip.req.util",
     "tox.util.path",
@@ -25,6 +26,7 @@ import logging
 import shutil
 import subprocess
 import sys
+import textwrap
 import venv
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -315,14 +317,14 @@ def _bin_dir(base: Path) -> Path:
 def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
     if not python.exists():
         return False
-    probe = (
-        "from importlib.metadata import version\n"
-        "from importlib.util import find_spec\n"
-        "spec = find_spec('virtualenv')\n"
-        "if spec is None or spec.origin is None:\n"
-        "    raise SystemExit(1)\n"
-        "print(version('virtualenv'))"
-    )
+    probe = textwrap.dedent("""\
+        from importlib.metadata import version
+        from importlib.util import find_spec
+        spec = find_spec("virtualenv")
+        if spec is None or spec.origin is None:
+            raise SystemExit(1)
+        print(version("virtualenv"))
+    """)
     try:
         result = subprocess.run(
             [str(python), "-I", "-c", probe],
