@@ -18,8 +18,6 @@ import pytest
 from filelock import FileLock
 from packaging.requirements import Requirement
 
-from tox.tox_env.python.pip.req.file import protect_env_variables
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
 
@@ -599,29 +597,25 @@ def test_provision_preserves_substituted_requirement_text(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, name: str, config: str
 ) -> None:
     monkeypatch.setenv("ARTIFACT", "${LABEL}")
-    monkeypatch.delenv("LABEL", raising=False)
+    monkeypatch.setenv("LABEL", "stable")
     result = tox_project({name: config}).run("list", "--no-provision")
     result.assert_failed(-2)
     assert str(result.state.conf.core["requires"][1]) == "sample @ file:///dist/${LABEL}/${LABEL}"
     deps = result.state.envs[".tox"].conf["deps"]
-    protected = protect_env_variables("${LABEL}")
-    assert deps.lines(preserve_host_values=True)[1] == f"sample @ file:///dist/{protected}/${{LABEL}}"
+    assert deps.as_root_args == ["other", "sample @ file:///dist/${LABEL}/stable", "tox"]
 
 
 def test_provision_preserves_substituted_marker_text(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("BUILD_LABEL", "${LABEL}")
-    monkeypatch.delenv("LABEL", raising=False)
+    monkeypatch.setenv("LABEL", "stable")
     result = tox_project({"tox.ini": """[tox]\nrequires = sample; sys_platform != "{env:BUILD_LABEL}"\n"""}).run(
         "list", "--no-provision"
     )
     result.assert_failed(-2)
     assert str(result.state.conf.core["requires"][0]) == 'sample; sys_platform != "${LABEL}"'
-    protected = protect_env_variables("${LABEL}")
-    assert result.state.envs[".tox"].conf["deps"].lines(preserve_host_values=True)[0] == (
-        f'sample; sys_platform != "{protected}"'
-    )
+    assert result.state.envs[".tox"].conf["deps"].as_root_args == ['sample; sys_platform != "${LABEL}"', "tox"]
 
 
 def test_provision_no_recreate(tox_project: ToxProjectCreator) -> None:
