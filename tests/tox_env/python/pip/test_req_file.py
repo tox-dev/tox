@@ -41,12 +41,48 @@ def test_legacy_requirement_file(tmp_path: Path, legacy_flag: str, expected: str
     )
 
 
+@pytest.mark.parametrize(
+    ("config_name", "config"),
+    [
+        pytest.param("tox.ini", "[testenv]\ndeps = -r {toxinidir}/requirements.txt", id="ini"),
+        pytest.param("tox.ini", '[testenv]\ndeps = -r "{tox_root}/requirements.txt"', id="double-quotes"),
+        pytest.param("tox.ini", "[testenv]\ndeps = -r '{tox_root}/requirements.txt'", id="single-quotes"),
+        pytest.param("tox.toml", '[env_run_base]\ndeps = ["-r {tox_root}/requirements.txt"]', id="toml"),
+    ],
+)
+@pytest.mark.parametrize(
+    "folder",
+    [
+        pytest.param("Sam's documents", id="apostrophe"),
+        pytest.param("records${TOX_TEST_YEAR}", id="literal-variable-name"),
+        pytest.param('Chapter "A"', marks=_BACKSLASH_ESCAPE, id="quote"),
+        pytest.param(r"section\one", marks=_BACKSLASH_ESCAPE, id="backslash"),
+    ],
+)
+def test_requirement_include_uses_project_path(
+    tox_project: ToxProjectCreator, tmp_path: Path, config_name: str, config: str, folder: str
+) -> None:
+    project = tox_project({config_name: config, "requirements.txt": "packaging>=20"}, prj_path=tmp_path / folder)
+    result = project.run("c", "-e", "py", "-k", "deps")
+    result.assert_success()
+    deps = result.env_conf("py").get("deps", PythonDeps)
+    assert deps.as_root_args == ["-r", f"{project.path}/requirements.txt"]
+    assert [str(requirement) for requirement in deps.requirements] == ["packaging>=20"]
+
+
 @pytest.mark.parametrize("flag", ["-c", "-r", "-f", "-e"])
 def test_deps_bare_flag_no_argument(tmp_path: Path, flag: str) -> None:
     # A one-argument flag with no argument reports a clean error, not an IndexError.
     python_deps = PythonDeps(raw=flag, root=tmp_path)
     with pytest.raises(ValueError, match="expected one argument"):
         python_deps.requirements  # ruff:ignore[useless-expression]  # documents type for checker
+
+
+@pytest.mark.parametrize("extras", [pytest.param("", id="root"), pytest.param("[docs]", id="with-extra")])
+@pytest.mark.parametrize("directory", [pytest.param("app[1]", id="plain"), pytest.param("sub/../app[1]", id="parent")])
+def test_editable_bracketed_root(tmp_path: Path, directory: str, extras: str) -> None:
+    root = tmp_path / directory
+    assert PythonDeps(f"-e {root}{extras}", root).as_root_args == ["-e", f".{extras}"]
 
 
 def test_deps_with_hash(tmp_path: Path) -> None:
@@ -159,6 +195,15 @@ def test_deps_use_feature_name_left_to_pip(tmp_path: Path, feature: str) -> None
     assert (python_deps.as_root_args, python_deps.options) == (
         ["six", "--use-feature", feature],
         Namespace(features_enabled=[feature]),
+    )
+
+
+def test_reference_lines_keep_option_spelling(tmp_path: Path) -> None:
+    deps: Final[PythonDeps] = PythonDeps('--find-links "local wheels"\npackaging', tmp_path)
+
+    assert (deps.lines(preserve_host_values=True), deps.as_root_args) == (
+        ['--find-links "local wheels"', "packaging"],
+        ["packaging", "-f", "local wheels"],
     )
 
 

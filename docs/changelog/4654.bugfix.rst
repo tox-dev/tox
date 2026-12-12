@@ -1,0 +1,2 @@
+Check the directory containing a command before automatically allowing it as an environment executable. Explicit
+:ref:`allowlist_externals` patterns still match command names and paths.

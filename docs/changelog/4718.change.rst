@@ -1,0 +1,2 @@
+tox now rejects ASCII whitespace in ``disallow_pass_env`` patterns. In INI files, separate patterns with commas or put
+each on its own line.

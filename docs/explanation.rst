@@ -82,11 +82,11 @@ The primary tox states are:
       name, then fall back to :ref:`default_base_python`, and finally to the Python running tox). The specification can
       include a CPU architecture suffix (e.g. ``cpython3.12-64-arm64``) to constrain discovery to a specific ISA — the
       architecture is derived from :func:`python:sysconfig.get_platform` and validated after discovery. This is created
-      at first run only to be reused at subsequent runs. If certain aspects of the project change (python version,
-      dependencies removed, etc.), a re-creation of the environment is automatically triggered. To force the recreation
-      tox can be invoked with the :ref:`recreate` flag (``-r``). When recreation occurs, any :ref:`recreate_commands`
-      run inside the old environment before its directory is removed -- this lets tools like pre-commit clean their
-      external caches. Failures in these commands are logged as warnings but never block the recreation.
+      at first run only to be reused at subsequent runs. tox recreates the environment when its Python version changes,
+      a dependency is removed, or the environment moves to a different :ref:`env_dir`. To force recreation, run tox with
+      the :ref:`recreate` flag (``-r``). When recreation occurs, any :ref:`recreate_commands` run inside the old
+      environment before its directory is removed -- this lets tools like pre-commit clean their external caches.
+      Failures in these commands are logged as warnings but never block the recreation.
    2. **Install dependencies** (optional): install the environment dependencies. When :ref:`pylock` is set, tox installs
       locked dependencies from the :PEP:`751` lock file (filtered by extras, dependency groups, and platform markers).
       Otherwise, it installs :ref:`deps` and :ref:`dependency_groups`. By default ``pip`` is used to install packages,
@@ -264,6 +264,10 @@ with :ref:`deps` — a lock file already contains all transitive dependencies wi
 would create conflicts. Lock files differ from ``deps`` in that every dependency is already resolved — the file contains
 exact versions, markers, and artifact URLs for every package.
 
+The top-level ``requires-python`` and ``environments`` fields apply to the whole lock file. For example, if
+``requires-python = ">=3.12"``, tox rejects the lock file for a Python 3.11 environment even when tox itself runs on
+Python 3.12. A package marker can skip one package, but a failed top-level check stops the install.
+
 **Extras and dependency groups:** lock files can declare ``extras`` and ``dependency-groups`` at the top level, with
 per-package markers like ``'docs' in extras`` or ``'dev' in dependency_groups``. Use the existing :ref:`extras` and
 :ref:`dependency_groups` settings to select which groups to include — tox evaluates these markers together with platform
@@ -279,8 +283,8 @@ prevents pip from re-resolving transitive dependencies, ensuring the exact versi
 tox rejects whitespace and control characters in source and hash fields written to the pip requirements file because
 those characters could add another requirement or pip option. A VCS ``requested-revision`` remains informational;
 ``commit-id`` selects the installed source. The check also covers values of ``${VAR}`` references using the environment
-passed to pip. Safe references stay in the requirements file, and changing a referenced value reinstalls the locked
-packages.
+passed to pip. These values must also omit the URL fragment delimiter (``#``) so the lock file controls the fragment.
+Safe references stay in the requirements file, and changing a referenced value reinstalls the locked packages.
 
 **Plugin support:** the ``Pylock`` object is passed through the ``tox_on_install`` plugin hook. Installer plugins can
 inspect it via ``isinstance(arguments, Pylock)`` and handle lock files natively (e.g. ``uv pip install --pylock``)
@@ -793,7 +797,8 @@ parallel mode). Subsequent runs reuse the bootstrap if its virtualenv version st
 If the module has been removed, tox rebuilds the bootstrap before creating the environment.
 
 Before reusing or creating a bootstrap, tox checks that the cache parent resolves within :ref:`work_dir`. A symlink or
-Windows junction pointing outside it stops the bootstrap.
+Windows junction pointing outside it stops the bootstrap. If an individual entry resolves outside the cache, tox
+rebuilds that entry before checking its virtualenv version.
 
 On Windows, tox builds the bootstrap environment in a temporary directory under the work directory, then moves it into
 the cache after installation. A junction substituted for the cache entry during setup cannot redirect ``venv`` writes.

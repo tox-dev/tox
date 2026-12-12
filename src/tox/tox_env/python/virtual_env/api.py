@@ -155,6 +155,8 @@ class VirtualEnv(Python, ABC):
     def python_cache(self) -> dict[str, JsonValue]:
         base = super().python_cache()
         base["executable"] = str(self.base_python.extra["executable"])
+        # Console scripts embed the resolved path to the environment's interpreter.
+        base["env_dir"] = str(self.env_dir.resolve())
         # virtualenv applies this only while creating the environment, so a change must recreate it; left out when off,
         # so environments cached before this key existed with the setting off still match
         if self.conf["system_site_packages"]:
@@ -228,7 +230,7 @@ class VirtualEnv(Python, ABC):
         :returns: the environment variables
 
         """
-        env = self.environment_variables.copy()
+        env = self._discovery_env()
         if "VIRTUALENV_NO_PERIODIC_UPDATE" not in env:
             env["VIRTUALENV_NO_PERIODIC_UPDATE"] = "True"
         env["VIRTUALENV_CLEAR"] = "False"

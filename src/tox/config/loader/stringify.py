@@ -44,11 +44,16 @@ def stringify_reference(
 
     """
     if isinstance(value, (PythonDeps, PythonConstraints)):
-        return RequirementLines(stringify(value)[0], command_text="\n".join(value.lines(for_command=True)))
+        return RequirementLines(
+            stringify(value)[0],
+            command_text="\n".join(value.lines(for_command=True)),
+            requirement_text="\n".join(value.lines(preserve_host_values=True)),
+        )
     if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
         return stringify(value)[0]
     if isinstance(value, (str, Path)):
-        return Arguments([escape(str(value)) if glob_pattern and isinstance(value, Path) else str(value)])
+        is_path = isinstance(value, Path)
+        return Arguments([escape(str(value)) if glob_pattern and is_path else str(value)], is_path=is_path)
     entries: Final[list[str]] = [str(entry) for entry in value]
     return Arguments(sorted(entries) if isinstance(value, set) else entries)
 

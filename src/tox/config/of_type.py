@@ -150,7 +150,8 @@ class ConfigDynamicDefinition(ConfigDefinition[T]):  # ruff:ignore[eq-without-ha
         primary_key, *alias_keys = self.keys
         pending: list[AppendOverridesError[T]] = []  # appends waiting for the value of a later loader
         for loader in loaders:
-            chain_key = f"{loader.section.key}.{primary_key}"
+            context = f"{args.env_name}@" if args.env_name is not None and args.env_name != loader.section.name else ""
+            chain_key = f"{context}{loader.section.key}.{primary_key}"
             try:
                 if chain_key in args.chain:
                     msg = f"circular chain detected {', '.join(args.chain[args.chain.index(chain_key) :])}"

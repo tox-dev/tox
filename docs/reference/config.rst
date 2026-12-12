@@ -598,7 +598,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
 
     For relative values of :ref:`work_dir`, :ref:`temp_dir`, :ref:`package_root`, :ref:`env_dir`, :ref:`env_tmp_dir`,
     :ref:`env_log_dir`, :ref:`meta_dir`, :ref:`pkg_dir` and :ref:`package_glob`, tox uses :ref:`tox_root` as the base,
-    including when tox starts elsewhere with ``-c``. Absolute values keep their configured location.
+    including when tox starts elsewhere with ``-c``. The same rule applies to relative interpreter paths in
+    :ref:`base_python` and :ref:`default_base_python`. Absolute values keep their configured location.
 
 .. conf::
     :keys: config_file_path
@@ -677,9 +678,9 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     Directory for tox temporary files. Each package build creates a separate copy here so parallel runs do not share the
     same staged package.
 
-    If this directory is a symlink inside :ref:`work_dir`, tox replaces the link with a directory. A configured path
-    outside :ref:`work_dir` may remain a symlink. On POSIX, package staging rejects a path that an account unable to
-    change the project directory can rename. A work directory left writable by such accounts is made private and emptied
+    If this directory is a symlink or Windows junction inside :ref:`work_dir`, tox replaces the link with a directory.
+    A configured path outside :ref:`work_dir` may remain a link. On POSIX, package staging rejects a path that an
+    account unable to change the project directory can rename. A work directory left writable by such accounts is made private and emptied
     once at the start of a run, so tox recreates its environments. Before emptying it, tox removes group and other write
     access from every directory inside it. If an entry is owned by such an account or cannot be removed, this and later
     runs fail, with the work directory closed to other accounts, until it is empty. New work, temporary or staging
@@ -702,8 +703,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     relative to the file with forward slashes when it lives under the project, absolute otherwise. tox writes it at the
     end of a run for the environment named by :ref:`venv_redirect_env` or, when that is unset, one named ``dev``, else
     the first that installs the project in development mode. Without such an environment tox writes nothing, and it
-    waits until the picked environment exists instead of pointing at another one. tox removes the file while it
-    recreates the environment it points at. ``tox devenv`` points the file at the environment it creates, replacing any
+    writes the file only after the picked environment completes setup in that run. tox removes the file while it
+    recreates that environment. ``tox devenv`` points the file at the environment it creates, replacing any
     redirect file, and later runs leave that redirect in place. tox tells virtualenv to write no redirect file of its
     own.
 
@@ -726,8 +727,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     This option is provisional, like :ref:`venv_redirect`.
 
     The name of the tox environment the ``.venv`` redirect file points at, overriding the pick described under
-    :ref:`venv_redirect`. tox writes nothing while that environment does not exist, and warns when no environment has the
-    name.
+    :ref:`venv_redirect`. tox waits for that environment to complete setup in the current run. It warns if no
+    environment has the name.
 
 .. conf::
     :keys: no_package, skipsdist
@@ -846,7 +847,9 @@ Base options
     :default: {work_dir}/{env_name}
     :version_added: 1.5
 
-    Directory assigned to the tox environment. tox resolves a relative value against :ref:`tox_root`.
+    Directory assigned to the tox environment. tox resolves a relative value against :ref:`tox_root`. If you move or
+    copy a virtual environment to another directory, tox recreates it on the next run because installed console scripts
+    refer to the interpreter by its absolute path.
 
     tox empties this directory, :ref:`env_tmp_dir` and :ref:`env_log_dir`, so it refuses a symlink or Windows junction at
     any directory leading to one of them: below :ref:`work_dir` for a directory inside the work directory, below
@@ -1102,6 +1105,8 @@ Base options
           disallow_pass_env = FOO_SECRET
 
     In this example, all environment variables matching ``FOO_*`` are passed through except ``FOO_SECRET``.
+    As with :ref:`pass_env`, patterns cannot contain ASCII whitespace. In INI files, separate patterns with commas
+    (``disallow_pass_env = FOO_SECRET, FOO_TOKEN``) or put each pattern on its own line.
 
 .. conf::
     :keys: set_env, setenv
@@ -1109,6 +1114,12 @@ Base options
 
     A dictionary of environment variables to set when running commands in the tox environment. Every entry needs a
     non-empty name: ``=value`` in INI or ``"" = "value"`` in TOML fails.
+
+    When tox queries a Python interpreter or creates a virtual environment, it resolves relative entries in
+    ``PYTHONPATH`` against :ref:`tox_root`, whether supplied by :ref:`set_env` or :ref:`pass_env`. On Windows, use an
+    absolute path for a directory on another drive. A relative entry requires a project root without the path-list
+    separator (``:`` on POSIX, ``;`` on Windows). Commands receive ``PYTHONPATH`` as configured and resolve relative entries
+    from :ref:`change_dir`.
 
     In addition, there is an option to include an existing environment file. See the different syntax for TOML and INI below.
 
@@ -1353,6 +1364,10 @@ always set regardless of the ``pass_env`` or ``set_env`` configuration and canno
     it's located outside of the tox environment. For example: if you use the unix *rm* command for running tests you can
     list ``allowlist_externals=rm`` or ``allowlist_externals=/usr/bin/rm``. If you want to allow all external
     commands you can use ``allowlist_externals=*`` which will match all commands (not recommended).
+
+    tox automatically allows programs in the environment's executable directories. It checks the directory containing
+    the program, so a Python interpreter linked into that directory also qualifies. Programs outside those directories
+    need a matching entry in this setting.
 
 .. conf::
     :keys: labels
@@ -1853,6 +1868,9 @@ Python options
     An explicitly configured empty value fails during configuration. Empty entries in a list are ignored when another
     interpreter remains. A malformed version constraint such as ``cpython==x`` fails during configuration, including
     when it comes from :ref:`default_base_python`.
+    tox resolves a relative path with a directory part, such as ``tools/python``, against :ref:`tox_root`, including
+    when tox starts elsewhere with ``-c``. A bare name such as ``python3`` is looked up as an interpreter name. On
+    Windows, use an absolute path for an interpreter on another drive.
     A base interpreter ending with ``t`` means that only free threaded Python implementations are accepted.
     When the environment name specifies an implementation (such as ``pypy39``), validation compares it with the
     interpreter's reported implementation without regard to case. Version and build constraints still apply.
@@ -1902,7 +1920,7 @@ Python options
     Fallback Python interpreter used when the environment name contains no Python factor and no explicit
     :ref:`base_python` is set. Accepts a list of specifications -- the first one found wins. This provides a way to
     pin a default Python version for reproducibility across different machines without conflicting with ``pyXY``
-    factor-named environments.
+    factor-named environments. Relative interpreter paths follow the same rules as :ref:`base_python`.
 
     The resolution order for an environment's Python interpreter is:
 
@@ -2094,14 +2112,19 @@ Python run
     :version_added: 4.44
 
     Path to a :pep:`751` ``pylock.toml`` lock file to install locked dependencies from. Mutually exclusive with
-    :ref:`deps`. Each package in the lock file is filtered by evaluating its environment markers against the target
+    :ref:`deps`. If the lock file sets ``requires-python``, the target Python version must satisfy it. If it lists
+    ``environments``, the target must match at least one marker. tox stops before installing packages if either check
+    fails.
+
+    Each package in the lock file is filtered by evaluating its environment markers against the target
     Python interpreter and the configured :ref:`extras` and :ref:`dependency_groups`, then converted to a pip
     requirement and installed with ``--no-deps``. The path is resolved relative to the
     :ref:`package_root` (or :ref:`tox_root` if no package root is configured). Change detection is automatic: adding,
     removing, or changing packages triggers environment recreation as needed. See :ref:`pylock-explanation` for details.
 
     tox rejects whitespace or control characters in archive and VCS fields written to pip's requirements file, as well
-    as hash tokens. The check includes values pip expands from ``${VAR}`` references in those fields.
+    as hash tokens. Values pip expands from ``${VAR}`` references in those fields must also omit the URL fragment
+    delimiter (``#``).
 
     For example:
 
@@ -2415,6 +2438,7 @@ Python virtual environment
     string). tox rebuilds the cache if the installed version no longer matches or the virtualenv module is missing.
     Concurrent access is protected by a file lock. The cache parent must resolve inside
     :ref:`work_dir`; tox rejects a symlink or Windows junction pointing outside it before opening the lock.
+    tox rebuilds an entry that resolves outside the cache before checking its virtualenv version.
     On Windows, tox builds the environment under the work directory before moving it into the cache. A junction at the
     cache entry cannot redirect creation writes. The work directory must allow creating temporary subdirectories. A
     linked project work directory remains supported.
@@ -2580,7 +2604,7 @@ Pip installer
 
 .. conf::
     :keys: list_dependencies_command
-    :default: python -m pip freeze --all
+    :default: pip freeze --all (with isolated Python imports)
     :version_added: 2.4
 
     The ``list_dependencies_command`` setting is used for listing the packages installed into the virtual environment.

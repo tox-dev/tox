@@ -67,6 +67,86 @@ def test_virtualenv_default_settings(tox_project: ToxProjectCreator, virtualenv_
     assert list(dict.fromkeys(virtualenv_opt.try_first_with)) == [str(sys.executable), str(proj.path / "a")]
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param("PYTHONPATH", id="uppercase"),
+        pytest.param(
+            "PythonPath",
+            id="windows-case",
+            marks=pytest.mark.skipif(
+                sys.platform != "win32", reason="Windows environment variables are case-insensitive"
+            ),
+        ),
+    ],
+)
+def test_discovery_pythonpath_uses_tox_root(tox_project: ToxProjectCreator, tmp_path: Path, key: str) -> None:
+    project = tox_project({
+        "tox.toml": f"""\
+tox_root = "project"
+[env.py]
+set_env.{key} = "src{{:}}{{:}}shared{{:}}{{tox_root}}/lib"
+"""
+    })
+    result = project.run("c", "-c", str(project.path), "-e", "py", "-k", "env_name", from_cwd=tmp_path)
+    result.assert_success()
+    env = result.state.envs["py"]
+    assert isinstance(env, VirtualEnv)
+
+    root = project.path / "project"
+    assert env.virtualenv_env_vars()[key].split(os.pathsep) == [
+        str(root / "src"),
+        str(root),
+        str(root / "shared"),
+        str(root / "lib"),
+    ]
+    assert env.environment_variables[key].split(os.pathsep)[:3] == ["src", "", "shared"]
+
+
+@pytest.mark.parametrize("value", [pytest.param("src", id="relative"), pytest.param("", id="empty")])
+def test_discovery_passed_pythonpath(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("PYTHONPATH", value)
+    project = tox_project({"tox.toml": '[env.py]\npass_env = ["PYTHONPATH"]\n'})
+
+    result = project.run("c", "-e", "py", "-k", "env_name")
+    result.assert_success()
+    env = result.state.envs["py"]
+    assert isinstance(env, VirtualEnv)
+    assert (env.virtualenv_env_vars()["PYTHONPATH"], env.environment_variables["PYTHONPATH"]) == (
+        value and str(project.path / value),
+        value,
+    )
+
+
+def test_discovery_pythonpath_unrepresentable_root(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    project = tox_project({
+        "tox.toml": f"""\
+tox_root = "app{os.pathsep}release"
+work_dir = "{tmp_path.as_posix()}/work"
+[env.py]
+set_env.PYTHONPATH = "src"
+"""
+    })
+
+    result = project.run("c", "-e", "py", "-k", "env_python", raise_on_config_fail=False)
+
+    result.assert_failed()
+    assert f"Cannot resolve PYTHONPATH entry 1: use a tox_root without {os.pathsep!r}." in result.out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-relative paths")
+def test_discovery_drive_relative_pythonpath(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    drive = next(drive for drive in ("C:", "D:") if drive != tmp_path.drive.upper())
+    project = tox_project({"tox.toml": f'[env.py]\nset_env.PYTHONPATH = "src{{:}}{drive}lib"\n'})
+
+    result = project.run("c", "-e", "py", "-k", "env_python", raise_on_config_fail=False)
+
+    result.assert_failed()
+    assert "PYTHONPATH entry 2 is relative to another drive. Use an absolute path." in result.out
+
+
 def test_virtualenv_flipped_settings(
     tox_project: ToxProjectCreator,
     virtualenv_opt: VirtualEnvOptions,
@@ -125,6 +205,28 @@ def test_virtualenv_system_site_packages_change_recreates(
     # virtualenv writes this only while creating the environment
     cfg: Final[str] = (proj.path / ".tox" / "py" / "pyvenv.cfg").read_text()
     assert f"include-system-site-packages = {second.lower()}" in cfg
+
+
+def test_virtualenv_moved_env_dir_recreates(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    proj.run("r", "-e", "py").assert_success()
+    moved = tmp_path / "moved"
+    proj.path.rename(moved)
+    result = proj.run("r", "-e", "py", from_cwd=moved)
+
+    result.assert_success()
+    assert "recreate env because python changed env_dir=" in result.out
+
+
+def test_virtualenv_equivalent_env_dir_reused(tox_project: ToxProjectCreator) -> None:
+    proj = tox_project({"tox.ini": "[testenv]\npackage=skip", "sub": {}})
+    proj.run("r", "-e", "py").assert_success()
+    marker = proj.path / ".tox" / "py" / "marker"
+    marker.touch()
+
+    proj.run("r", "-e", "py", "-x", "testenv.env_dir=sub/../.tox/py").assert_success()
+
+    assert marker.is_file()
 
 
 @pytest.mark.parametrize(
@@ -301,6 +403,19 @@ def test_list_dependencies_command(tox_project: ToxProjectCreator) -> None:
     proj.run("r", "--result-json", str(proj.path / "out.json")).assert_success()
     request: ExecuteRequest = execute_calls.call_args[0][3]
     assert request.cmd == ["python", "-m", "pip", "freeze"]
+
+
+def test_freeze_lists_only_installed_packages(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nsetenv=PYTHONPATH={tox_root}/other",
+        "local_tree-1.dist-info": {"METADATA": "Metadata-Version: 2.1\nName: local-tree\nVersion: 1\n"},
+        "other": {"local_path-1.dist-info": {"METADATA": "Metadata-Version: 2.1\nName: local-path\nVersion: 1\n"}},
+    })
+    journal = project.path / "out.json"
+    project.run("r", "-e", "py", "--result-json", str(journal)).assert_success()
+    packages = json.loads(journal.read_text())["testenvs"]["py"]["installed_packages"]
+    assert any(package.startswith("pip==") for package in packages)
+    assert {"local-tree==1", "local-path==1"}.isdisjoint(packages)
 
 
 def test_posargs_colon_in_inactive_env_does_not_crash(tox_project: ToxProjectCreator) -> None:

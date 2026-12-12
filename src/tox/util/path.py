@@ -132,10 +132,7 @@ def ensure_empty_dir(path: Path, except_filename: str | None = None) -> None:
     """
     # O_NOFOLLOW guards only the last component, so a parent link would redirect the emptying anywhere
     ensure_no_foreign_link(path)
-    if path.is_symlink():
-        path.unlink()
-    elif is_junction(path):  # pragma: win32 cover
-        path.rmdir()
+    unlink_if_link(path)
     if path.exists():
         if path.is_dir():
             directory_flag: Final[int | None] = getattr(os, "O_DIRECTORY", None)
@@ -211,6 +208,23 @@ class ForeignLinkError(PermissionError):
     """A directory tox would empty sits below a link that another account can retarget."""
 
 
+def unlink_if_link(path: Path) -> bool:
+    """Remove a symlink or Windows junction at an exact path.
+
+    :param path: the entry to check
+
+    :returns: whether a link was removed
+
+    """
+    if path.is_symlink():
+        path.unlink()
+    elif is_junction(path):
+        path.rmdir()
+    else:
+        return False
+    return True
+
+
 def _empty_dir_fd(path: Path, except_filename: str | None, flags: int) -> None:
     dir_fd: Final[int] = os.open(path, os.O_RDONLY | flags)
     try:
@@ -229,9 +243,9 @@ def _empty_dir_fd(path: Path, except_filename: str | None, flags: int) -> None:
 
 def _empty_dir_path(path: Path, except_filename: str | None) -> None:
     for sub_path in path.iterdir():
-        if sub_path.name == except_filename:
+        if sub_path.name == except_filename or unlink_if_link(sub_path):
             continue
-        if sub_path.is_dir() and not sub_path.is_symlink():
+        if sub_path.is_dir():
             if sys.version_info >= (3, 12):  # pragma: >=3.12 cover
                 rmtree(sub_path, onexc=_retry_unlink)
             else:  # pragma: <3.12 cover
@@ -289,4 +303,5 @@ __all__ = [
     "ensure_private_work_dir",
     "is_foreign_link",
     "is_junction",
+    "unlink_if_link",
 ]
