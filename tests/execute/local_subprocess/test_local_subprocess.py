@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import glob
 import json
 import locale
 import logging
@@ -11,6 +12,7 @@ import selectors
 import stat
 import subprocess
 import sys
+from copy import deepcopy
 from io import TextIOWrapper
 from pathlib import Path
 from types import SimpleNamespace
@@ -660,6 +662,61 @@ def test_allow_list_external_ok(fake_exe_on_path: Path, mode: str, mocker: Mocke
     )
 
     assert inst.cmd == [exe]
+
+
+@pytest.fixture
+def environment_lookup(tox_project: ToxProjectCreator, mocker: MockerFixture) -> LocalSubProcessExecuteInstance:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\ncommands=python --version\nallowlist_externals=explicit-*"
+    })
+    calls = project.patch_execute()
+    project.run("r").assert_success()
+    request: ExecuteRequest = calls.call_args.args[3]
+    directory = Path(request.env["PATH"].split(os.pathsep)[0])
+    (directory / "tools").mkdir()
+    mocker.patch("shutil.which", autospec=True, return_value=str(directory / "tools" / "probe"))
+    request.cmd[0] = "tools/probe"
+    writer = SyncWrite("out", None)
+    return LocalSubProcessExecuteInstance(request, ExecuteOptions(_create_mock_env(mocker)), writer, writer)
+
+
+def test_executor_can_copy_environment_globs(environment_lookup: LocalSubProcessExecuteInstance) -> None:
+    directory = environment_lookup.request.env["PATH"].split(os.pathsep)[0]
+    assert deepcopy(environment_lookup.request.allow) == [f"{glob.escape(directory)}{os.sep}*", "explicit-*"]
+
+
+def test_environment_directory_contains_nested_command(environment_lookup: LocalSubProcessExecuteInstance) -> None:
+    directory = Path(environment_lookup.request.env["PATH"].split(os.pathsep)[0])
+    assert environment_lookup.cmd == [str(directory / "tools" / "probe"), "--version"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(None, id="outside"),
+        pytest.param(PermissionError(), id="unreadable"),
+        pytest.param(OSError(errno.ELOOP, os.strerror(errno.ELOOP)), id="symlink-loop"),
+    ],
+)
+def test_environment_directory_requires_matching_parent(
+    environment_lookup: LocalSubProcessExecuteInstance,
+    tmp_path: Path,
+    mocker: MockerFixture,
+    error: OSError | None,
+) -> None:
+    paths = (str(tmp_path / "project"), str(tmp_path / "environment"))
+    mocker.patch("os.path.realpath", autospec=True, side_effect=error or paths)
+    with pytest.raises(Fail, match="tools/probe is not allowed"):
+        _ = environment_lookup.cmd
+
+
+def test_explicit_pattern_still_matches_requested_name(
+    environment_lookup: LocalSubProcessExecuteInstance, mocker: MockerFixture
+) -> None:
+    directory = Path(environment_lookup.request.env["PATH"].split(os.pathsep)[0])
+    environment_lookup.request.cmd[0] = "explicit-tools/probe"
+    mocker.patch("os.path.realpath", autospec=True, side_effect=PermissionError)
+    assert environment_lookup.cmd == [str(directory / "tools" / "probe"), "--version"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="posix shebang handling")

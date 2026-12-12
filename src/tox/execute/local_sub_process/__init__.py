@@ -44,6 +44,7 @@ from tox.execute.api import (
     FinishedExecuteStatus,
 )
 from tox.execute.request import (
+    EnvironmentDirectoryPattern,
     ExecuteRequest,
     StdinSource,
 )
@@ -291,6 +292,10 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         if self.request.allow is None:
             return
         for allow in self.request.allow:
+            if isinstance(allow, EnvironmentDirectoryPattern):
+                if allow.contains(executable):
+                    return
+                continue
             # 1. allow matches just the original name of the executable
             # 2. allow matches the entire resolved path
             if fnmatch.fnmatch(base, allow) or (executable is not None and fnmatch.fnmatch(executable, allow)):
