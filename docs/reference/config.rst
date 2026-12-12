@@ -2648,8 +2648,8 @@ changed via ``TOX_USER_CONFIG_FILE`` environment variable. Example configuration
 
 Set a CLI option's default with ``TOX_<option>``. For example, ``TOX_WORK_DIR`` sets the default for ``--workdir``; an
 explicit ``--workdir`` flag takes precedence. When ``TOX_ENV_NAME`` is set, tox ignores ``TOX_WORK_DIR`` so a nested run
-uses its own work directory. Use ``--workdir`` to share one. ``TOX_OVERRIDE`` sets the ``--override`` option.
-For options accepting more than one argument, use ``;`` to separate the values.
+uses its own work directory. Use ``--workdir`` to share one. ``TOX_OVERRIDE`` sets the ``--override`` option. For
+options accepting more than one argument, use ``;`` to separate the values.
 
 An explicit ``-e``, ``-m`` or ``-f`` takes precedence over ``TOX_LABELS`` and ``TOX_FACTORS`` and over ``labels`` and
 ``factors`` in the user configuration file. For example, ``TOX_LABELS=check tox -e docs`` runs only ``docs`` and
