@@ -2578,42 +2578,51 @@ def test_pip_pylock_reinstalls_when_referenced_environment_changes(tox_project: 
 
 
 @pytest.mark.parametrize("initial", [pytest.param(False, id="enable"), pytest.param(True, id="disable")])
-def test_change_pip_pre_recreates(tox_project: ToxProjectCreator, initial: bool) -> None:
-    tox_ini_content = "[testenv:py]\ndeps=a\nskip_install=true"
-    proj = tox_project({"tox.ini": f"{tox_ini_content}\npip_pre = {str(initial).lower()}"})
-    proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+@pytest.mark.parametrize(
+    "dependencies",
+    [pytest.param("deps = wheel", id="deps"), pytest.param("dependency_groups = test", id="group")],
+)
+def test_change_pip_pre_recreates(tox_project: ToxProjectCreator, initial: bool, dependencies: str) -> None:
+    config = f"[testenv]\npackage = skip\n{dependencies}\npip_pre = "
+    project = tox_project({
+        "tox.ini": f"{config}{initial}",
+        "pyproject.toml": '[dependency-groups]\ntest = ["wheel"]',
+    })
+    project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
 
-    proj.run("r").assert_success()
-
-    (proj.path / "tox.ini").write_text(f"{tox_ini_content}\npip_pre = {str(not initial).lower()}")
-    result_second = proj.run("r")
-    result_second.assert_success()
-    assert "recreate env because install options changed" in result_second.out
+    (project.path / "tox.ini").write_text(f"{config}{not initial}", encoding="utf-8")
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out
 
 
 def test_unchanged_pip_pre_keeps_env(tox_project: ToxProjectCreator) -> None:
-    proj = tox_project({"tox.ini": "[testenv:py]\ndeps=a\nskip_install=true\npip_pre=true"})
-    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-    proj.run("r").assert_success()
-    execute_calls.reset_mock()
+    project = tox_project({"tox.ini": "[testenv]\ndeps = wheel\npackage = skip\npip_pre = true"})
+    execute = project.patch_execute()
+    project.run("r").assert_success()
+    assert "--pre" in execute.call_args.args[3].cmd
+    execute.reset_mock()
 
-    result_second = proj.run("r")
-    result_second.assert_success()
-    assert "recreate" not in result_second.out
-    assert execute_calls.call_count == 0
+    result = project.run("r")
+    result.assert_success()
+    assert "recreate" not in result.out
+    execute.assert_not_called()
 
 
 def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     build = (demo_pkg_inline / "build.py").read_text()
-    files = {
+    project = tox_project({
+        # A lock bypasses the deps cache, which would otherwise trigger recreation first.
+        "tox.ini": (config := "[testenv]\npackage = wheel\npylock = pylock.toml"),
+        "pylock.toml": 'lock-version = "1.0"\ncreated-by = "test-tool"\npackages = []',
         "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
         "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: wheel\n"),
-    }
-    proj = tox_project({"tox.ini": "[testenv]\npackage=wheel", **files})
-    proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-    proj.run("r").assert_success()
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r").assert_success()
 
-    (proj.path / "tox.ini").write_text("[testenv]\npackage=wheel\npip_pre=true")
-    result_second = proj.run("r")
-    result_second.assert_success()
-    assert "py: recreate env because install options changed" in result_second.out, result_second.out
+    (project.path / "tox.ini").write_text(f"{config}\npip_pre = true", encoding="utf-8")
+    result = project.run("r")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out

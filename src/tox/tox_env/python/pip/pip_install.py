@@ -234,7 +234,6 @@ class Pip(PythonInstallerListDependencies):
             "requirements": new_requirements,
             "constraints": new_constraints,
             "constraint_options": constraint_options,
-            "env": self._install_env_vars(),
             **self._install_options(),
         }
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
@@ -251,7 +250,7 @@ class Pip(PythonInstallerListDependencies):
                     if (old_constraint_options := old.get("constraint_options")) != constraint_options:
                         msg = f"constraint options changed: old={old_constraint_options} new={constraint_options}"
                         raise Recreate(msg)
-                    self._recreate_if_install_options_changed(old)
+                    self._recreate_if_pip_pre_changed(old)
                 if args := arguments.as_root_args:  # pragma: no branch  # other outcome untested
                     args.extend(self.constraints.as_root_args)
                     self._execute_installer(args, of_type)
@@ -272,6 +271,13 @@ class Pip(PythonInstallerListDependencies):
         """Whether the constraints are frozen from the installed packages."""
         return bool(self._env.conf["use_frozen_constraints"])
 
+    def _install_options(self) -> dict[str, JsonValue]:
+        options: Final[dict[str, JsonValue]] = {"env": self._install_env_vars()}
+        # Omit the default so caches written before tox tracked pip_pre still match.
+        if self._env.conf["pip_pre"]:
+            options["pip_pre"] = True
+        return options
+
     def _install_env_vars(self) -> dict[str, str]:
         # Return env vars that affect pip resolution and should be part of the install cache key.
         pip_resolution_env_vars: frozenset[str] = frozenset({
@@ -285,11 +291,6 @@ class Pip(PythonInstallerListDependencies):
             "PIP_TRUSTED_HOST",
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
-
-    def _install_options(self) -> dict[str, JsonValue]:
-        # pip leaves an already satisfied requirement alone, so only a fresh environment picks up a changed option;
-        # left out when off, so environments cached before this key existed with the setting off still match
-        return {"pip_pre": True} if self._env.conf["pip_pre"] else {}
 
     @staticmethod
     def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
@@ -314,12 +315,9 @@ class Pip(PythonInstallerListDependencies):
         msg = f"changed {of_type}{removed}{added}"
         raise Recreate(msg)
 
-    def _recreate_if_install_options_changed(self, old: JsonValue | None) -> None:
-        if not isinstance(old, dict):
-            return
-        new_options: Final[dict[str, JsonValue]] = self._install_options()
-        if (old_options := {key: old[key] for key in ("pip_pre",) if key in old}) != new_options:
-            msg = f"install options changed: old={old_options} new={new_options}"
+    def _recreate_if_pip_pre_changed(self, old: dict[str, JsonValue] | None) -> None:
+        if old is not None and old.get("pip_pre", False) != self._env.conf["pip_pre"]:
+            msg = "pip_pre changed"
             raise Recreate(msg)
 
     def _execute_installer(self, deps: Sequence[str], of_type: str) -> None:
@@ -465,10 +463,10 @@ class Pip(PythonInstallerListDependencies):
         req_of_type = f"{of_type}_deps" if groups["pkg"] or groups["dev_pkg"] else of_type
         for value in groups.values():
             value.sort()
-        cache_value = {"req": groups["req"], "env": self._install_env_vars(), **self._install_options()}
+        cache_value = {"req": groups["req"], **self._install_options()}
         with self._env.cache.compare(cache_value, section, req_of_type) as (eq, old):
             if not eq:  # pragma: no branch  # other outcome untested
-                self._recreate_if_install_options_changed(old)
+                self._recreate_if_pip_pre_changed(old)
                 old_req: list[str] = old["req"] if isinstance(old, dict) else (old or [])
                 self._install_new_deps(groups["req"], old_req, req_of_type)
         self._install_packages(groups, config_settings, of_type)
