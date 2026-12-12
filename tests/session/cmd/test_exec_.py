@@ -117,7 +117,8 @@ def test_exec_rewrites_paths_after_setup_replaces_linked_change_dir(
         "a.txt": "",
     })
     env_tmp_dir: Final[Path] = project.path / ".tox" / "py" / "tmp"
-    env_tmp_dir.parent.mkdir(parents=True)
+    project.run("r", "--notest").assert_success()
+    env_tmp_dir.rmdir()
     env_tmp_dir.symlink_to(project.path / "two" / "levels", target_is_directory=True)
     execute_calls: Final[MockType] = project.patch_execute(lambda _: 0)
 

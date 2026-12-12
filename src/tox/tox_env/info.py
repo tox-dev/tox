@@ -39,12 +39,28 @@ class Info:
             value = {} if self._path.is_symlink() else json.loads(self._path.read_text())
         except (ValueError, OSError):
             value = {}
-        # a corrupted file must trigger recreation rather than crash, whatever shape the corruption takes
         self._content = value if isinstance(value, dict) else {}
 
     @override
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(path={self._path})"
+
+    def has_env_record(self, *, python: bool) -> bool:
+        """Check the environment metadata written by its runner.
+
+        :param python: whether the runner also records its Python interpreter
+
+        :returns: whether the file identifies the runner and any required interpreter
+
+        """
+        runner = self._content.get("ToxEnv")
+        interpreter = self._content.get("Python")
+        return (
+            isinstance(runner, dict)
+            and isinstance(runner.get("name"), str)
+            and isinstance(runner.get("type"), str)
+            and (not python or (isinstance(interpreter, dict) and isinstance(interpreter.get("version_info"), list)))
+        )
 
     def has(self, section: str, sub_section: str) -> bool:
         """Check for a cached entry without updating it.

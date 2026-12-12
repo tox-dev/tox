@@ -81,7 +81,7 @@ def test_ini_loader_strip_comments(mk_ini_conf: Callable[[str], ConfigParser], c
 def test_ini_loader_replace_decode_error_does_not_expose_input(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=PATH={env_bin_dir}\ncommands=python -c pass"})
     pyvenv_cfg = project.path / ".tox" / "py" / "pyvenv.cfg"
-    pyvenv_cfg.parent.mkdir(parents=True)
+    project.run("r", "-e", "py", "--notest").assert_success()
     pyvenv_cfg.write_bytes(b"private-config-marker\xff")
 
     outcome = project.run("r", "-e", "py")

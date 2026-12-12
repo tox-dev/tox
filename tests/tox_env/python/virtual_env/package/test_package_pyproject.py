@@ -237,10 +237,11 @@ def test_meta_dir_link_fails_without_touching_target(
         "tox.ini": f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=wheel\nwheel_build_env=.pkg",
     })
     meta_dir: Final[Path] = project.path / ".tox" / ".pkg" / ".meta"
-    meta_dir.parent.mkdir(parents=True)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "--notest").assert_success()
+    meta_dir.rename(meta_dir.with_name("saved-meta"))
     create_link(meta_dir, outside)
     assert meta_dir.is_symlink() is is_symlink
-    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
     result: Final[ToxRunOutcome] = project.run("r", "--notest")
 
@@ -356,9 +357,10 @@ def test_pkg_dir_link_fails_without_touching_target(
             f"[testenv:.pkg]\npkg_dir={pkg_dir}"
         ),
     })
-    (project.path / link).parent.mkdir(parents=True, exist_ok=True)
-    create_link(project.path / link, outside)
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "--notest").assert_success()
+    (project.path / link).rename(project.path / "previous-artifacts")
+    create_link(project.path / link, outside)
 
     result: Final[ToxRunOutcome] = project.run("r", "--notest")
 

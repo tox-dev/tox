@@ -152,6 +152,8 @@ class Python(ToxEnv, ABC):
 
     """
 
+    _needs_python_record = True
+
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         self._base_python: PythonInfo | None = None
         self._base_python_searched: bool = False
@@ -618,6 +620,12 @@ class Python(ToxEnv, ABC):
         ])  # used by binary extensions during installation
         env.extend(["REQUESTS_CA_BUNDLE"])
         return env
+
+    @override
+    def _prepare_env_dir(self) -> None:
+        super()._prepare_env_dir()
+        # A missing interpreter must skip before tox writes a partial environment record.
+        _ = self.base_python
 
     @override
     def _setup_env(self) -> None:
