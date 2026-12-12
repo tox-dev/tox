@@ -115,6 +115,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         return self._suspended_out_err is not None
 
     @property
+    def interrupt_requested(self) -> bool:
+        """Whether the environment was asked to stop."""
+        return self._interruption.requested
+
+    @property
     def setup_complete(self) -> bool:
         """Whether setup completed successfully during this invocation."""
         return self._run_state["setup_complete"]
@@ -559,7 +564,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
         """
         interruption = self._interruption
-        if interruption.forced or (interruption.requested and not interruption.allow_execution):
+        if interruption.stopped:
             raise SystemExit(-2)  # pragma: no cover  # untested error path
         if cwd is None:
             cwd = cast("Path", self.core["tox_root"])
@@ -582,10 +587,13 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         with self._execute_call(executor, out_err, request, show) as execute_status:
             execute_id = id(execute_status)
             try:
-                self._interruption.running[execute_id] = execute_status
+                interruption.running[execute_id] = execute_status
+                if interruption.stopped:
+                    # an interrupt that arrived while the command was starting did not see it in running
+                    execute_status.interrupt()
                 yield execute_status
             finally:
-                self._interruption.running.pop(execute_id)
+                interruption.running.pop(execute_id)
         if show and self._hidden_outcomes is not None and execute_status.outcome is not None:
             # if it gets canceled before even starting
             self._hidden_outcomes.append(execute_status.outcome)
@@ -799,6 +807,10 @@ class _Interruption:
         # A second interrupt stops everything, `commands_post` included.
         self.forced = False
         self.allow_execution = False
+
+    @property
+    def stopped(self) -> bool:
+        return self.forced or (self.requested and not self.allow_execution)
 
 
 def work_dir_link_error(core: CoreConfigSet, options: Parsed) -> str | None:

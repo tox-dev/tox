@@ -1685,8 +1685,8 @@ Run
     :keys: interrupt_post_commands
     :default: false
 
-    Run :ref:`commands_post` even after you interrupt with :kbd:`Ctrl-C`, so teardown such as stopping a container or
-    removing a fixture database still happens. A second :kbd:`Ctrl-C` gives up on those commands too.
+    Wait for :ref:`commands_post` to finish after :kbd:`Ctrl-C` or, on Unix, ``SIGTERM``. This gives you time to stop a
+    container or remove a fixture database. A second interrupt stops cleanup too.
 
     By default an interrupt stops the environment at once, and :ref:`commands_post` does not run.
 
