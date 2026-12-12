@@ -92,6 +92,8 @@ def test_str_convert_ok(
         pytest.param("{posargs}-check", "-unit-check", False, id="posargs"),
         pytest.param('"{[base]dynamic}"', '-unit"x"', False, id="nested-env"),
         pytest.param('"{[base]authored}"', 'unit"x"', True, id="nested-literal"),
+        pytest.param("{{[base]lookup}}", "-unit", False, id="nested-default"),
+        pytest.param('"{{[base]lookup}}"', "-unit", False, id="quoted-nested-default"),
         pytest.param("{commands_pre}", "unit-check", True, id="registered-prefix"),
         pytest.param("{[base]commands}", "unit-check", True, id="referenced-prefix"),
     ],
@@ -104,6 +106,7 @@ def test_command_dash(
     monkeypatch.setenv("LABEL", "unit")
     project = tox_project({
         "tox.ini": '[base]\ncommands=-unit-check\ndynamic={env:SUITE}"x"\nauthored=-{env:LABEL}"x"\n'
+        "lookup=missing:{env:SUITE}\n"
         f"[testenv]\ncommands_pre=-unit-check\ncommands={line}"
     })
     state = project.run("c", "-e", "py", "-k", "commands", "--", "-unit").state

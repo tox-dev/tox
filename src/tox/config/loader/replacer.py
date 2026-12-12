@@ -1260,12 +1260,15 @@ class _Replaced:
     def reference_default(self, offset: int, *, quote: str) -> _Replaced:
         if (quoted := self.quoted_text) is not None:
             # Shell quoting changes delimiter offsets while keeping their order.
-            quoted = quoted.split(_ARG_DELIMITER, self.text.count(_ARG_DELIMITER, 0, offset))[-1]
-        return _Replaced(
-            text=self.text.after(offset) if isinstance(self.text, Arguments) else quote + self.text[offset:],
-            quoted_text=quoted,
-            data=self.data,
-        )
+            suffix = quoted.split(_ARG_DELIMITER, self.text.count(_ARG_DELIMITER, 0, offset))[-1]
+            quoted = quoted.fragment(len(quoted) - len(suffix)) if isinstance(quoted, HostText) else suffix
+        if isinstance(self.text, Arguments):
+            text: str = self.text.after(offset)
+        elif isinstance(self.text, HostText):
+            text = HostText.from_parts([quote, self.text.fragment(offset)])
+        else:
+            text = quote + self.text[offset:]
+        return _Replaced(text=text, quoted_text=quoted, data=self.data)
 
 
 class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values distinct from command text

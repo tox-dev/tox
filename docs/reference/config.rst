@@ -1115,6 +1115,12 @@ Base options
     A dictionary of environment variables to set when running commands in the tox environment. Every entry needs a
     non-empty name: ``=value`` in INI or ``"" = "value"`` in TOML fails.
 
+    When tox queries a Python interpreter or creates a virtual environment, it resolves relative entries in
+    ``PYTHONPATH`` against :ref:`tox_root`, whether supplied by :ref:`set_env` or :ref:`pass_env`. On Windows, use an
+    absolute path for a directory on another drive. A relative entry requires a project root without the path-list
+    separator (``:`` on POSIX, ``;`` on Windows). Commands receive ``PYTHONPATH`` as configured and resolve relative entries
+    from :ref:`change_dir`.
+
     In addition, there is an option to include an existing environment file. See the different syntax for TOML and INI below.
 
      .. tab:: TOML
@@ -2301,7 +2307,8 @@ Python run
     :default: <empty list>
 
     A list of "extras" from the package to be installed. For example, ``extras = testing`` is equivalent to ``[testing]``
-    in a ``pip install`` command.
+    in a ``pip install`` command. A dependency with the marker ``extra == "testing" or os_name == "nt"`` installs
+    wherever you select ``testing``, and on Windows even when you leave ``extras`` empty.
 
     When tox installs the local package, a dependency on its own name can constrain its version. For example,
     ``demo[docs]>=2`` selects the local ``docs`` extra and requires the package being installed to be version 2 or later.

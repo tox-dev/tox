@@ -14,6 +14,7 @@ from packaging.requirements import Requirement
 from pyproject_api import SubprocessFrontend
 
 from tox.tox_env.errors import Fail
+from tox.tox_env.python.package import SelfRequirements
 from tox.tox_env.python.virtual_env.package.util import dependencies_with_extras, safe_extractall
 
 if TYPE_CHECKING:
@@ -153,6 +154,66 @@ def test_load_dependency_requirement_many_or_extras(extra: str) -> None:
 def test_reversed_extra_markers(marker: str, extras: set[str], expected: list[str]) -> None:
     result = dependencies_with_extras([Requirement(f"six; {marker}")], extras, "name")
     assert [str(requirement) for requirement in result] == expected
+
+
+@pytest.mark.parametrize(
+    ("marker", "extras", "systems"),
+    [
+        pytest.param('python_version >= "3" and extra == "dev" and os_name == "nt"', {"dev"}, {"nt"}, id="middle"),
+        pytest.param('extra == "dev" or os_name == "nt"', {"dev"}, {"nt", "posix"}, id="or-selected"),
+        pytest.param('extra == "dev" or os_name == "nt"', set(), {"nt"}, id="or-unselected"),
+        pytest.param('os_name == "nt" or extra == "dev" and python_version < "3"', {"dev"}, {"nt"}, id="precedence"),
+        pytest.param('(os_name == "nt" or extra == "dev") and python_version < "3"', {"dev"}, set(), id="parentheses"),
+        pytest.param(
+            'os_name == "posix" and ((os_name == "posix" or os_name == "nt")) and extra == "dev"',
+            {"dev"},
+            {"posix"},
+            id="redundant-parentheses",
+        ),
+        pytest.param('extra == "dev" and extra == "test"', {"dev", "test"}, set(), id="distinct-extras"),
+        pytest.param('extra != "dev" and extra != "" and os_name == "nt"', {"test"}, {"nt"}, id="inequality"),
+        pytest.param('"test" in extra and os_name == "posix"', {"testing"}, {"posix"}, id="membership"),
+    ],
+)
+def test_compound_extra_marker(marker: str, extras: set[str], systems: set[str]) -> None:
+    result = [
+        Requirement(str(req)) for req in dependencies_with_extras([Requirement(f"six; {marker}")], extras, "name")
+    ]
+    assert {
+        system
+        for system in ("nt", "posix")
+        if any(
+            req.marker is None or req.marker.evaluate({"os_name": system, "python_version": "3.14"}) for req in result
+        )
+    } == systems
+
+
+def test_compound_marker_through_self_reference() -> None:
+    requires = [
+        Requirement('name[dev]; extra == "all" and (os_name == "posix" or os_name == "nt")'),
+        Requirement('six; python_version >= "3" and extra == "dev" and implementation_name == "pypy"'),
+    ]
+    assert dependencies_with_extras(requires, {"all"}, "name") == [
+        Requirement(
+            'six; (os_name == "posix" or os_name == "nt") and (python_version >= "3" and implementation_name == "pypy")'
+        )
+    ]
+
+
+def test_unconditional_self_reference_covers_conditional_paths() -> None:
+    requires = [
+        Requirement('name[sub]; extra != "dev" or os_name == "nt"'),
+        Requirement('six; extra == "sub"'),
+    ]
+    assert dependencies_with_extras(requires, {"dev"}, "name") == [Requirement("six")]
+
+
+def test_compound_self_requirement_uses_normalized_extra() -> None:
+    constraints = SelfRequirements()
+    requires = [Requirement('name[sub]>=2; (extra == "Dev_Tools" and os_name == "posix")')]
+    dependencies_with_extras(requires, {"dev-tools"}, "name", self_requirements=constraints)
+    with pytest.raises(Fail, match="local package name 1 does not satisfy its own requirement"):
+        constraints.validate("1", {"dev-tools"}, lambda: {"os_name": "posix"})
 
 
 def test_reversed_extra_marker_in_self_reference() -> None:

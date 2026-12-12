@@ -23,6 +23,7 @@ def stable_topological_sort(graph: dict[str, set[str]]) -> list[str]:
     """
     to_order = set(graph.keys())  # keep a log of what  we need to order
 
+    graph = graph.copy()
     _fill_missing_nodes(graph)
 
     inverse_graph = defaultdict(set)

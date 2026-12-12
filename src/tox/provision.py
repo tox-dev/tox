@@ -130,6 +130,7 @@ def provision(state: State) -> int | bool:
     state.conf.core.add_config(
         keys="requires",
         of_type=list[Requirement],
+        factory=PythonDeps.provision_requirement,
         default=[],
         desc="Dependencies the Python environment hosting tox must satisfy, provisioned when missing",
         post_process=add_tox_requires_min_version,

@@ -18,6 +18,8 @@ def test_topological_order_specified_only() -> None:
     graph["A"] = {"B", "C"}
     result = stable_topological_sort(graph)
     assert result == ["A"]
+    assert graph == {"A": {"B", "C"}}
+    assert stable_topological_sort(graph) == result
 
 
 def test_topological_order() -> None:

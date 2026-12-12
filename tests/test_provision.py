@@ -578,6 +578,46 @@ def test_provision_invalid_platform_regex(tox_project: ToxProjectCreator) -> Non
     assert msg in result.out
 
 
+@pytest.mark.parametrize(
+    ("name", "config"),
+    [
+        pytest.param(
+            "tox.ini",
+            "[tox]\nrequires =\n  other\n  sample @ file:///dist/{env:ARTIFACT}/${LABEL}\n",
+            id="ini",
+        ),
+        pytest.param(
+            "tox.toml",
+            'requires = ["other", "sample @ file:///dist/{env:ARTIFACT}/${LABEL}"]',
+            id="toml",
+        ),
+    ],
+)
+def test_provision_preserves_substituted_requirement_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, name: str, config: str
+) -> None:
+    monkeypatch.setenv("ARTIFACT", "${LABEL}")
+    monkeypatch.setenv("LABEL", "stable")
+    result = tox_project({name: config}).run("list", "--no-provision")
+    result.assert_failed(-2)
+    assert str(result.state.conf.core["requires"][1]) == "sample @ file:///dist/${LABEL}/${LABEL}"
+    deps = result.state.envs[".tox"].conf["deps"]
+    assert deps.as_root_args == ["other", "sample @ file:///dist/${LABEL}/stable", "tox"]
+
+
+def test_provision_preserves_substituted_marker_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BUILD_LABEL", "${LABEL}")
+    monkeypatch.setenv("LABEL", "stable")
+    result = tox_project({"tox.ini": """[tox]\nrequires = sample; sys_platform != "{env:BUILD_LABEL}"\n"""}).run(
+        "list", "--no-provision"
+    )
+    result.assert_failed(-2)
+    assert str(result.state.conf.core["requires"][0]) == 'sample; sys_platform != "${LABEL}"'
+    assert result.state.envs[".tox"].conf["deps"].as_root_args == ['sample; sys_platform != "${LABEL}"', "tox"]
+
+
 def test_provision_no_recreate(tox_project: ToxProjectCreator) -> None:
     result = tox_project({"tox.ini": "[tox]\nrequires = p\nskipsdist=true\n"}).run("c", "-e", "py", "--no-provision")
     result.assert_failed()

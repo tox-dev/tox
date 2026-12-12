@@ -5,10 +5,11 @@ from __future__ import annotations
 __lazy_modules__ = [
     "inspect",
     "itertools",
+    "packaging.requirements",
     "pathlib",
     "shlex",
-    "tox.config.loader.replacer",
     "tox.config.types",
+    f"{__spec__.parent}.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import shlex
@@ -18,11 +19,13 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from tox.config.loader.replacer import HostText
+from packaging.requirements import Requirement
+
 from tox.config.types import Command, EnvList, InstallCommand, InstallCommandText
 from tox.util.typing_compat import override
 
 from .convert import Convert
+from .replacer import HostText
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -66,17 +69,20 @@ class StrConvert(Convert[str]):
         value: str,
         of_type: type[Any],  # simplint: ignore[imprecise-annotation]  # converts strings into any configured type
     ) -> Iterator[str]:
-        splitter = "\n" if (isclass(of_type) and issubclass(of_type, Command)) or "\n" in value else ","
+        command = isclass(of_type) and issubclass(of_type, Command)
+        splitter = "\n" if command or "\n" in value else ","
         splitter = splitter.replace("\r", "")
-        offset = 0
+        start = 0
         for token in value.split(splitter):
-            if stripped := token.strip():
-                if isinstance(value, HostText):
-                    start = offset + len(token) - len(token.lstrip())
-                    yield value.fragment(start, start + len(stripped))
-                else:
-                    yield stripped
-            offset += len(token) + len(splitter)
+            end = start + len(token)
+            entry = (
+                value.fragment(start, end)
+                if (command or of_type is Requirement) and isinstance(value, HostText)
+                else token
+            )
+            start = end + len(splitter)
+            if stripped := entry.strip():
+                yield stripped
 
     @staticmethod
     @override
