@@ -1342,6 +1342,40 @@ def test_pip_install_referenced_host_variable_keeps_requirement_variable_literal
     assert "\x00" not in result.out
 
 
+@pytest.mark.parametrize(
+    "reference",
+    [
+        pytest.param('"{[env.src]deps}"', id="string"),
+        pytest.param('{replace="ref", env="src", key="deps", extend=true}', id="table"),
+    ],
+)
+def test_pip_install_reference_keeps_literal_variables(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, reference: str
+) -> None:
+    monkeypatch.setenv("LABEL", "stable")
+    monkeypatch.setenv("ARTIFACT", "${LABEL}")
+    monkeypatch.setenv("FOLDER", "wheels/$'{LABEL}'")
+    result: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": f"""
+        [env.src]
+        package = "skip"
+        deps = ["--find-links {{env:FOLDER}}", "sample @ file:///dist/{{env:ARTIFACT}}/${{LABEL}}"]
+
+        [env.dest]
+        package = "skip"
+        pass_env = ["LABEL"]
+        deps = [{reference}]
+        """,
+    }).run("c", "-e", "dest", "-k", "deps")
+
+    result.assert_success()
+    assert result.env_conf("dest")["deps"].as_root_args == [
+        "sample @ file:///dist/${LABEL}/stable",
+        "-f",
+        "wheels/${LABEL}",
+    ]
+
+
 def test_pip_install_path(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": "[testenv:py]\ndeps=.{/}a\nskip_install=true"})
     execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
