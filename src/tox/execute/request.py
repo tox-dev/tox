@@ -66,10 +66,8 @@ class EnvironmentDirectoryPattern(str):  # ruff:ignore[subclass-builtin]  # exec
             return False
         # Environment interpreters can be symlinks to a system installation. Check the directory holding the entry.
         try:
-            return Path(os.path.realpath(parent, strict=True)).is_relative_to(
-                os.path.realpath(self._directory, strict=True)
-            )
-        except OSError:
+            return parent.resolve(strict=True).is_relative_to(self._directory.resolve(strict=True))
+        except (OSError, RuntimeError):  # pathlib raises RuntimeError for symlink loops before Python 3.13
             return False
 
 

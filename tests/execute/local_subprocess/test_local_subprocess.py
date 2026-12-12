@@ -690,12 +690,19 @@ def test_environment_directory_contains_nested_command(environment_lookup: Local
     assert environment_lookup.cmd == [str(directory / "tools" / "probe"), "--version"]
 
 
-@pytest.mark.parametrize("error", [pytest.param(None, id="outside"), pytest.param(PermissionError, id="unreadable")])
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(None, id="outside"),
+        pytest.param(PermissionError(), id="unreadable"),
+        pytest.param(OSError(errno.ELOOP, os.strerror(errno.ELOOP)), id="symlink-loop"),
+    ],
+)
 def test_environment_directory_requires_matching_parent(
     environment_lookup: LocalSubProcessExecuteInstance,
     tmp_path: Path,
     mocker: MockerFixture,
-    error: type[OSError] | None,
+    error: OSError | None,
 ) -> None:
     paths = (str(tmp_path / "project"), str(tmp_path / "environment"))
     mocker.patch("os.path.realpath", autospec=True, side_effect=error or paths)
