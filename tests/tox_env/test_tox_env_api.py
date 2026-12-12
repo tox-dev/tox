@@ -566,40 +566,20 @@ def test_tox_env_pass_env_literal_miss(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not env
 
 
-def test_tox_env_pass_env_fails_on_whitespace(tox_project: ToxProjectCreator) -> None:
-    first, second = "A B", "C D"
-    prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\npass_env = {first}\n {second}\n  E"})
-    result = prj.run("c", "-k", "pass_env", raise_on_config_fail=False)
+@pytest.mark.parametrize("key", ["pass_env", "disallow_pass_env"])
+def test_tox_env_pass_env_fails_on_whitespace(tox_project: ToxProjectCreator, key: str) -> None:
+    prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{key} = A B\n C D\n E"})
+    result = prj.run("c", "-k", key, raise_on_config_fail=False)
     result.assert_failed(code=-1)
-    msg = (
-        '[testenv:py]\npass_env = # Exception: Fail("pass_env values cannot contain whitespace, use comma to have '
-        f'multiple values in a single line, invalid values found {first!r}, {second!r}")\n'
-    )
-    assert result.out == msg
-
-    result = prj.run("r")
-    result.assert_failed(1)
-    msg = (
-        "py: failed with pass_env values cannot contain whitespace, use comma to have multiple values in a single line,"
+    message = (
+        f"{key} values cannot contain whitespace, use comma to have multiple values in a single line,"
         " invalid values found 'A B', 'C D'"
     )
-    assert msg in result.out
-
-
-def test_disallow_pass_env_fails_on_whitespace(tox_project: ToxProjectCreator) -> None:
-    first, second = "A B", "C D"
-    prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\ndisallow_pass_env = {first}\n {second}\n  E"})
-    result = prj.run("c", "-k", "disallow_pass_env", raise_on_config_fail=False)
-    result.assert_failed(code=-1)
-    invalid = f"invalid values found {first!r}, {second!r}"
-    detail = "values cannot contain whitespace, use comma to have multiple values in a single line"
-    msg = f'[testenv:py]\ndisallow_pass_env = # Exception: Fail("disallow_pass_env {detail}, {invalid}")\n'
-    assert result.out == msg
+    assert result.out == f'[testenv:py]\n{key} = # Exception: Fail("{message}")\n'
 
     result = prj.run("r")
     result.assert_failed(1)
-    msg = f"py: failed with disallow_pass_env {detail}, {invalid}"
-    assert msg in result.out
+    assert f"py: failed with {message}" in result.out
 
 
 @pytest.mark.parametrize("glob", ["*", "?"])
