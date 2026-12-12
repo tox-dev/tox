@@ -785,7 +785,7 @@ can. To stay conservative it only downgrades when *every* ``base_python`` candid
 resolve to a creatable interpreter and no bootstrap is needed.
 
 The :ref:`virtualenv_spec` setting (whether derived or set explicitly) resolves this by decoupling the virtualenv used
-for environment creation from the one tox imports. When non-empty, tox:
+for environment creation from the one tox imports. When tox creates an environment with a non-empty spec, it:
 
 1. Creates a bootstrap venv using the stdlib ``venv`` module.
 2. Installs the specified virtualenv version into that bootstrap venv via pip.
