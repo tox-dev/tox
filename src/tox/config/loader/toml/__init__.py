@@ -71,7 +71,7 @@ from ._replace import TomlReplaceLoader, Unroll
 from ._validate import validate
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from pathlib import Path
     from types import UnionType
 
@@ -92,6 +92,8 @@ class TomlLoader(Loader[TomlTypes]):
     :param root_content: the parsed content of the root of the file, used by references
     :param unused_exclude: the keys that are not reported as unused
 
+    :var on_env_list: optional callback invoked with the resolved ``env_list`` value after it is loaded
+
     """
 
     def __init__(
@@ -105,6 +107,7 @@ class TomlLoader(Loader[TomlTypes]):
         self.content = content
         self._root_content = root_content
         self._unused_exclude = unused_exclude
+        self.on_env_list: Callable[[TomlTypes], None] | None = None
         super().__init__(section, overrides)
 
     @override
@@ -163,6 +166,8 @@ class TomlLoader(Loader[TomlTypes]):
             ]
         unrolled = unroll(raw, skip_str=True) if delay_replace else unroll(raw)
         result = self.to(unrolled, of_type, factory)
+        if of_type is EnvList and self.on_env_list is not None:
+            self.on_env_list(unrolled)
         if install_template and isinstance(result, Command):
             return cast("_T", InstallCommand(result.raw_args))
         # a set_env copied from a ref already resolves in the referenced environment, values and file selectors alike
