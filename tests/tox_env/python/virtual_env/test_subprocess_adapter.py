@@ -355,7 +355,7 @@ def test_ensure_bootstrap_rebuilds_external_entry(tmp_path: Path, mocker: Mocker
 
     assert ensure_bootstrap(tmp_path, "virtualenv") == python
     create.assert_called_once()
-    assert [call.args[0][1:] for call in run.call_args_list] == [["install", "virtualenv"]]
+    assert [call.args[0][1:] for call in run.call_args_list] == [["-I", "-m", "pip", "install", "virtualenv"]]
 
 
 def test_ensure_bootstrap_unlinks_stale_junction(tmp_path: Path, mocker: MockerFixture) -> None:
