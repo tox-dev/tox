@@ -2652,13 +2652,22 @@ def test_change_constraint_options_recreates(tox_project: ToxProjectCreator, con
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("url", "reason"),
     [
-        pytest.param("https://example.invalid/a.tar.gz --config-settings probe=1", id="option"),
-        pytest.param("https://example.invalid/a.tar.gz\n--config-settings probe=1", id="line-break"),
+        pytest.param(
+            "https://example.invalid/a.tar.gz --config-settings probe=1",
+            "whitespace or control characters",
+            id="option",
+        ),
+        pytest.param(
+            "https://example.invalid/a.tar.gz\n--config-settings probe=1",
+            "whitespace or control characters",
+            id="line-break",
+        ),
+        pytest.param("https://example.invalid/a.tar.gz#probe=1", "a URL fragment delimiter (#)", id="fragment"),
     ],
 )
-def test_pip_pylock_rejects_injected_environment_option(tox_project: ToxProjectCreator, url: str) -> None:
+def test_pip_pylock_rejects_unsafe_environment_value(tox_project: ToxProjectCreator, url: str, reason: str) -> None:
     project: Final[ToxProject] = tox_project({
         "tox.toml": f"{_PYLOCK_ENV_CONFIG}set_env = {{ LOCK_URL = {json.dumps(url)} }}\n",
         "pylock.toml": _PYLOCK_ENV_TOML,
@@ -2668,7 +2677,7 @@ def test_pip_pylock_rejects_injected_environment_option(tox_project: ToxProjectC
     result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
 
     result.assert_failed()
-    assert "pylock environment variable LOCK_URL contains whitespace or control characters" in result.out
+    assert f"pylock environment variable LOCK_URL contains {reason}" in result.out
     assert "probe=1" not in result.out
     assert not execute_calls.call_args_list
 
