@@ -699,10 +699,10 @@ class ParsedRequirement:
 
 
 def _local_requirement(req: str, from_file: str) -> str:
-    root = Path(from_file).parent
+    root = Path(from_file).parent.resolve()
     extras: list[str] = []
     path = root / req
-    if match := _EXTRA_PATH.fullmatch(Path(req).name):
+    if (match := _EXTRA_PATH.fullmatch(path.name)) and path.resolve() != root:
         for extra in match["extras"].split(","):
             extra = extra.strip()  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
             if not extra:
