@@ -702,8 +702,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     relative to the file with forward slashes when it lives under the project, absolute otherwise. tox writes it at the
     end of a run for the environment named by :ref:`venv_redirect_env` or, when that is unset, one named ``dev``, else
     the first that installs the project in development mode. Without such an environment tox writes nothing, and it
-    waits until the picked environment exists instead of pointing at another one. tox removes the file while it
-    recreates the environment it points at. ``tox devenv`` points the file at the environment it creates, replacing any
+    writes the file only after the picked environment completes setup in that run. tox removes the file while it
+    recreates that environment. ``tox devenv`` points the file at the environment it creates, replacing any
     redirect file, and later runs leave that redirect in place. tox tells virtualenv to write no redirect file of its
     own.
 
@@ -726,8 +726,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     This option is provisional, like :ref:`venv_redirect`.
 
     The name of the tox environment the ``.venv`` redirect file points at, overriding the pick described under
-    :ref:`venv_redirect`. tox writes nothing while that environment does not exist, and warns when no environment has the
-    name.
+    :ref:`venv_redirect`. tox waits for that environment to complete setup in the current run. It warns if no
+    environment has the name.
 
 .. conf::
     :keys: no_package, skipsdist
@@ -2094,7 +2094,11 @@ Python run
     :version_added: 4.44
 
     Path to a :pep:`751` ``pylock.toml`` lock file to install locked dependencies from. Mutually exclusive with
-    :ref:`deps`. Each package in the lock file is filtered by evaluating its environment markers against the target
+    :ref:`deps`. If the lock file sets ``requires-python``, the target Python version must satisfy it. If it lists
+    ``environments``, the target must match at least one marker. tox stops before installing packages if either check
+    fails.
+
+    Each package in the lock file is filtered by evaluating its environment markers against the target
     Python interpreter and the configured :ref:`extras` and :ref:`dependency_groups`, then converted to a pip
     requirement and installed with ``--no-deps``. The path is resolved relative to the
     :ref:`package_root` (or :ref:`tox_root` if no package root is configured). Change detection is automatic: adding,
@@ -2580,7 +2584,7 @@ Pip installer
 
 .. conf::
     :keys: list_dependencies_command
-    :default: python -m pip freeze --all
+    :default: pip freeze --all (with isolated Python imports)
     :version_added: 2.4
 
     The ``list_dependencies_command`` setting is used for listing the packages installed into the virtual environment.

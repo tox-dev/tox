@@ -117,7 +117,7 @@ class SetEnv:
         self._materialized: dict[str, str] = {}  # env vars we already loaded
         self._raw: dict[str, SetEnvValue] = {}  # could still need replacement
         self._exported: dict[str, Callable[[], str]] = {}  # tox's own values, read from settings on first use
-        self._defined_keys: set[str] = set()  # keys explicitly defined during parsing (survives load() draining _raw)
+        self._defined_keys: dict[str, int] = {}  # number of files before each key's last explicit assignment
         self._markers: dict[str, Marker] = {}  # PEP-496 markers for conditional env vars
         self._pending = _Pending()
         self._expansion_cache: dict[str, str] | None = None
@@ -165,23 +165,21 @@ class SetEnv:
             self._parse_dict(chain.from_iterable(entry.items() for entry in entries))
 
     def _parse_dict(self, raw: Iterable[tuple[str, SetEnvValue | SetEnvEntry]]) -> None:
-        keys_after_file: set[str] = set()
         for key, value in raw:
             if not isinstance(value, SetEnvValue):
                 if "value" in value:
-                    self._define(key, value["value"], value.get("marker"), keys_after_file)
+                    self._define(key, value["value"], value.get("marker"))
             elif key == "file":
-                self._pending.env_files.append((value, keys_after_file := set()))
+                self._pending.env_files.append(value)
             else:
-                self._define(key, value, None, keys_after_file)
+                self._define(key, value, None)
 
-    def _define(self, key: str, value: SetEnvValue, marker: str | None, keys_after_file: set[str]) -> None:
+    def _define(self, key: str, value: SetEnvValue, marker: str | None) -> None:
         if not key:  # an empty name cannot be passed to a child process
             msg = "invalid set_env entry with an empty name"
             raise ValueError(msg)
         self._raw[key] = value
-        self._defined_keys.add(key)
-        keys_after_file.add(key)
+        self._defined_keys[key] = len(self._pending.env_files)
         if marker:
             try:
                 self._markers[key] = Marker(marker)
@@ -194,15 +192,14 @@ class SetEnv:
             self._markers.pop(key, None)
 
     def _parse_str(self, raw: str, *, substituted: bool) -> None:
-        keys_after_file: set[str] = set()
         for line in self._split_lines(raw):
             if not line.strip():
                 continue
             if self._is_file_line(line):
-                self._pending.env_files.append((self._parse_file_line(line), keys_after_file := set()))
+                self._pending.env_files.append(self._parse_file_line(line))
             elif (entry := self._parse_line(line, substituted=substituted)) is not None:
                 key, value, marker = entry
-                self._define(key, value, marker, keys_after_file)
+                self._define(key, value, marker)
 
     @staticmethod
     def _split_lines(raw: str) -> Iterator[str]:
@@ -321,14 +318,18 @@ class SetEnv:
 
     def _resolve_files(self, parents: tuple[str, ...], args: ConfigLoadArgs) -> dict[str, int]:
         file_positions: dict[str, int] = {}
-        for position, (filename, keys_after) in enumerate(self._pending.env_files):
+        for position, filename in enumerate(self._pending.env_files):
             file_args = args.copy()
             preceding = bisect_right(self._pending.lines, position, key=operator.itemgetter(1))
             file_args.file_variable = self._file_variable_lookup(
                 _FileScope(preceding, file_positions, parents, args.file_variable)
             )
             for key, value in self._stream_env_file(filename, file_args):
-                if key not in keys_after and key not in self._pending.override_keys and key not in self._exported:
+                if (
+                    self._defined_keys.get(key, 0) <= position
+                    and key not in self._pending.override_keys
+                    and key not in self._exported
+                ):
                     file_positions[key] = position
                     self._raw[key] = value
                     self._materialized.pop(key, None)
@@ -569,7 +570,7 @@ class SetEnv:
         for key, value in other._raw.items():
             self._materialized.pop(key, None)
             self._raw[key] = value
-            self._defined_keys.add(key)
+            self._defined_keys[key] = len(self._pending.env_files)
             if key in other._markers:
                 self._markers[key] = other._markers[key]
             else:
@@ -597,7 +598,7 @@ class _Pending:
 
     # What `set_env` reads only once a value is asked for, and the keys the overrides set, which stay protected.
     def __init__(self) -> None:
-        self.env_files: list[tuple[SetEnvValue, set[str]]] = []
+        self.env_files: list[SetEnvValue] = []
         self.lines: list[tuple[str, int]] = []  # deferred lines and the number of file entries before each
         self.overrides: list[tuple[SetEnv, set[str]]] = []
         self.override_keys: set[str] = set()
