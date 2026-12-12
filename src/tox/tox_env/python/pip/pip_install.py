@@ -41,7 +41,7 @@ from urllib.parse import parse_qs, urlsplit
 from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
 
-from tox.config.types import Command
+from tox.config.types import Command, InstallCommand, InstallLiteral, InstallPlaceholder
 from tox.execute.request import StdinSource
 from tox.tox_env.errors import Fail, Recreate
 from tox.tox_env.installer import InstallArguments, Installer
@@ -165,7 +165,15 @@ class Pip(PythonInstallerListDependencies):
 
         """
         isolated_flag = "-E" if self._env.base_python.version_info.major == 2 else "-I"  # ruff:ignore[magic-value-comparison]  # Python 2 only takes -E
-        return Command(["python", isolated_flag, "-m", "pip", "install", "{opts}", "{packages}"])
+        return InstallCommand([
+            "python",
+            isolated_flag,
+            "-m",
+            "pip",
+            "install",
+            InstallPlaceholder("{opts}"),
+            InstallPlaceholder("{packages}"),
+        ])
 
     def post_process_install_command(self, cmd: Command) -> Command:
         """Add the options that the configuration asks for to the install command.
@@ -177,21 +185,45 @@ class Pip(PythonInstallerListDependencies):
         """
         install_command = cmd.args
         pip_pre = self._env.conf.get("pip_pre", bool)
-        try:
-            opts_at = install_command.index("{opts}")
-        except ValueError:
+        if (opts_at := self.install_slot(cmd, "{opts}")) == len(install_command):
             if pip_pre:
                 install_command.append("--pre")
+        elif pip_pre:
+            install_command[opts_at] = "--pre"
         else:
-            if pip_pre:
-                install_command[opts_at] = "--pre"
-            else:
-                install_command.pop(opts_at)
+            install_command.pop(opts_at)
         return cmd
+
+    @staticmethod
+    def install_slot(command: Command, placeholder: str) -> int:
+        """Find the first install placeholder, skipping literal arguments with the same text.
+
+        Plugins that override ``post_process_install_command`` can use ``Pip.install_slot(cmd, "{opts}")`` to locate the
+        options before changing ``cmd.args``.
+
+        :param command: the install command
+        :param placeholder: ``{opts}`` or ``{packages}``
+
+        :returns: the index in ``command.args``, or ``len(command.args)`` if the placeholder is absent
+
+        """
+        return next(
+            (
+                index
+                for index, arg in enumerate(command.args)
+                if arg == placeholder and not isinstance(arg, InstallLiteral)
+            ),
+            len(command.args),
+        )
 
     @override
     def freeze_cmd(self) -> list[str]:
-        return ["python", "-m", "pip", "freeze", "--all"]
+        # The target may predate -I or be unavailable when tox prints the configuration.
+        launcher = (
+            "import sys; sys.path[:] = filter(None, sys.path); import runpy; "
+            "runpy.run_module('pip', run_name='__main__', alter_sys=True)"
+        )
+        return ["python", "-Es", "-c", launcher, "freeze", "--all"]
 
     @override
     def install(self, arguments: InstallArguments, section: str, of_type: str) -> None:
@@ -364,12 +396,10 @@ class Pip(PythonInstallerListDependencies):
         :returns: the install command
 
         """
-        install_command = self._env.conf.get("install_command", Command).args
-        try:
-            opts_at = install_command.index("{packages}")
-        except ValueError:
-            opts_at = len(install_command)
-        return install_command[:opts_at] + list(args) + install_command[opts_at + 1 :]
+        command = self._env.conf.get("install_command", Command)
+        install_command = command.args
+        packages_at = self.install_slot(command, "{packages}")
+        return install_command[:packages_at] + list(args) + install_command[packages_at + 1 :]
 
     def _write_constraints(self, constraints: Sequence[str]) -> None:
         # pip freeze emits editable installs as -e lines, which pip refuses in constraints files.
@@ -426,6 +456,9 @@ class Pip(PythonInstallerListDependencies):
             if any(char.isspace() or not char.isprintable() for char in value):
                 msg = f"pylock environment variable {name} contains whitespace or control characters"
                 raise Fail(msg)
+            if "#" in value:
+                msg = f"pylock environment variable {name} contains a URL fragment delimiter (#)"
+                raise Fail(msg)
         cache_value: Final[dict[str, JsonValue]] = {"req": new_reqs, "env": self._install_env_vars()}
         if referenced:
             cache_value["referenced_env"] = hashlib.sha256(json.dumps(referenced, sort_keys=True).encode()).hexdigest()
@@ -472,7 +505,7 @@ class Pip(PythonInstallerListDependencies):
                     config_settings.update(arg.config_settings)
             elif isinstance(arg, EditableLegacyPackage):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
-                groups["dev_pkg"].append(str(arg.path))
+                groups["dev_pkg"].append(arg.path.as_uri() if arg.path.name.endswith("]") else str(arg.path))
             else:
                 logging.warning("pip cannot install %r", arg)
                 raise SystemExit(1)

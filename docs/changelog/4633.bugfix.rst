@@ -1,0 +1,1 @@
+Reject a remote host in a ``file:`` URI passed to ``--installpkg`` or set in ``TOX_INSTALL_PKG``.
