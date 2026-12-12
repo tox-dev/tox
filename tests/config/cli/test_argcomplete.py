@@ -46,7 +46,7 @@ def test_argcomplete_missing_does_not_break(mocker: MockerFixture) -> None:
         pytest.param("tox -c {project}/missing.ini -e ", 1, None, id="conf-missing"),
         pytest.param("tox --root ", 1, None, id="root-no-value"),
         pytest.param("tox run --conf| {project}/tox.ini -e py", 1, None, id="cursor-after-conf"),
-        pytest.param("tox run --ro|ot {project} -e py", 1, None, id="cursor-in-root"),
+        pytest.param("tox run --roo|t {project} -e py", 1, None, id="cursor-in-root"),
         pytest.param("tox run |--conf={project}/tox.ini -e py", 1, None, id="cursor-before-conf"),
         pytest.param("tox run |-c{project}/tox.ini -e py", 1, None, id="cursor-before-short-conf"),
         pytest.param("tox run -e py --| -c {project}/tox.ini", 1, "cwd", id="cursor-on-posargs"),
