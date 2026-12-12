@@ -198,8 +198,8 @@ class Pip(PythonInstallerListDependencies):
     def install_slot(command: Command, placeholder: str) -> int:
         """Find the first install placeholder, skipping literal arguments with the same text.
 
-        Plugins that override ``post_process_install_command`` can use ``Pip.install_slot(cmd, "{opts}")`` to locate
-        the options before changing ``cmd.args``.
+        Plugins that override ``post_process_install_command`` can use ``Pip.install_slot(cmd, "{opts}")`` to locate the
+        options before changing ``cmd.args``.
 
         :param command: the install command
         :param placeholder: ``{opts}`` or ``{packages}``
