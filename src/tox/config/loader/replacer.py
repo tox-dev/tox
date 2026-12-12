@@ -800,6 +800,8 @@ def _load_set_env(conf: Config, env_name: str, conf_args: ConfigLoadArgs, key: s
         ):  # pragma: no branch  # other outcome untested
             raise
         return None
+    if conf_args.file_variable is not None:
+        return conf_args.file_variable(set_env, key, conf_args)
     if key in set_env:
         return set_env.load(key, conf_args)
     return None

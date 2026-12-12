@@ -31,13 +31,13 @@ from .convert import Convert, Factory
 from .str_convert import StrConvert
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
     from types import UnionType
     from typing import Final, Literal
 
     from tox.config.cli.parser import ToxParser
     from tox.config.main import Config
-    from tox.config.set_env import SetEnvRaw, SetEnvReference
+    from tox.config.set_env import SetEnv, SetEnvRaw, SetEnvReference
 
     from .section import Section
 
@@ -119,6 +119,7 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
 class ConfigLoadArgs:
     """Arguments that help loading a configuration value.
 
+    :var file_variable: look up a variable used to name an environment file in the sections preceding that file
     :var posargs_target: the setting consuming the positional arguments
     :var deps_env: environment values shared by substitutions in one dependency list
 
@@ -133,12 +134,14 @@ class ConfigLoadArgs:
         self.chain: list[str] = chain or []
         self.name = name
         self.env_name = env_name
+        self.file_variable: Callable[[SetEnv, str, ConfigLoadArgs], str | None] | None = None
         self.posargs_target: Literal["command", "deps", "env_file"] = "command"
         self.deps_env: dict[str, str] | None = None
 
     def copy(self) -> ConfigLoadArgs:
         """:returns: create a copy of the object"""
         copy = ConfigLoadArgs(self.chain.copy(), self.name, self.env_name)
+        copy.file_variable = self.file_variable
         copy.posargs_target = self.posargs_target
         copy.deps_env = self.deps_env
         return copy

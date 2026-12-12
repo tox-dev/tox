@@ -449,6 +449,12 @@ def test_args_are_paths_when_with_change_dir(tox_project: ToxProjectCreator) -> 
             id="ini",
         ),
         pytest.param(
+            "tox.ini",
+            "[pins]\nset_env = SELECTOR = {posargs}\n[testenv]\nchange_dir = tests\ndeps = -r{posargs}\n"
+            "set_env =\n    {[pins]set_env}\n    file|{env:SELECTOR}\ncommands = python {posargs}",
+            id="ini-included-selector",
+        ),
+        pytest.param(
             "tox.toml",
             '[env.py]\nchange_dir = "tests"\ndeps = ["-r{posargs}"]\nset_env = { file = "{posargs}" }\n'
             'commands = [["python", {replace = "posargs", extend = true}]]',
