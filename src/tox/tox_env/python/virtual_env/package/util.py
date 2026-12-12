@@ -2,6 +2,7 @@ from __future__ import annotations  # simplint: ignore[catch-all-module]  # buil
 
 __lazy_modules__ = [
     "copy",
+    "packaging._parser",
     "packaging.markers",
     "packaging.utils",
     "pathlib",
@@ -12,25 +13,22 @@ __lazy_modules__ = [
 import os
 import tarfile
 from copy import copy, deepcopy
+from functools import lru_cache
 from pathlib import PurePath
-from typing import TYPE_CHECKING, Final, Literal, cast
+from typing import TYPE_CHECKING, Final
 
+from packaging._parser import (  # ruff:ignore[import-private-name]  # simplint: ignore[private-import-path]  # marker AST
+    Variable,
+)
 from packaging.markers import Marker
 from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
     from pathlib import Path
 
-    from packaging._parser import (  # simplint: ignore[private-import-path]  # marker AST types
-        MarkerAtom,
-        MarkerList,
-        Op,
-        Value,
-        Variable,
-    )
+    from packaging._parser import MarkerItem, MarkerList  # simplint: ignore[private-import-path]  # marker AST types
     from packaging.requirements import Requirement
 
     from tox.tox_env.python.package import SelfRequirements
@@ -55,13 +53,11 @@ def dependencies_with_extras(
     :returns: the dependencies that apply
 
     """
+    dependencies: list[tuple[Requirement, set[str | None]]] = [(req, {None}) for req in deps]
     if self_requirements is not None:
-        self_requirements.collect(package_name, ((req, {None}) for req in deps))
-    return dependencies_with_extras_from_markers(
-        [_extract_extra_markers(dependency) for dependency in deps],
-        extras,
-        package_name,
-        available_extras=available_extras,
+        self_requirements.collect(package_name, dependencies)
+    return deepcopy(
+        dependencies_with_extras_from_markers(dependencies, extras, package_name, available_extras=available_extras)
     )
 
 
@@ -74,7 +70,7 @@ def dependencies_with_extras_from_markers(
 ) -> list[Requirement]:
     """Get the dependencies that apply to the requested extras, from their markers.
 
-    :param deps_with_markers: the dependencies, each with the extras its marker selects
+    :param deps_with_markers: the dependencies and their declaring extras, with ``None`` for base dependencies
     :param extras: the requested extras
     :param package_name: the name of the package the dependencies belong to
     :param available_extras: the extras the package provides, ``None`` when unknown
@@ -97,9 +93,10 @@ def dependencies_with_extras_from_markers(
         new_extras: dict[tuple[str | None, frozenset[Marker]], frozenset[str | None]] = {}
         # Set iteration order must not change dependency order.
         ordered_todo = sorted(todo, key=_by_extra_and_markers)
-        for req, extra_markers in deps_with_markers:
+        for dependency, sections in deps_with_markers:
             for extra, via in ordered_todo:
-                if extra not in extra_markers:
+                req = _requirement_for_extra(dependency, sections, extra)
+                if req is None:
                     continue
                 if canonicalize_name(req.name) == normalized_package_name:
                     _add_nested_extras(req, via, todo[extra, via], new_extras)
@@ -126,6 +123,81 @@ def _by_extra_and_markers(state: tuple[str | None, frozenset[Marker]]) -> tuple[
     return state[0] or "", tuple(sorted(str(marker) for marker in state[1]))
 
 
+def _requirement_for_extra(req: Requirement, sections: set[str | None], extra: str | None) -> Requirement | None:
+    if extra not in sections and None not in sections:
+        return None
+    if req.marker is None or "extra" not in str(req.marker):
+        return req if extra in sections else None
+    residual = marker_for_extra(req.marker, extra or "")
+    if residual is False:
+        return None
+    if extra not in sections:
+        base = marker_for_extra(req.marker, "")
+        # A dependency already active at the base needs no additional path through an extra.
+        if base is True or base == residual:
+            return None
+    dep = copy(req)
+    dep.marker = residual if isinstance(residual, Marker) else None
+    return dep
+
+
+def marker_for_extra(marker: Marker, extra: str) -> Marker | bool:
+    """Resolve an extra while leaving target interpreter conditions for the installer or version check.
+
+    :param marker: the dependency marker from the project
+    :param extra: the normalized extra name, or the empty string for base dependencies
+
+    :returns: the remaining marker or its truth value when it no longer depends on the target
+
+    """
+    markers = marker._markers  # ruff:ignore[private-member-access]  # no public marker tree
+    residual = _simplify_marker(markers, extra)
+    return Marker(residual) if isinstance(residual, str) else residual
+
+
+def _simplify_marker(markers: MarkerList, extra: str) -> str | bool:
+    # A marker is a disjunction of conjunctions, with nested lists for parentheses.
+    groups: list[list[str | bool]] = [[]]
+    for marker in markers:
+        if isinstance(marker, list):
+            groups[-1].append(_simplify_marker(marker, extra))
+        elif isinstance(marker, tuple):
+            groups[-1].append(_evaluate_extra_comparison(marker, extra))
+        elif marker == "or":
+            groups.append([])
+    alternatives: list[str] = []
+    for group in groups:
+        if False in group:
+            continue
+        terms = [term for term in group if isinstance(term, str)]
+        if not terms:
+            return True
+        alternatives.append(_join_marker(terms, " and "))
+    return _join_marker(alternatives, " or ") if alternatives else False
+
+
+def _evaluate_extra_comparison(marker: MarkerItem, extra: str) -> str | bool:
+    left, operator, right = marker
+    variable, value = (left, right) if isinstance(left, Variable) else (right, left)
+    if variable.value == "extra" and operator.value == "==":
+        return extra == canonicalize_name(value.value)
+    expression = f"{left.serialize()} {operator.serialize()} {right.serialize()}"
+    if variable.value == "extra":
+        return _matches_extra(expression, extra)
+    return expression
+
+
+@lru_cache
+def _matches_extra(expression: str, extra: str) -> bool:
+    # Dependencies and recursive paths often repeat the same comparison.
+    return Marker(expression).evaluate({"extra": extra})
+
+
+def _join_marker(terms: list[str], operator: str) -> str:
+    # Older packaging versions lose nested parentheses when a group contains only another group.
+    return terms[0] if len(terms) == 1 else f"({operator.join(terms)})"
+
+
 def _add_nested_extras(
     req: Requirement,
     via: frozenset[Marker],
@@ -149,49 +221,6 @@ def _add_dependency(req: Requirement, via: frozenset[Marker], result: list[Requi
     if (dep_str := str(dep)) not in found:
         found.add(dep_str)
         result.append(dep)
-
-
-def _extract_extra_markers(req: Requirement) -> tuple[Requirement, set[str | None]]:
-    req = deepcopy(req)
-    markers: MarkerList = getattr(req.marker, "_markers", []) or []
-    new_markers, extra_markers = _split_extra_markers(markers)
-    if new_markers:
-        cast("Marker", req.marker)._markers = new_markers  # ruff:ignore[private-member-access]  # internal access
-    else:
-        req.marker = None
-    return req, extra_markers or {None}
-
-
-def _split_extra_markers(markers: MarkerList) -> tuple[MarkerList, set[str | None]]:
-    new_markers: MarkerList = []
-    extra_markers: set[str | None] = set()
-    while markers:
-        marker = markers.pop(0)
-        if (extra := _get_extra(marker)) is not None:
-            extra_markers.add(canonicalize_name(extra))
-            if new_markers and new_markers[-1] in {"and", "or"}:
-                del new_markers[-1]
-            if markers and markers[0] in {"and", "or"}:
-                markers.pop(0)
-        else:
-            new_markers.append(marker)
-    return new_markers, extra_markers
-
-
-def _get_extra(
-    _marker: MarkerList | tuple[Variable | Value, Op, Variable | Value] | Sequence[MarkerAtom] | Literal["and", "or"],
-) -> str | None:
-    # the marker tuple is (lhs, op, rhs)
-    if not isinstance(_marker, tuple) or len(_marker) != 3:  # ruff:ignore[magic-value-comparison]
-        return None
-    left, op, right = cast("tuple[Variable | Value, Op, Variable | Value]", _marker)
-    if op.value == "==":
-        # Variables serialize without quotes, unlike string literals with the same value.
-        if left.serialize() == "extra":
-            return right.value
-        if right.serialize() == "extra":
-            return left.value
-    return None
 
 
 def safe_extractall(tar: tarfile.TarFile, path: Path) -> None:
@@ -273,5 +302,6 @@ def _refusal(member: tarfile.TarInfo, dest: Path, extracted: dict[str, tarfile.T
 __all__ = [
     "dependencies_with_extras",
     "dependencies_with_extras_from_markers",
+    "marker_for_extra",
     "safe_extractall",
 ]

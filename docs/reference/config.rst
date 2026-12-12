@@ -851,6 +851,10 @@ Base options
     copy a virtual environment to another directory, tox recreates it on the next run because installed console scripts
     refer to the interpreter by its absolute path.
 
+    If this directory already contains files and ``.tox-info.json`` has no usable record of the environment, tox stops
+    and names the directory. Inspect its contents before passing ``--recreate`` to remove them and build the environment.
+    If :ref:`recreate` is explicitly false, move the directory aside instead. That setting overrides ``--recreate``.
+
     tox empties this directory, :ref:`env_tmp_dir` and :ref:`env_log_dir`, so it refuses a symlink or Windows junction at
     any directory leading to one of them: below :ref:`work_dir` for a directory inside the work directory, below
     :ref:`tox_root` for one elsewhere in the project. The work directory itself may be a link.
@@ -1685,8 +1689,8 @@ Run
     :keys: interrupt_post_commands
     :default: false
 
-    Run :ref:`commands_post` even after you interrupt with :kbd:`Ctrl-C`, so teardown such as stopping a container or
-    removing a fixture database still happens. A second :kbd:`Ctrl-C` gives up on those commands too.
+    Wait for :ref:`commands_post` to finish after :kbd:`Ctrl-C` or, on Unix, ``SIGTERM``. This gives you time to stop a
+    container or remove a fixture database. A second interrupt stops cleanup too.
 
     By default an interrupt stops the environment at once, and :ref:`commands_post` does not run.
 
@@ -2307,7 +2311,8 @@ Python run
     :default: <empty list>
 
     A list of "extras" from the package to be installed. For example, ``extras = testing`` is equivalent to ``[testing]``
-    in a ``pip install`` command.
+    in a ``pip install`` command. A dependency with the marker ``extra == "testing" or os_name == "nt"`` installs
+    wherever you select ``testing``, and on Windows even when you leave ``extras`` empty.
 
     When tox installs the local package, a dependency on its own name can constrain its version. For example,
     ``demo[docs]>=2`` selects the local ``docs`` extra and requires the package being installed to be version 2 or later.
@@ -2421,7 +2426,8 @@ Python virtual environment
     A :pep:`440` version specifier for virtualenv (e.g. ``virtualenv<20.22.0``). When set, tox bootstraps the specified
     virtualenv version into an isolated environment and drives it via subprocess, instead of using the imported
     virtualenv library. This enables environments targeting Python versions that are incompatible with the virtualenv
-    installed alongside tox.
+    installed alongside tox. tox prepares the bootstrap when it creates the target environment. You can inspect the
+    configuration with ``tox config`` or list environments with ``tox list`` while offline.
 
     Explicit values must name ``virtualenv`` with optional version specifiers. pip options, direct references, extras,
     environment markers, arbitrary equality (``===``), and versions pip reads as an archive file name (such as
@@ -2671,8 +2677,9 @@ changed via ``TOX_USER_CONFIG_FILE`` environment variable. Example configuration
 *****************************************
 
 Set a CLI option's default with ``TOX_<option>``. For example, ``TOX_WORK_DIR`` sets the default for ``--workdir``; an
-explicit ``--workdir`` flag takes precedence. ``TOX_OVERRIDE`` sets the ``--override`` option. For options accepting
-more than one argument, use ``;`` to separate the values.
+explicit ``--workdir`` flag takes precedence. When ``TOX_ENV_NAME`` is set, tox ignores ``TOX_WORK_DIR`` so a nested run
+uses its own work directory. Use ``--workdir`` to share one. ``TOX_OVERRIDE`` sets the ``--override`` option. For
+options accepting more than one argument, use ``;`` to separate the values.
 
 An explicit ``-e``, ``-m`` or ``-f`` takes precedence over ``TOX_LABELS`` and ``TOX_FACTORS`` and over ``labels`` and
 ``factors`` in the user configuration file. For example, ``TOX_LABELS=check tox -e docs`` runs only ``docs`` and

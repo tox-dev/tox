@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import tarfile
@@ -166,6 +167,27 @@ def test_build_wheel_external(
 
     result.assert_success()
     assert "greetings from demo_pkg_inline" in result.out
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [
+        pytest.param("", f"work{os.sep}data.txt", id="default"),
+        pytest.param("args_are_paths=false", "data.txt", id="disabled"),
+    ],
+)
+def test_build_command_rewrites_posargs(
+    tox_project: ToxProjectCreator, demo_pkg_inline_wheel: Path, setting: str, expected: str
+) -> None:
+    config = (
+        f"[testenv]\npackage=external\n[testenv:.pkg_external]\n{setting}\npackage_glob = *.whl\n"
+        'commands = python -c "import sys; print(sys.argv[1])" {posargs}'
+    )
+    project = tox_project({"tox.ini": config, "work": {"data.txt": ""}})
+    shutil.copy(demo_pkg_inline_wheel, project.path)
+    result = project.run("r", "-e", "py", "--pkg-only", "--", "data.txt", from_cwd=project.path / "work")
+    result.assert_success()
+    assert expected in result.out.splitlines()
 
 
 def test_build_wheel_external_relative_glob_uses_project(

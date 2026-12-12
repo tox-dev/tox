@@ -523,7 +523,10 @@ def test_provision_before_loading_env_list(
 @pytest.mark.integration
 @pytest.mark.usefixtures("_pypi_index_self")
 @pytest.mark.timeout(120)
-def test_provision_requires_ok(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+def test_provision_requires_ok(tox_project: ToxProjectCreator, tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.delenv("TOX_ENV_NAME", raising=False)
+    work_dir = tmp_path / "custom"
+    monkeypatch.setenv("TOX_WORK_DIR", str(work_dir))
     proj = tox_project({"tox.ini": "[tox]\nrequires=demo-pkg-inline\n[testenv]\npackage=skip"})
     log = tmp_path / "out.log"
 
@@ -539,6 +542,7 @@ def test_provision_requires_ok(tox_project: ToxProjectCreator, tmp_path: Path) -
     with log.open("rt") as file_handler:
         log_report = json.load(file_handler)
     assert "py" in log_report["testenvs"]
+    assert (work_dir / "py" / "pyvenv.cfg").is_file()
 
     # recreate without recreating the provisioned env
     provision_env = result_first.env_conf(".tox")["env_dir"]
@@ -576,6 +580,46 @@ def test_provision_invalid_platform_regex(tox_project: ToxProjectCreator) -> Non
     result.assert_failed(-2)
     msg = "ROOT: HandledError| invalid platform regular expression 'linux(': missing ), unterminated subpattern"
     assert msg in result.out
+
+
+@pytest.mark.parametrize(
+    ("name", "config"),
+    [
+        pytest.param(
+            "tox.ini",
+            "[tox]\nrequires =\n  other\n  sample @ file:///dist/{env:ARTIFACT}/${LABEL}\n",
+            id="ini",
+        ),
+        pytest.param(
+            "tox.toml",
+            'requires = ["other", "sample @ file:///dist/{env:ARTIFACT}/${LABEL}"]',
+            id="toml",
+        ),
+    ],
+)
+def test_provision_preserves_substituted_requirement_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, name: str, config: str
+) -> None:
+    monkeypatch.setenv("ARTIFACT", "${LABEL}")
+    monkeypatch.setenv("LABEL", "stable")
+    result = tox_project({name: config}).run("list", "--no-provision")
+    result.assert_failed(-2)
+    assert str(result.state.conf.core["requires"][1]) == "sample @ file:///dist/${LABEL}/${LABEL}"
+    deps = result.state.envs[".tox"].conf["deps"]
+    assert deps.as_root_args == ["other", "sample @ file:///dist/${LABEL}/stable", "tox"]
+
+
+def test_provision_preserves_substituted_marker_text(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BUILD_LABEL", "${LABEL}")
+    monkeypatch.setenv("LABEL", "stable")
+    result = tox_project({"tox.ini": """[tox]\nrequires = sample; sys_platform != "{env:BUILD_LABEL}"\n"""}).run(
+        "list", "--no-provision"
+    )
+    result.assert_failed(-2)
+    assert str(result.state.conf.core["requires"][0]) == 'sample; sys_platform != "${LABEL}"'
+    assert result.state.envs[".tox"].conf["deps"].as_root_args == ['sample; sys_platform != "${LABEL}"', "tox"]
 
 
 def test_provision_no_recreate(tox_project: ToxProjectCreator) -> None:
@@ -764,9 +808,9 @@ def test_provision_recreate(
 ) -> None:
     project = tox_project(files)
     marker: Final[Path] = project.path / ".tox" / ".tox" / "marker"
-    marker.parent.mkdir(parents=True)
-    marker.write_text("marker")
     project.patch_execute(lambda _request: 0)
+    project.run("r").assert_success()
+    marker.write_text("marker")
 
     result = project.run("r", *args)
 

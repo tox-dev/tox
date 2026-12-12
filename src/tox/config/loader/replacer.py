@@ -835,12 +835,11 @@ def _replace_tty(args: list[str]) -> ConfigDefault:
 def _replace_pos_args(
     conf: Config, args: list[str], conf_args: ConfigLoadArgs, *, program_first: bool
 ) -> str | ConfigDefault:
-    pos_args = load_posargs(conf, conf_args, program_first=program_first)
-    return (
-        ConfigDefault(text=HostText.from_parts(args, separator=_ARG_DELIMITER), start=1)
-        if pos_args is None
-        else quote_args(pos_args)
-    )
+    if (pos_args := load_posargs(conf, conf_args, program_first=program_first)) is None:
+        return ConfigDefault(text=HostText.from_parts(args, separator=_ARG_DELIMITER), start=1)
+    if conf_args.posargs_target == "env_file" and len(pos_args) == 1:
+        return pos_args[0]
+    return quote_args(pos_args)
 
 
 def load_posargs(conf: Config, conf_args: ConfigLoadArgs, *, program_first: bool) -> tuple[str, ...] | None:
@@ -861,7 +860,11 @@ def load_posargs(conf: Config, conf_args: ConfigLoadArgs, *, program_first: bool
             if env_conf["args_are_paths"] and not any(  # pragma: no branch  # change_dir is set in most runs
                 entry.endswith(".change_dir") for entry in conf_args.chain
             ):
-                to_path = env_conf.get("change_dir", Path)
+                to_path = (
+                    env_conf.get("change_dir", Path)
+                    if conf_args.posargs_target == "command"
+                    else conf.core.get("tox_root", Path)
+                )
         except KeyError:
             pass
     return conf.pos_args(to_path, program_first=program_first)

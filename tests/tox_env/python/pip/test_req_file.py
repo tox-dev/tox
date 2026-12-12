@@ -18,6 +18,8 @@ from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
+
     from tests.conftest import ToxIniCreator
     from tox.config.sets import ConfigSet
     from tox.pytest import ToxProjectCreator, ToxRunOutcome
@@ -25,6 +27,24 @@ if TYPE_CHECKING:
 _BACKSLASH_ESCAPE: Final[pytest.MarkDecorator] = pytest.mark.skipif(
     sys.platform == "win32", reason=r"on windows the escaped \ is overloaded by path separator"
 )
+
+
+@pytest.mark.parametrize(
+    ("contents", "expected"),
+    [
+        pytest.param(
+            "example@https://packages.example/demo.whl", "example @ https://packages.example/demo.whl", id="argument"
+        ),
+        pytest.param("-r nested/list.txt", "example@https://packages.example/demo.whl", id="nested-file"),
+    ],
+)
+def test_direct_reference_directory_check(tmp_path: Path, mocker: MockerFixture, contents: str, expected: str) -> None:
+    (tmp_path / "nested").mkdir()
+    (tmp_path / "nested" / "list.txt").write_text("example@https://packages.example/demo.whl ; python_version >= '3'")
+    directory = mocker.patch("tox.tox_env.python.pip.req.util.isdir", autospec=True, return_value=True)
+    with pytest.raises(ValueError, match=r"pip would install example from a local directory instead of its URL"):
+        PythonDeps(contents, tmp_path).unroll()
+    directory.assert_called_once_with(tmp_path / expected)
 
 
 @pytest.mark.parametrize(
@@ -230,6 +250,11 @@ def test_deps_add_keeps_environment_provider(tmp_path: Path, monkeypatch: pytest
         "https://inside/pkg.whl",
         "other",
     ]
+
+
+def test_provision_requirement_rejects_non_string() -> None:
+    with pytest.raises(TypeError, match="requires entries must be strings, got int"):
+        PythonDeps.provision_requirement(1)
 
 
 def test_deps_factory_invalid_list(tmp_path: Path) -> None:
