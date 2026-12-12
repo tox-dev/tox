@@ -239,6 +239,7 @@ def test_subprocess_session_run_passes_interpreter(tmp_path: Path, mocker: Mocke
     ).run()
     assert run_mock.call_args.args[0] == [
         sys.executable,
+        "-I",
         "-m",
         "virtualenv",
         "--python=/opt/a:b,c/python",
@@ -372,7 +373,14 @@ def test_ensure_bootstrap_creates_and_caches(tmp_path: Path, mocker: MockerFixtu
     result = ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
     assert result.name == _EXECUTABLE_NAME
     venv_create.assert_called_once()
-    run_mock.assert_called_once()
+    assert run_mock.call_args.args[0] == [
+        str(Path(venv_create.call_args.args[0]) / result.parent.name / result.name),
+        "-I",
+        "-m",
+        "pip",
+        "install",
+        "virtualenv<20.22.0",
+    ]
 
     result2 = ensure_bootstrap(tmp_path, "virtualenv<20.22.0")
     assert result == result2

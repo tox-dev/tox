@@ -25,7 +25,7 @@ from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar, Union, get_args, get_origin
 
-from tox.config.types import CircularChainError, Command, EnvList
+from tox.config.types import CircularChainError, Command, EnvList, InstallCommandText, InstallPlaceholder
 from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
@@ -161,10 +161,13 @@ def replace_for(
     kinds: Final[set[type | UnionType]] = {get_origin(kind) or kind for kind in (of_type, *get_args(of_type))}
     if of_type == list[Command]:
         return replace
+    if dict in kinds:
+        separators = ",\n{}" if EnvList in kinds else "\n"
+        return lambda conf, reference, value, args: _MappingReplacer(
+            conf, reference, conf_args=args, separators=separators
+        ).expand(value)
     if EnvList in kinds:
         return partial(replace_entries, separators=",\n{}")
-    if dict in kinds:
-        return partial(replace_entries, separators="\n")
     if kinds & {list, set}:
         return replace_entries
     return replace
@@ -717,6 +720,9 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         if self.depth > MAX_REPLACE_DEPTH:
             self.root.depth_exhausted = True
         MatchRecursionError.check(self.depth, value)
+        if isinstance(value, InstallPlaceholder):
+            text, resolved = self._replace_match(MatchExpression([[value[1:-1]]]))
+            return text if resolved else value
         return self.join_value(find_replace_expr(value))
 
     def join_value(self, value: MatchArg) -> str:
@@ -977,6 +983,9 @@ class _CommandLinesReplacer(Replacer):
     ) -> None:
         super().__init__(conf, reference, conf_args, depth)
         self.single_command = single_command
+        self.install_template = (
+            single_command and bool(conf_args.chain) and conf_args.chain[-1].endswith(".install_command")
+        )
 
     @override
     def join_value(self, value: MatchArg) -> str:
@@ -989,7 +998,7 @@ class _CommandLinesReplacer(Replacer):
         try:
             for part in value:
                 self.program = program and self._within_program("".join(preceding))
-                replaced_parts: list[str | _Replaced] = self._split_part(part)
+                replaced_parts = self._split_part(part)
                 preceding.extend(map(str, replaced_parts))
                 yield from replaced_parts
         finally:
@@ -1025,12 +1034,15 @@ class _CommandLinesReplacer(Replacer):
                 else None
             )
             return [_Replaced(text=replaced, quoted_text=quoted_text)]
-        unresolved_parts: Final[list[str | _Replaced]] = [_REPLACE_START]
-        for at, arg in enumerate(args):
-            if at:
-                unresolved_parts.append(_ARG_DELIMITER)
-            unresolved_parts.extend(arg)
-        unresolved_parts.append(_REPLACE_END)
+        if self.install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
+            unresolved_parts: list[str | _Replaced] = [_Replaced(text=InstallPlaceholder(literal), quoted_text=None)]
+        else:
+            unresolved_parts = [_REPLACE_START]
+            for at, arg in enumerate(args):
+                if at:
+                    unresolved_parts.append(_ARG_DELIMITER)
+                unresolved_parts.extend(arg)
+            unresolved_parts.append(_REPLACE_END)
         return unresolved_parts
 
     def _default_parts(
@@ -1092,6 +1104,7 @@ class _CommandLinesReplacer(Replacer):
         ):
             return None
         nested: Final[_CommandLinesReplacer] = self._nested(conf_args)
+        nested.install_template = self.install_template and not isinstance(replaced, HostText)
         if nested.depth > MAX_REPLACE_DEPTH:
             self.root.depth_exhausted = True
         try:
@@ -1102,13 +1115,8 @@ class _CommandLinesReplacer(Replacer):
         nested_parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(
             list(nested._split_replaced(find_replace_expr(replaced)))  # ruff:ignore[private-member-access]  # own class
         )
-        return _Replaced(
-            text=nested._join_replaced(nested_parts),  # ruff:ignore[private-member-access]  # same class
-            quoted_text="".join(
-                part.quoted_text if isinstance(part, _Replaced) and part.quoted_text is not None else str(part)
-                for part in nested_parts
-            ),
-        )
+        join = nested._join_replaced  # ruff:ignore[private-member-access]  # same class
+        return _Replaced(text=join(nested_parts), quoted_text=join(nested_parts, quoted=True))
 
     @override
     def _nested(self, conf_args: ConfigLoadArgs) -> Self:
@@ -1116,22 +1124,41 @@ class _CommandLinesReplacer(Replacer):
         nested.single_command = self.single_command
         return nested
 
-    def _join_replaced(self, parts: Sequence[str | _Replaced]) -> str:
+    def _join_replaced(self, parts: Sequence[str | _Replaced], *, quoted: bool = False) -> str:
+        if quoted:
+            return "".join(
+                self._install_fragment(
+                    part,
+                    part.quoted_text if isinstance(part, _Replaced) and part.quoted_text is not None else str(part),
+                )
+                for part in parts
+            )
         result: Final[list[str]] = []
         quote = ""
         for at, part in enumerate(parts):
             if isinstance(part, _Replaced):
-                text = self._replaced_text(part, quote, parts, at)
+                text = self._install_fragment(part, self._replaced_text(part, quote, parts, at))
                 if quote:
                     result.append(self._escape_within_quote(quote, text))
                     continue
             else:
-                text = str(part)
+                text = self._install_fragment(part, part)
             if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
                 result.append("\\")
             quote = self._open_quote(quote, text)
             result.append(text)
-        return "".join(result)
+        joined = "".join(result)
+        return InstallCommandText(joined) if self.install_template else joined
+
+    def _install_fragment(self, part: str | _Replaced, text: str) -> str:
+        if not self.install_template:
+            return text
+        if isinstance(part, _Replaced):
+            if isinstance(part.text, InstallCommandText):
+                return text
+            if isinstance(part.text, InstallPlaceholder):
+                return InstallCommandText.encode_fragment(part.text)
+        return InstallCommandText.encode_fragment(text)
 
     def _replaced_text(self, part: _Replaced, quote: str, parts: Sequence[str | _Replaced], at: int) -> str:
         text = part.quoted_text if quote and part.quoted_text is not None else str(part)
@@ -1396,7 +1423,7 @@ class _EntriesReplacer(Replacer):
         for at, (text, resolved) in enumerate(replaced):
             if not resolved:
                 continue
-            if self._shares_entry(value, at):
+            if self._shares_entry(value, at, self.separators):
                 separators = self.separators
             elif self._within_group(value, at):
                 separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
@@ -1406,14 +1433,15 @@ class _EntriesReplacer(Replacer):
                 msg = "a substitution within an entry cannot add an entry separator"
                 raise ValueError(msg)
 
-    def _shares_entry(self, value: MatchArg, at: int) -> bool:
-        return self._has_text(reversed(value[:at]), -1) or self._has_text(value[at + 1 :], 0)
+    def _shares_entry(self, value: MatchArg, at: int, separators: str) -> bool:
+        return self._has_text(reversed(value[:at]), -1, separators) or self._has_text(value[at + 1 :], 0, separators)
 
-    def _has_text(self, parts: Iterable[str | MatchExpression], side: int) -> bool:
+    @staticmethod
+    def _has_text(parts: Iterable[str | MatchExpression], side: int, separators: str) -> bool:
         for part in parts:
             if isinstance(part, MatchExpression):
                 return True
-            text = re.split(f"[{self.separators}]", part)[side]
+            text = re.split(f"[{separators}]", part)[side]
             if text.strip():
                 return True
             if text != part:
@@ -1443,13 +1471,51 @@ class _EntriesReplacer(Replacer):
     def join_value(self, value: MatchArg) -> str:
         if self.separators == ",\n" and any("\n" in part for part in value if isinstance(part, str)):
             self.separators = "\n"  # A comma is data when the author chose line-separated entries.
-        return super().join_value(value)
+        parts = self(value)
+        joined = HostText.from_parts(parts)
+        if self.separators != ",\n" or "\n" not in joined:
+            return joined
+        # A multiline entry keeps its own commas. Its line breaks must not hide commas in the surrounding list.
+        normalized = "".join(part if "\n" in part else part.replace(",", "\n") for part in parts)
+        if isinstance(joined, HostText):
+            return HostText(normalized, spans=joined.spans, literal_spans=joined.literal_spans)
+        return normalized
 
     @override
     def _nested(self, conf_args: ConfigLoadArgs) -> Self:
         nested: Final[Self] = super()._nested(conf_args)
         nested.separators = self.separators
         return nested
+
+
+class _MappingReplacer(_EntriesReplacer):
+    @override
+    def join_value(self, value: MatchArg) -> str:
+        replaced = self._replace_parts(value)
+        for at, (part, (text, resolved)) in enumerate(zip(value, replaced, strict=True)):
+            if not isinstance(part, MatchExpression) or (not resolved and text == self._literal_match(part)):
+                continue
+            if "\n" in text and self._shares_entry(value, at, "\n"):
+                msg = "a substitution within an entry cannot add an entry separator"
+                raise ValueError(msg)
+            if (
+                "=" in text
+                and not self._has_assignment(reversed(value[:at]), -1)
+                and self._has_assignment(value[at + 1 :], 0)
+            ):
+                msg = "a substitution in a dictionary key cannot add an equals sign"
+                raise ValueError(msg)
+        return HostText.from_parts([text for text, _ in replaced])
+
+    @staticmethod
+    def _has_assignment(parts: Iterable[str | MatchExpression], side: int) -> bool:
+        for part in parts:
+            if isinstance(part, str):
+                if "=" in part.split("\n")[side]:
+                    return True
+                if "\n" in part:
+                    break
+        return False
 
 
 _QUOTE_ARGS_PATTERN: Final[re.Pattern[str]] = re.compile(r"[\s'\"]|\\\\")

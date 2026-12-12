@@ -5,9 +5,11 @@ __lazy_modules__ = [
     "collections",
     "importlib.metadata",
     "itertools",
+    "json",
     "logging",
     "packaging.requirements",
     "packaging.utils",
+    "packaging.version",
     "pathlib",
     "tarfile",
     "threading",
@@ -19,6 +21,7 @@ __lazy_modules__ = [
     f"{__spec__.parent}.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
+import json
 import logging
 import os
 import stat
@@ -35,6 +38,7 @@ from typing import TYPE_CHECKING, Any, Literal, NoReturn, SupportsIndex, cast
 from cachetools import cached
 from packaging.requirements import Requirement
 from packaging.utils import InvalidSdistFilename, parse_sdist_filename, parse_wheel_filename
+from packaging.version import Version
 from pyproject_api import (
     BackendFailed,
     CmdStatus,
@@ -42,6 +46,7 @@ from pyproject_api import (
     MetadataForBuildEditableResult,
     MetadataForBuildWheelResult,
 )
+from pyproject_api import __version__ as pyproject_api_version
 
 from tox.execute.pep517_backend import LocalSubProcessPep517Executor
 from tox.execute.request import StdinSource
@@ -714,10 +719,23 @@ class Pep517VirtualEnvFrontend(Frontend):
 
     @property
     def backend_executor(self) -> LocalSubProcessPep517Executor:
-        """The executor that runs the build backend."""
+        """The executor that runs the build backend.
+
+        :raises Fail: if the installed pyproject-api cannot represent a backend path
+
+        """
         if self._backend_executor_ is None:
             environment_variables = self._tox_env.environment_variables.copy()
-            if backend := os.pathsep.join(str(i) for i in self._backend_paths).strip():
+            paths = [str(path) for path in self._backend_paths]
+            if split_path := next((path for path in paths if os.pathsep in path), None):
+                if Version(pyproject_api_version) < Version("1.13"):
+                    msg = (
+                        f"backend-path {split_path!r} contains the path separator {os.pathsep!r}. "
+                        "Upgrade pyproject-api to 1.13 or later in the environment running tox."
+                    )
+                    raise Fail(msg)
+                environment_variables["_PYPROJECT_API_BACKEND_PATH"] = json.dumps(paths)
+            elif backend := os.pathsep.join(paths).strip():
                 environment_variables["PYTHONPATH"] = backend
             self._backend_executor_ = LocalSubProcessPep517Executor(
                 colored=self._tox_env.options.is_colored,

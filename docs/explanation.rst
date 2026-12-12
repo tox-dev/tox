@@ -264,6 +264,10 @@ with :ref:`deps` — a lock file already contains all transitive dependencies wi
 would create conflicts. Lock files differ from ``deps`` in that every dependency is already resolved — the file contains
 exact versions, markers, and artifact URLs for every package.
 
+The top-level ``requires-python`` and ``environments`` fields apply to the whole lock file. For example, if
+``requires-python = ">=3.12"``, tox rejects the lock file for a Python 3.11 environment even when tox itself runs on
+Python 3.12. A package marker can skip one package, but a failed top-level check stops the install.
+
 **Extras and dependency groups:** lock files can declare ``extras`` and ``dependency-groups`` at the top level, with
 per-package markers like ``'docs' in extras`` or ``'dev' in dependency_groups``. Use the existing :ref:`extras` and
 :ref:`dependency_groups` settings to select which groups to include — tox evaluates these markers together with platform
@@ -279,8 +283,8 @@ prevents pip from re-resolving transitive dependencies, ensuring the exact versi
 tox rejects whitespace and control characters in source and hash fields written to the pip requirements file because
 those characters could add another requirement or pip option. A VCS ``requested-revision`` remains informational;
 ``commit-id`` selects the installed source. The check also covers values of ``${VAR}`` references using the environment
-passed to pip. Safe references stay in the requirements file, and changing a referenced value reinstalls the locked
-packages.
+passed to pip. These values must also omit the URL fragment delimiter (``#``) so the lock file controls the fragment.
+Safe references stay in the requirements file, and changing a referenced value reinstalls the locked packages.
 
 **Plugin support:** the ``Pylock`` object is passed through the ``tox_on_install`` plugin hook. Installer plugins can
 inspect it via ``isinstance(arguments, Pylock)`` and handle lock files natively (e.g. ``uv pip install --pylock``)

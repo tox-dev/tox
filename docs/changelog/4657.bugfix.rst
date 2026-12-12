@@ -1,0 +1,2 @@
+Build projects with an in-tree backend when a backend path contains the path-list separator (``:`` on POSIX, ``;`` on
+Windows). This requires pyproject-api 1.13 or later. With older versions, tox reports the path and the required version.

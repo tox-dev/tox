@@ -86,6 +86,7 @@ class SubprocessSession:
             result = subprocess.run(
                 [
                     str(bootstrap_python),
+                    "-I",
                     "-m",
                     "virtualenv",
                     f"--python={self.creator.interpreter.system_executable}",
@@ -167,7 +168,9 @@ def probe_python(python_path: str, marker_environment: MarkerEnvironment | None 
 
     """
     probe_script: str = """\
-import json, struct, sys, sysconfig
+import sys
+sys.path[:] = filter(None, sys.path)
+import json, struct, sysconfig
 print(json.dumps({
     "implementation": sys.implementation.name,
     "version_info": list(sys.version_info[:5]),
@@ -182,7 +185,7 @@ print(json.dumps({
 """
     try:
         result = subprocess.run(
-            [python_path, "-c", probe_script], capture_output=True, text=True, timeout=30, check=False
+            [python_path, "-Es", "-c", probe_script], capture_output=True, text=True, timeout=30, check=False
         )
         if result.returncode != 0:
             return None
@@ -266,7 +269,7 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
     if not base.parent.resolve().is_relative_to(work_dir.resolve()):
         cache_parent_error: Final[str] = "bootstrap cache directory must stay within work directory"
         raise Fail(cache_parent_error)
-    python: Final[Path] = _bin_dir(base) / ("python.exe" if sys.platform == "win32" else "python")
+    python: Final[Path] = _bootstrap_python(base)
     if _has_correct_virtualenv(python, virtualenv_spec):
         return python
 
@@ -321,8 +324,8 @@ def _bootstrap_path(work_dir: Path, virtualenv_spec: str) -> Path:
     return work_dir / ".virtualenv-bootstrap" / hashlib.sha256(virtualenv_spec.encode()).hexdigest()[:16]
 
 
-def _bin_dir(base: Path) -> Path:
-    return base / ("Scripts" if sys.platform == "win32" else "bin")
+def _bootstrap_python(base: Path) -> Path:
+    return base / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
 
 def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
@@ -357,7 +360,7 @@ def _build_bootstrap(base: Path, virtualenv_spec: str) -> None:
     base.mkdir()
     venv.create(str(base), with_pip=True)
     result: Final[subprocess.CompletedProcess[str]] = subprocess.run(
-        [str(_bin_dir(base) / ("pip.exe" if sys.platform == "win32" else "pip")), "install", virtualenv_spec],
+        [str(_bootstrap_python(base)), "-I", "-m", "pip", "install", virtualenv_spec],
         capture_output=True,
         text=True,
         check=False,
