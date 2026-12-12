@@ -1,0 +1,1 @@
+Requirement file includes keep quotes, backslashes and literal variable names in the substituted project path.

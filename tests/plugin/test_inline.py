@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import sys
 from typing import TYPE_CHECKING, Final
 
 import pytest
+
+from tox.plugin.inline import load_inline
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -186,6 +189,74 @@ def test_inline_help_invalid_conf_loads_project_plugin(
     result: Final[ToxRunOutcome] = project.run("--help", "-c", str(project.path / conf), from_cwd=cwd)
 
     assert (result.code, "--magic" in result.out) == (0, True), repr(result)
+
+
+def test_toxfile_sibling_import_path(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "modules", sys.modules.copy())
+    project = tox_project({
+        "toxfile_test_helper.py": "VALUE = 'helper'",
+        "toxfile.py": """
+            import sys
+
+            from toxfile_test_helper import VALUE
+
+            search_path = sys.path.copy()
+        """,
+    })
+
+    module = load_inline(project.path / "tox.toml")
+
+    assert module is not None
+    assert (module.search_path, module.VALUE) == ([*sys.path, str(project.path)], "helper")
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param("sys.path.insert(0, 'extra')", id="insert"),
+        pytest.param("sys.path.pop(); sys.path.insert(0, 'extra')", id="remove"),
+    ],
+)
+def test_toxfile_keeps_plugin_path_edits(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, edit: str
+) -> None:
+    original = sys.path.copy()
+    monkeypatch.setattr(sys, "path", original.copy())
+    load_inline(tox_project({"toxfile.py": f"import sys\n{edit}\n"}).path / "tox.toml")
+
+    assert sys.path == ["extra", *original]
+
+
+@pytest.mark.parametrize(
+    ("edit", "side"),
+    [
+        pytest.param("sys.path.extend(['extra', sys.path[-1]])", 1, id="append"),
+        pytest.param("sys.path[:0] = ['extra', sys.path[-1]]", 0, id="prepend"),
+    ],
+)
+def test_toxfile_keeps_duplicate_path(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, edit: str, side: int
+) -> None:
+    original = sys.path.copy()
+    monkeypatch.setattr(sys, "path", original.copy())
+    project = tox_project({"toxfile.py": f"import sys\n{edit}"})
+
+    load_inline(project.path / "tox.toml")
+
+    expected = [original]
+    expected.insert(side, ["extra", str(project.path)])
+    assert sys.path == [entry for entries in expected for entry in entries]
+
+
+def test_toxfile_failed_import(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "modules", sys.modules.copy())
+    original = sys.path.copy()
+    project = tox_project({"toxfile.py": "raise SystemExit(7)"})
+
+    with pytest.raises(SystemExit) as stopped:
+        load_inline(project.path / "tox.toml")
+
+    assert (stopped.value.code, "toxfile" in sys.modules, sys.path) == (7, False, original)
 
 
 def test_toxfile_unknown_hook_skipped(tox_project: ToxProjectCreator) -> None:

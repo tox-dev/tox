@@ -127,6 +127,28 @@ def test_virtualenv_system_site_packages_change_recreates(
     assert f"include-system-site-packages = {second.lower()}" in cfg
 
 
+def test_virtualenv_moved_env_dir_recreates(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    proj.run("r", "-e", "py").assert_success()
+    moved = tmp_path / "moved"
+    proj.path.rename(moved)
+    result = proj.run("r", "-e", "py", from_cwd=moved)
+
+    result.assert_success()
+    assert "recreate env because python changed env_dir=" in result.out
+
+
+def test_virtualenv_equivalent_env_dir_reused(tox_project: ToxProjectCreator) -> None:
+    proj = tox_project({"tox.ini": "[testenv]\npackage=skip", "sub": {}})
+    proj.run("r", "-e", "py").assert_success()
+    marker = proj.path / ".tox" / "py" / "marker"
+    marker.touch()
+
+    proj.run("r", "-e", "py", "-x", "testenv.env_dir=sub/../.tox/py").assert_success()
+
+    assert marker.is_file()
+
+
 @pytest.mark.parametrize(
     ("first", "second", "reason"),
     [
@@ -301,6 +323,19 @@ def test_list_dependencies_command(tox_project: ToxProjectCreator) -> None:
     proj.run("r", "--result-json", str(proj.path / "out.json")).assert_success()
     request: ExecuteRequest = execute_calls.call_args[0][3]
     assert request.cmd == ["python", "-m", "pip", "freeze"]
+
+
+def test_freeze_lists_only_installed_packages(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nsetenv=PYTHONPATH={tox_root}/other",
+        "local_tree-1.dist-info": {"METADATA": "Metadata-Version: 2.1\nName: local-tree\nVersion: 1\n"},
+        "other": {"local_path-1.dist-info": {"METADATA": "Metadata-Version: 2.1\nName: local-path\nVersion: 1\n"}},
+    })
+    journal = project.path / "out.json"
+    project.run("r", "-e", "py", "--result-json", str(journal)).assert_success()
+    packages = json.loads(journal.read_text())["testenvs"]["py"]["installed_packages"]
+    assert any(package.startswith("pip==") for package in packages)
+    assert {"local-tree==1", "local-path==1"}.isdisjoint(packages)
 
 
 def test_posargs_colon_in_inactive_env_does_not_crash(tox_project: ToxProjectCreator) -> None:

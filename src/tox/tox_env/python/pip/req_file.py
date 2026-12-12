@@ -212,7 +212,7 @@ class _PythonRequirementsFile(RequirementsFile):
         # as_root_args raises what tox run would raise, and when pip gets no arguments there is nothing to show
         """Get the requirement lines of the file.
 
-        :param preserve_host_values: whether the values taken from the host are kept as they are
+        :param preserve_host_values: whether to return the original lines with protected host values for another parser
         :param for_command: whether the lines become command text, where each requirement has to stay one argument
 
         :returns: the lines
@@ -220,11 +220,13 @@ class _PythonRequirementsFile(RequirementsFile):
         """
         if not self.as_root_args:
             return []
+        if preserve_host_values:
+            return self._raw.splitlines()
         # pip merges global options across lines, so they render from the merged state through the install-argument
         # renderer, at the first option line, while requirements, comments and -r/-c/-e lines stay as written.
         lines: list[str] = []
         merged, at = Namespace(), None
-        for line in (self._raw if preserve_host_values else unprotect_env_variables(self._raw)).splitlines():
+        for line in unprotect_env_variables(self._raw).splitlines():
             if (opts := self._global_options(line)) is None:
                 lines.extend(self._command_line(line) if for_command else [line])
             else:

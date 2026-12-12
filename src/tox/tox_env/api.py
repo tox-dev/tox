@@ -4,7 +4,6 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "fnmatch",
-    "glob",
     "re",
     "string",
     "tox.config.set_env",
@@ -19,7 +18,6 @@ __lazy_modules__ = [
 ]
 
 import fnmatch
-import glob
 import logging
 import os
 import re
@@ -31,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple, cast
 
 from tox.config.set_env import SetEnv
-from tox.execute.request import ExecuteRequest
+from tox.execute.request import EnvironmentDirectoryPattern, ExecuteRequest
 from tox.report import HandledError
 from tox.util.file_view import ensure_private_path
 from tox.util.path import (
@@ -41,6 +39,7 @@ from tox.util.path import (
     ensure_gitignore,
     ensure_private_dir,
     is_junction,
+    unlink_if_link,
 )
 from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
@@ -99,7 +98,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         self.log_handler: ToxHandler = create_args.log_handler  #: handler to the tox reporting system
 
         #: encode the run state of various methods (setup/clean/etc)
-        self._run_state = {"setup": False, "clean": False, "teardown": False}
+        self._run_state = {"setup": False, "setup_complete": False, "clean": False, "teardown": False}
         self._paths_private: list[Path] = []  #: a property holding the PATH environment variables
         self._hidden_outcomes: list[Outcome] | None = []
         self._env_vars = _EnvVars()
@@ -114,6 +113,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     @property
     def _has_display_suspended(self) -> bool:
         return self._suspended_out_err is not None
+
+    @property
+    def setup_complete(self) -> bool:
+        """Whether setup completed successfully during this invocation."""
+        return self._run_state["setup_complete"]
 
     @staticmethod
     @abstractmethod
@@ -185,16 +189,21 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
         def pass_env_post_process(values: list[str]) -> list[str]:
             values.extend(self._default_pass_env())
-            result = sorted(dict.fromkeys(values).keys())
-            invalid_chars = set(string.whitespace)
-            if invalid := [v for v in result if any(c in invalid_chars for c in v)]:
-                invalid_repr = ", ".join(repr(i) for i in invalid)
+            return validate_pass_env(sorted(set(values)), "pass_env")
+
+        def disallow_pass_env_post_process(values: list[str]) -> list[str]:
+            return validate_pass_env(values, "disallow_pass_env")
+
+        def validate_pass_env(values: list[str], key: str) -> list[str]:
+            whitespace = set(string.whitespace)
+            if invalid := [v for v in values if not whitespace.isdisjoint(v)]:
+                invalid_repr = ", ".join(map(repr, invalid))
                 msg = (
-                    f"pass_env values cannot contain whitespace, use comma to have multiple values in a single line,"
+                    f"{key} values cannot contain whitespace, use comma to have multiple values in a single line,"
                     f" invalid values found {invalid_repr}"
                 )
                 raise Fail(msg)
-            return result
+            return values
 
         self.conf.add_config(
             keys=["pass_env", "passenv"],
@@ -208,6 +217,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             of_type=list[str],
             default=[],
             desc="environment variable patterns to exclude after pass_env glob expansion",
+            post_process=disallow_pass_env_post_process,
         )
         self.conf.add_config(
             "parallel_show_output",
@@ -332,15 +342,17 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 self._setup_env()
                 self._setup_with_env()
             except Recreate as exception:  # once we might try over
-                if not recreate:  # pragma: no cover  # setup not built by tests
-                    logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
-                    self._clean(transitive=False)
-                    self._setup_env()
-                    self._setup_with_env()
+                if recreate:  # pragma: no cover  # setup already retried
+                    return
+                logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
+                self._clean(transitive=False)
+                self._setup_env()
+                self._setup_with_env()
             else:
                 self._done_with_setup()
             finally:
                 self._run_state["setup"] = True
+            self._run_state["setup_complete"] = True
 
     def _platform_check(self) -> None:
         if platform_str := self.conf.get("platform", str):
@@ -374,7 +386,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             ensure_empty_dir(env_dir, except_filename="file.lock")
         self._log_id = 0  # we deleted logs, so start over counter
         self.cache.reset()
-        self._run_state.update({"setup": False, "clean": True})
+        self._run_state.update({"setup": False, "setup_complete": False, "clean": True})
 
     @property
     def env_dir(self) -> Path:
@@ -456,8 +468,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     def _handle_core_tmp_dir(self) -> None:
         temp_dir: Final[Path] = self.core.get("temp_dir", Path)
-        if self.core.get("work_dir", Path) in temp_dir.parents and temp_dir.is_symlink():
-            temp_dir.unlink()
+        if self.core.get("work_dir", Path) in temp_dir.parents:
+            unlink_if_link(temp_dir)
         ensure_private_dir(temp_dir)
         ensure_cachedir_tag(self.core["work_dir"])
         ensure_gitignore(self.core.get("work_dir", Path))
@@ -651,7 +663,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     @property
     def _allow_externals(self) -> list[str]:
-        result: list[str] = [f"{glob.escape(str(i))}{os.sep}*" for i in self._paths]
+        result: list[str] = [EnvironmentDirectoryPattern(str(path)) for path in self._paths]
         result.extend(i.strip() for i in self.conf["allowlist_externals"])
         return result
 

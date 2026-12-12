@@ -385,6 +385,25 @@ def test_set_env_list_file_does_not_override_later_values(tox_project: ToxProjec
     assert (content["FOO"], content["EXTRA"]) == ("QUX", "from_file")
 
 
+@pytest.mark.parametrize(
+    ("of_type", "config"),
+    [
+        pytest.param("ini", "[testenv]\nset_env = file|a.env\n COLOR = red\n file|b.env\n SUITE = unit", id="ini"),
+        pytest.param(
+            "toml",
+            '[env_run_base]\nset_env = [{file="a.env"}, {COLOR="red"}, {file="b.env"}, {SUITE="unit"}]',
+            id="toml",
+        ),
+    ],
+)
+def test_set_env_assignment_after_multiple_files(
+    eval_set_env: EvalSetEnv, of_type: ConfigFileFormat, config: str
+) -> None:
+    files = {"a.env": "SUITE=local\nCOLOR=green", "b.env": "COLOR=blue"}
+    set_env = eval_set_env(config, of_type=of_type, extra_files=files)
+    assert (set_env.load("SUITE"), set_env.load("COLOR")) == ("unit", "blue")
+
+
 def test_set_env_environment_file_missing(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=file|magic.txt"})
     result = project.run("r")
@@ -1577,7 +1596,8 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             set_env = {[testenv:other]set_env}
             [testenv:other]
             """,
-            "py: replace failed in py.set_env with CircularChainError('circular chain detected testenv.set_env')",
+            "py: replace failed in other.set_env with CircularChainError('"
+            "circular chain detected other@testenv.set_env')",
             id="ini-inherited-include-cycle",
         ),
         pytest.param(
@@ -1588,7 +1608,7 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             set_env = "{[env.other]set_env}"
             [env.other]
             """,
-            "py: failed to load py.set_env: circular chain detected env_run_base.set_env",
+            "py: failed to load other.set_env: circular chain detected other@env_run_base.set_env",
             id="toml-inherited-include-cycle",
         ),
         pytest.param(
@@ -1752,6 +1772,31 @@ def test_set_env_include_env_keeps_values_as_data(
         "PYTHONIOENCODING": "utf-8",
         **_exported(mocker),
     }
+
+
+def test_inherited_set_env_uses_referenced_environment(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    config = """
+    [testenv]
+    package = skip
+    description = suite-{env:SUITE}-{env_name}
+    set_env =
+        SUITE = unit
+        docs: file|{[testenv:tests]description}.env
+
+    [testenv:tests]
+    """
+    project = tox_project({
+        "tox.ini": config,
+        "suite-unit-tests.env": "THEME=blue",
+        "suite-local-tests.env": "THEME=gray",
+    })
+    result = project.run("c", "-e", "docs,tests", "-k", "set_env", "description")
+    result.assert_success()
+    assert result.env_conf("docs").get("set_env", SetEnv).load("THEME") == "blue"
+    assert result.env_conf("tests")["description"] == "suite-unit-tests"
 
 
 def test_set_env_include_env_file_named_by_sibling_key(eval_set_env: EvalSetEnv) -> None:

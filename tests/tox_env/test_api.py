@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import stat
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from tox.tox_env.api import redact_value
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from pytest_mock import MockerFixture
 
     from tox.pytest import ToxProject, ToxProjectCreator
 
@@ -125,6 +126,19 @@ def test_package_staging_reuses_group_writable_directories(
 
     directories: Final[tuple[Path, ...]] = (project.path, work_dir, staging.parent, staging)
     assert [stat.S_IMODE(directory.stat().st_mode) for directory in directories] == [0o775] * 4
+
+
+def test_replace_managed_temp_junction(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip"})
+    temp_dir = project.path / ".tox" / ".tmp"
+    temp_dir.mkdir(parents=True)
+    mocker.patch("tox.util.path.is_junction", autospec=True, side_effect=temp_dir.__eq__)
+    rmdir = mocker.spy(Path, "rmdir")
+
+    project.run("r", "--notest").assert_success()
+
+    rmdir.assert_any_call(temp_dir)
+    assert temp_dir.is_dir()
 
 
 def test_dont_cleanup_temp_dir(tox_project: ToxProjectCreator, tmp_path: Path) -> None:

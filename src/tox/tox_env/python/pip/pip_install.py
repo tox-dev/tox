@@ -218,7 +218,12 @@ class Pip(PythonInstallerListDependencies):
 
     @override
     def freeze_cmd(self) -> list[str]:
-        return ["python", "-m", "pip", "freeze", "--all"]
+        # The target may predate -I or be unavailable when tox prints the configuration.
+        launcher = (
+            "import sys; sys.path[:] = filter(None, sys.path); import runpy; "
+            "runpy.run_module('pip', run_name='__main__', alter_sys=True)"
+        )
+        return ["python", "-Es", "-c", launcher, "freeze", "--all"]
 
     @override
     def install(self, arguments: InstallArguments, section: str, of_type: str) -> None:
@@ -263,10 +268,13 @@ class Pip(PythonInstallerListDependencies):
             "constraint_options": constraint_options,
             "env": self._install_env_vars(),
         }
+        if pins := self._masked_pins(arguments):
+            new["masked_pins"] = sorted(pins)
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
             if not eq and self._payload_changed(old, new):
                 if old is not None:
+                    self._check_masked_pins(pins, old.get("masked_pins"), old["requirements"], old["constraints"])
                     self._recreate_if_diff("install flag(s)", new_options, old["options"], lambda item: item)
                     self._recreate_if_diff(
                         "constraint(s)", new_constraints, old["constraints"], operator.itemgetter(slice(3, None))
@@ -311,6 +319,18 @@ class Pip(PythonInstallerListDependencies):
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
 
+    def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:
+        masked_pins: dict[str, str] = {}
+        for source in (arguments, self.constraints):
+            for entry in source.requirements:
+                requirement = entry.requirement
+                if isinstance(requirement, Requirement) and requirement.specifier:
+                    pin = str(requirement)
+                    if source.redact(pin) != pin:
+                        record = f"-c {pin}" if entry.options.get("is_constraint") else pin
+                        masked_pins[hashlib.sha256(record.encode()).hexdigest()] = source.redact(str(entry))
+        return masked_pins
+
     @staticmethod
     def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
         if old is None:
@@ -322,6 +342,19 @@ class Pip(PythonInstallerListDependencies):
             msg = "install cache format changed"
             raise Recreate(msg)
         return True
+
+    @staticmethod
+    def _check_masked_pins(
+        pins: dict[str, str], previous: list[str] | None, requirements: list[str], constraints: list[str]
+    ) -> None:
+        if previous is None:
+            # Older caches cannot distinguish versions with the same masked text.
+            if set(pins.values()).intersection(requirements + constraints):
+                msg = "missing masked dependency versions"
+                raise Recreate(msg)
+        elif set(previous).difference(pins):
+            msg = "masked dependency version changed"
+            raise Recreate(msg)
 
     @staticmethod
     def _recreate_if_diff(of_type: str, new_opts: list[str], old_opts: list[str], fmt: Callable[[str], str]) -> None:
@@ -451,6 +484,9 @@ class Pip(PythonInstallerListDependencies):
             if any(char.isspace() or not char.isprintable() for char in value):
                 msg = f"pylock environment variable {name} contains whitespace or control characters"
                 raise Fail(msg)
+            if "#" in value:
+                msg = f"pylock environment variable {name} contains a URL fragment delimiter (#)"
+                raise Fail(msg)
         cache_value: Final[dict[str, JsonValue]] = {"req": new_reqs, "env": self._install_env_vars()}
         if referenced:
             cache_value["referenced_env"] = hashlib.sha256(json.dumps(referenced, sort_keys=True).encode()).hexdigest()
@@ -497,7 +533,7 @@ class Pip(PythonInstallerListDependencies):
                     config_settings.update(arg.config_settings)
             elif isinstance(arg, EditableLegacyPackage):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
-                groups["dev_pkg"].append(str(arg.path))
+                groups["dev_pkg"].append(arg.path.as_uri() if arg.path.name.endswith("]") else str(arg.path))
             else:
                 logging.warning("pip cannot install %r", arg)
                 raise SystemExit(1)
