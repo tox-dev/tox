@@ -100,13 +100,14 @@ def test_clienv_iadd() -> None:
     assert list(cli_env) == ["a", "b", "c", "d"]
 
 
-def test_clienv_iadd_does_not_mutate_input_list() -> None:
+def test_clienv_copies_names() -> None:
     names = ["py312"]
     cli_env = CliEnv(names)
+    names.append("docs")
     cli_env += CliEnv("lint")
 
     assert list(cli_env) == ["py312", "lint"]
-    assert names == ["py312"]
+    assert names == ["py312", "docs"]
 
 
 def test_clienv_iadd_from_default() -> None:
