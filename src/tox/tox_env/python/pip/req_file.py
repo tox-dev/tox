@@ -2,8 +2,8 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "argparse",
-    "packaging.requirements",
     "shlex",
+    "tox.config.loader.replacer",
 ]
 
 import re
@@ -14,9 +14,17 @@ from typing import TYPE_CHECKING, Final, cast
 
 from packaging.requirements import Requirement
 
+from tox.config.loader.replacer import HostText
 from tox.util.typing_compat import override
 
-from .req.file import ParsedRequirement, ReqFileLines, RequirementsFile, spans_lines, unprotect_env_variables
+from .req.file import (
+    ParsedRequirement,
+    ReqFileLines,
+    RequirementsFile,
+    protect_env_variables,
+    spans_lines,
+    unprotect_env_variables,
+)
 
 _UNESCAPED_SPACE_RE: Final[re.Pattern[str]] = re.compile(
     r"""
@@ -56,11 +64,15 @@ class _PythonRequirementsFile(RequirementsFile):
     ) -> None:
         super().__init__(root / "tox.ini", constraint=self._CONSTRAINT, environment_provider=environment_provider)
         if isinstance(raw, list):
+            lines = []
             for item in raw:
-                if isinstance(item, Requirement) and spans_lines(str(item)):
+                line = item.for_pip if isinstance(item, _ProvisionRequirement) else str(item)
+                if isinstance(item, Requirement) and spans_lines(line):
                     msg = "a requirement entry cannot contain a line break or end in a backslash"
                     raise ValueError(msg)
-        self._raw = self._normalize_raw(raw if isinstance(raw, str) else "\n".join(str(i) for i in raw))
+                lines.append(line)
+            raw = "\n".join(lines)
+        self._raw = self._normalize_raw(raw)
         self._unroll: tuple[list[str], list[str]] | None = None
         self._req_parser_: RequirementsFile | None = None
 
@@ -212,7 +224,7 @@ class _PythonRequirementsFile(RequirementsFile):
         # as_root_args raises what tox run would raise, and when pip gets no arguments there is nothing to show
         """Get the requirement lines of the file.
 
-        :param preserve_host_values: whether the values taken from the host are kept as they are
+        :param preserve_host_values: whether to return the original lines with protected host values for another parser
         :param for_command: whether the lines become command text, where each requirement has to stay one argument
 
         :returns: the lines
@@ -220,11 +232,13 @@ class _PythonRequirementsFile(RequirementsFile):
         """
         if not self.as_root_args:
             return []
+        if preserve_host_values:
+            return self._raw.splitlines()
         # pip merges global options across lines, so they render from the merged state through the install-argument
         # renderer, at the first option line, while requirements, comments and -r/-c/-e lines stay as written.
         lines: list[str] = []
         merged, at = Namespace(), None
-        for line in (self._raw if preserve_host_values else unprotect_env_variables(self._raw)).splitlines():
+        for line in unprotect_env_variables(self._raw).splitlines():
             if (opts := self._global_options(line)) is None:
                 lines.extend(self._command_line(line) if for_command else [line])
             else:
@@ -288,6 +302,13 @@ class _PythonRequirementsFile(RequirementsFile):
         return self._unroll
 
 
+class _ProvisionRequirement(Requirement):
+    def __init__(self, value: str, protected: str) -> None:
+        super().__init__(value)
+        # Packaging parses the plain marker for config consumers. Only the installer reads the protected spelling.
+        self.for_pip = protected
+
+
 def _factory_type_error(
     field: str,
     raw: object,  # simplint: ignore[imprecise-annotation]  # raw requirement values can be of any type
@@ -319,6 +340,26 @@ class PythonDeps(_PythonRequirementsFile):
     def __add__(self, other: _PythonRequirementsFile) -> Self:
         # a new instance, so nothing parsed from the earlier text outlives it
         return type(self)(f"{self._raw}\n{other._raw}", self._path.parent, self._environment_provider)
+
+    @staticmethod
+    def provision_requirement(
+        value: object,  # simplint: ignore[imprecise-annotation]  # factories also receive in-memory values
+    ) -> Requirement:
+        """Parse a provisioning requirement while retaining substitutions for the installer.
+
+        :param value: the requirement from the project configuration
+
+        :returns: the requirement used to check the hosting environment
+
+        :raises TypeError: if the configuration entry is not a string
+
+        """
+        if not isinstance(value, str):
+            msg = f"requires entries must be strings, got {type(value).__name__}"
+            raise TypeError(msg)
+        if isinstance(value, HostText) and (protected := value.protect(protect_env_variables)) != value:
+            return _ProvisionRequirement(value, protected)
+        return Requirement(value)
 
     @override
     def _extend_parser(self, parser: ArgumentParser) -> None:

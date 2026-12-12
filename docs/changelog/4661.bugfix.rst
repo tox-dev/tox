@@ -1,0 +1,2 @@
+Recreate virtual environments moved or copied to another directory so their console scripts use the new interpreter
+path. tox recreates existing virtual environments once after this upgrade.

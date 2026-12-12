@@ -250,12 +250,12 @@ def test_subprocess_session_run_passes_interpreter(tmp_path: Path, mocker: Mocke
 def test_subprocess_session_no_interpreter(tmp_path: Path) -> None:
     session = SubprocessSession(
         env_dir=tmp_path / "env",
-        bootstrap_python=tmp_path / "bootstrap" / "bin" / "python",
+        bootstrap_python=None,
         env_vars={},
         interpreter=None,
     )
     with pytest.raises(RuntimeError, match="no interpreter discovered"):
-        _ = session.creator
+        session.run()
 
 
 def test_bootstrap_path_deterministic(tmp_path: Path) -> None:
@@ -335,6 +335,46 @@ def test_ensure_bootstrap_reuses_normalized_name(tmp_path: Path, mocker: MockerF
     python.touch()
 
     assert ensure_bootstrap(tmp_path, "Virtualenv <22") == python
+    create.assert_called_once()
+
+
+def test_ensure_bootstrap_rebuilds_external_entry(tmp_path: Path, mocker: MockerFixture) -> None:
+    create = mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
+    run = mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.subprocess.run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0, "21.0.0"),
+    )
+    python = ensure_bootstrap(tmp_path, "virtualenv")
+    python.parent.mkdir()
+    python.touch()
+    create.reset_mock()
+    run.reset_mock()
+    locations = {python.parent.parent: tmp_path / "separate"}
+    mocker.patch.object(Path, "resolve", autospec=True, side_effect=lambda path: locations.get(path, path))
+
+    assert ensure_bootstrap(tmp_path, "virtualenv") == python
+    create.assert_called_once()
+    assert [call.args[0][1:] for call in run.call_args_list] == [["install", "virtualenv"]]
+
+
+def test_ensure_bootstrap_unlinks_stale_junction(tmp_path: Path, mocker: MockerFixture) -> None:
+    create = mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.subprocess.run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0),
+    )
+    python = ensure_bootstrap(tmp_path, "virtualenv")
+    entry = python.parent.parent
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.is_junction", autospec=True, side_effect=entry.__eq__
+    )
+    rmdir = mocker.spy(Path, "rmdir")
+    create.reset_mock()
+    create.side_effect = lambda *_args, **_kwargs: rmdir.assert_any_call(entry)
+
+    assert ensure_bootstrap(tmp_path, "virtualenv") == python
     create.assert_called_once()
 
 
@@ -738,6 +778,13 @@ def test_virtualenv_spec_rejects_pip_option(tox_project: ToxProjectCreator) -> N
     assert "virtualenv_spec must name virtualenv" in result.out
 
 
+def test_virtualenv_spec_invalid_during_inspection(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": '[env.py]\nvirtualenv_spec = "other-package"\n'})
+    result = project.run("c", "-e", "py", "-k", "env_bin_dir", raise_on_config_fail=False)
+    result.assert_failed()
+    assert "virtualenv_spec must name virtualenv" in result.out
+
+
 def test_virtualenv_spec_config_shown(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({
         "tox.toml": textwrap.dedent("""\
@@ -750,6 +797,23 @@ def test_virtualenv_spec_config_shown(tox_project: ToxProjectCreator) -> None:
     result = proj.run("c", "-e", "py", "-k", "virtualenv_spec")
     result.assert_success()
     assert "virtualenv<20.22.0" in result.out
+
+
+@pytest.mark.parametrize(
+    "command", [pytest.param(("c", "-e", "py", "-k", "env_bin_dir"), id="config"), pytest.param(("l",), id="list")]
+)
+def test_virtualenv_spec_inspection_does_not_bootstrap(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, command: tuple[str, ...]
+) -> None:
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    project = tox_project({
+        "tox.toml": '[env.py]\npackage = "wheel"\nvirtualenv_spec = "virtualenv<20.22.0"\n',
+        "pyproject.toml": "",
+    })
+
+    project.run(*command).assert_success()
+
+    assert not (project.path / ".tox" / ".virtualenv-bootstrap").exists()
 
 
 def test_virtualenv_spec_cache_includes_spec(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:

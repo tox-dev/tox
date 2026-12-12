@@ -82,11 +82,11 @@ The primary tox states are:
       name, then fall back to :ref:`default_base_python`, and finally to the Python running tox). The specification can
       include a CPU architecture suffix (e.g. ``cpython3.12-64-arm64``) to constrain discovery to a specific ISA — the
       architecture is derived from :func:`python:sysconfig.get_platform` and validated after discovery. This is created
-      at first run only to be reused at subsequent runs. If certain aspects of the project change (python version,
-      dependencies removed, etc.), a re-creation of the environment is automatically triggered. To force the recreation
-      tox can be invoked with the :ref:`recreate` flag (``-r``). When recreation occurs, any :ref:`recreate_commands`
-      run inside the old environment before its directory is removed -- this lets tools like pre-commit clean their
-      external caches. Failures in these commands are logged as warnings but never block the recreation.
+      at first run only to be reused at subsequent runs. tox recreates the environment when its Python version changes,
+      a dependency is removed, or the environment moves to a different :ref:`env_dir`. To force recreation, run tox with
+      the :ref:`recreate` flag (``-r``). When recreation occurs, any :ref:`recreate_commands` run inside the old
+      environment before its directory is removed -- this lets tools like pre-commit clean their external caches.
+      Failures in these commands are logged as warnings but never block the recreation.
    2. **Install dependencies** (optional): install the environment dependencies. When :ref:`pylock` is set, tox installs
       locked dependencies from the :PEP:`751` lock file (filtered by extras, dependency groups, and platform markers).
       Otherwise, it installs :ref:`deps` and :ref:`dependency_groups`. By default ``pip`` is used to install packages,
@@ -249,8 +249,9 @@ Dependency change detection
 tox discovers package dependency changes (via :PEP:`621` or :PEP:`517`
 ``prepare_metadata_for_build_wheel``/``build_wheel`` metadata). When new dependencies are added they are installed on
 the next run. When a dependency is removed the entire environment is automatically recreated. This also works for
-``requirements`` files within :ref:`deps`. In most cases you should never need to use the ``--recreate`` flag -- tox
-detects changes and applies them automatically.
+``requirements`` files within :ref:`deps`. Turning :ref:`pip_pre` on or off also recreates the environment, as pip would
+otherwise keep the versions it already installed. In most cases you should never need to use the ``--recreate`` flag --
+tox detects changes and applies them automatically.
 
 .. _pylock-explanation:
 
@@ -283,8 +284,8 @@ prevents pip from re-resolving transitive dependencies, ensuring the exact versi
 tox rejects whitespace and control characters in source and hash fields written to the pip requirements file because
 those characters could add another requirement or pip option. A VCS ``requested-revision`` remains informational;
 ``commit-id`` selects the installed source. The check also covers values of ``${VAR}`` references using the environment
-passed to pip. Safe references stay in the requirements file, and changing a referenced value reinstalls the locked
-packages.
+passed to pip. These values must also omit the URL fragment delimiter (``#``) so the lock file controls the fragment.
+Safe references stay in the requirements file, and changing a referenced value reinstalls the locked packages.
 
 **Plugin support:** the ``Pylock`` object is passed through the ``tox_on_install`` plugin hook. Installer plugins can
 inspect it via ``isinstance(arguments, Pylock)`` and handle lock files natively (e.g. ``uv pip install --pylock``)
@@ -785,7 +786,7 @@ can. To stay conservative it only downgrades when *every* ``base_python`` candid
 resolve to a creatable interpreter and no bootstrap is needed.
 
 The :ref:`virtualenv_spec` setting (whether derived or set explicitly) resolves this by decoupling the virtualenv used
-for environment creation from the one tox imports. When non-empty, tox:
+for environment creation from the one tox imports. When tox creates an environment with a non-empty spec, it:
 
 1. Creates a bootstrap venv using the stdlib ``venv`` module.
 2. Installs the specified virtualenv version into that bootstrap venv via pip.
@@ -797,7 +798,8 @@ parallel mode). Subsequent runs reuse the bootstrap if its virtualenv version st
 If the module has been removed, tox rebuilds the bootstrap before creating the environment.
 
 Before reusing or creating a bootstrap, tox checks that the cache parent resolves within :ref:`work_dir`. A symlink or
-Windows junction pointing outside it stops the bootstrap.
+Windows junction pointing outside it stops the bootstrap. If an individual entry resolves outside the cache, tox
+rebuilds that entry before checking its virtualenv version.
 
 On Windows, tox builds the bootstrap environment in a temporary directory under the work directory, then moves it into
 the cache after installation. A junction substituted for the cache entry during setup cannot redirect ``venv`` writes.

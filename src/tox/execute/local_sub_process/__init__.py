@@ -44,6 +44,7 @@ from tox.execute.api import (
     FinishedExecuteStatus,
 )
 from tox.execute.request import (
+    EnvironmentDirectoryPattern,
     ExecuteRequest,
     StdinSource,
 )
@@ -128,7 +129,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         super().__init__(request, options, out, err)
         self.process: Popen[bytes] | None = None
         self._cmd: list[str] | None = None
-        self._lookup_error: FileNotFoundError | None = None
+        self._lookup_error: OSError | None = None
         self._read_stderr: ReadViaThread | None = None
         self._read_stdout: ReadViaThread | None = None
         self._file_no_generators: list[Generator[int, Popen[bytes], None]] = []
@@ -239,7 +240,10 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         # The allowlist and shebang checks must inspect the file the child runs.
         cwd = self.request.cwd.absolute()
         lookup = str(cwd / base) if os.sep in base else base
-        return shutil.which(lookup, path=os.pathsep.join(str(cwd / entry) for entry in path.split(os.pathsep)))
+        executable = shutil.which(lookup, path=os.pathsep.join(str(cwd / entry) for entry in path.split(os.pathsep)))
+        if executable is None and os.sep in base and not Path(base).is_absolute():
+            return self._which_relative(cwd, base)
+        return executable
 
     def _which_on_windows_path(self, base: str, path: str) -> str | None:
         # shutil.which searches the current directory before PATH on Windows, and Python 3.11 ignores the
@@ -255,13 +259,46 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         self._lookup_error = FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), base)
         return None
 
-    def _check_allowed(self, base: str, executable: str) -> None:
+    def _which_relative(self, cwd: Path, base: str) -> str | None:  # pragma: win32 no cover
+        # The child can resolve a relative path even when adding cwd exceeds the platform's path length limit.
+        try:
+            original = self._stat_relative(cwd, base)
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            self._lookup_error = type(exc)(exc.errno, exc.strerror, base)
+            return None
+        except OSError:
+            self._check_allowed(base, None)
+            return None
+        normalized = os.path.normpath(str(cwd / base))
+        with suppress(OSError):
+            if os.path.samestat(original, Path(normalized).stat()):
+                if shutil.which(normalized) is not None:
+                    return normalized
+                self._lookup_error = PermissionError(errno.EACCES, os.strerror(errno.EACCES), base)
+                return None
+        # Only the requested spelling can authorize a file whose normalized path we could not verify.
+        self._check_allowed(base, None)
+        return None
+
+    @staticmethod
+    def _stat_relative(cwd: Path, base: str) -> os.stat_result:  # pragma: win32 no cover
+        directory = os.open(cwd, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NONBLOCK", 0))
+        try:
+            return os.stat(base, dir_fd=directory)
+        finally:
+            os.close(directory)
+
+    def _check_allowed(self, base: str, executable: str | None) -> None:
         if self.request.allow is None:
             return
         for allow in self.request.allow:
+            if isinstance(allow, EnvironmentDirectoryPattern):
+                if allow.contains(executable):
+                    return
+                continue
             # 1. allow matches just the original name of the executable
             # 2. allow matches the entire resolved path
-            if fnmatch.fnmatch(self.request.cmd[0], allow) or fnmatch.fnmatch(executable, allow):
+            if fnmatch.fnmatch(base, allow) or (executable is not None and fnmatch.fnmatch(executable, allow)):
                 return
         msg = f"{base} (resolves to {executable})" if base == executable else base
         msg = f"{msg} is not allowed, use allowlist_externals to allow it"

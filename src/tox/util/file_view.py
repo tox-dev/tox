@@ -22,7 +22,7 @@ from os.path import commonpath
 from pathlib import Path
 from typing import Final
 
-from .path import ensure_empty_dir, ensure_private_dir, is_foreign_link
+from .path import ensure_empty_dir, ensure_private_dir, is_foreign_link, unlink_if_link
 
 PACKAGE_STAGING_DIR: Final[str] = "package"
 """Name of the directory that holds the staged copy of the package."""
@@ -38,8 +38,7 @@ def create_session_view(package: Path, temp_path: Path, trust_root: Path) -> Pat
     :returns: the path of the view
 
     """
-    if temp_path.is_symlink():
-        temp_path.unlink()
+    unlink_if_link(temp_path)
     ensure_private_dir(temp_path)
     if sys.platform != "win32":
         ensure_private_path(temp_path, trust_root, os.geteuid(), "package staging path")

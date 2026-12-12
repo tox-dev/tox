@@ -4,16 +4,22 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "packaging.utils",
-    "typing",
     "urllib.parse",
     "urllib.request",
 ]
 
-from typing import Final
+from os.path import isdir
+from typing import TYPE_CHECKING, Final
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
 from packaging.utils import canonicalize_name
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from packaging.requirements import Requirement
+
 
 VCS: Final[list[str]] = ["ftp", "ssh", "git", "hg", "bzr", "sftp", "svn"]
 """The names of the version control systems pip accepts in a requirement URL."""
@@ -48,6 +54,26 @@ def get_url_scheme(url: str) -> str | None:
     if ":" not in url:
         return None
     return url.split(":", 1)[0].lower()
+
+
+def check_url_directory(requirement: Requirement, argument: str, root: Path) -> None:
+    """Check whether pip would read a direct reference as a directory in its working directory.
+
+    :param requirement: the parsed dependency
+    :param argument: the spelling pip receives, including any marker
+    :param root: the installation working directory
+
+    :raises ValueError: if a directory shadows the reference
+
+    """
+    if requirement.url is None:
+        return
+    # pip splits off the marker before checking the filesystem. The URL itself can contain semicolons.
+    candidate = argument[: (argument.index(requirement.url, argument.index("@") + 1) + len(requirement.url))]
+    # Before Python 3.14 Path.is_dir raises for URLs too long to be paths.
+    if reads_as_path(candidate) and isdir(root / candidate):  # ruff:ignore[os-path-isdir]
+        msg = f"pip would install {requirement.name} from a local directory instead of its URL"
+        raise ValueError(msg)
 
 
 def reads_as_path(requirement: str) -> bool:
@@ -129,6 +155,7 @@ def handle_binary_option(value: str, target: set[str], other: set[str]) -> None:
 
 __all__ = [
     "VCS",
+    "check_url_directory",
     "get_url_scheme",
     "handle_binary_option",
     "is_url",

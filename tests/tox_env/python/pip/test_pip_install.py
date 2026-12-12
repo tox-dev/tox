@@ -12,6 +12,7 @@ from packaging.requirements import Requirement
 
 from tox.config.types import Command
 from tox.report import HandledError
+from tox.tox_env.errors import Fail
 from tox.tox_env.python.pip.pip_install import Pip
 
 if TYPE_CHECKING:
@@ -69,6 +70,20 @@ def test_pip_install_empty_list(tox_project: ToxProjectCreator) -> None:
     execute_calls = proj.patch_execute(lambda _request: None)
     pip.install([], "section", "type")
     assert execute_calls.call_count == 0
+
+
+def test_direct_reference_directory_in_install_working_directory(
+    tox_project: ToxProjectCreator, mocker: MockerFixture
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip"})
+    result = project.run("l", "-c", project.path.name, from_cwd=project.path.parent)
+    result.assert_success()
+    project.patch_execute(lambda _request: 0)
+    directory = mocker.patch("tox.tox_env.python.pip.req.util.isdir", autospec=True, return_value=True)
+    ref = "example @ https://packages.example/example.whl"
+    with pytest.raises(Fail, match=r"pip would install example from a local directory instead of its URL"):
+        result.state.envs["py"].installer.install([Requirement(ref)], "test", "deps")
+    directory.assert_called_once_with(project.path / ref)
 
 
 def test_pip_install_empty_command_error(tox_project: ToxProjectCreator) -> None:
@@ -1342,6 +1357,40 @@ def test_pip_install_referenced_host_variable_keeps_requirement_variable_literal
     assert "\x00" not in result.out
 
 
+@pytest.mark.parametrize(
+    "reference",
+    [
+        pytest.param('"{[env.src]deps}"', id="string"),
+        pytest.param('{replace="ref", env="src", key="deps", extend=true}', id="table"),
+    ],
+)
+def test_pip_install_reference_keeps_literal_variables(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, reference: str
+) -> None:
+    monkeypatch.setenv("LABEL", "stable")
+    monkeypatch.setenv("ARTIFACT", "${LABEL}")
+    monkeypatch.setenv("FOLDER", "wheels/$'{LABEL}'")
+    result: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": f"""
+        [env.src]
+        package = "skip"
+        deps = ["--find-links {{env:FOLDER}}", "sample @ file:///dist/{{env:ARTIFACT}}/${{LABEL}}"]
+
+        [env.dest]
+        package = "skip"
+        pass_env = ["LABEL"]
+        deps = [{reference}]
+        """,
+    }).run("c", "-e", "dest", "-k", "deps")
+
+    result.assert_success()
+    assert result.env_conf("dest")["deps"].as_root_args == [
+        "sample @ file:///dist/${LABEL}/stable",
+        "-f",
+        "wheels/${LABEL}",
+    ]
+
+
 def test_pip_install_path(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": "[testenv:py]\ndeps=.{/}a\nskip_install=true"})
     execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
@@ -1646,6 +1695,91 @@ def test_pip_install_requirements_file_token_rotation(
     secret_requirements_project.run("r").assert_success()
 
     assert execute_calls.call_count == 0
+
+
+@pytest.mark.parametrize(
+    ("settings", "line", "prefix"),
+    [
+        pytest.param("deps=-r pins.txt", "sdk==${CLIENT_VERSION}", "", id="dependency-pin"),
+        pytest.param("deps=-r pins.txt", "${CLIENT_VERSION}", "sdk==", id="whole-requirement"),
+        pytest.param("deps=sdk\nconstraints=pins.txt", "sdk==${CLIENT_VERSION}", "", id="constraint"),
+    ],
+)
+def test_masked_version_change_recreates_env(
+    settings: str, line: str, prefix: str, tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({
+        "tox.ini": f"[testenv]\nskip_install=true\npass_env=CLIENT_VERSION\n{settings}",
+        "pins.txt": line,
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_VERSION", f"{prefix}1.0.0")
+    project.run("r").assert_success()
+    monkeypatch.setenv("CLIENT_VERSION", f"{prefix}2.0.0")
+    changed = project.run("r")
+    changed.assert_success()
+    assert "recreate env because masked dependency version changed" in changed.out
+    cached = project.run("r")
+    cached.assert_success()
+    assert "install_deps>" not in cached.out
+
+
+def test_masked_constraint_from_cache_without_digests(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=deps-only\npass_env=CLIENT_VERSION\nconstraints=pins.txt",
+        "pyproject.toml": '[project]\nname="demo"\nversion="1"\ndependencies=["sdk"]',
+        "pins.txt": "sdk==${CLIENT_VERSION}",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_VERSION", "1.0.0")
+    project.run("r").assert_success()
+    cache = project.path / ".tox" / "py" / ".tox-info.json"
+    old_cache: dict[str, dict[str, dict[str, JsonValue]]] = json.loads(cache.read_text())
+    del old_cache["PythonRun"]["deps"]["masked_pins"]
+    cache.write_text(json.dumps(old_cache))
+    monkeypatch.setenv("CLIENT_VERSION", "2.0.0")
+    result = project.run("r")
+    result.assert_success()
+    assert "install_package_deps>" in result.out
+
+
+@pytest.mark.parametrize("initial", [pytest.param("sdk", id="new"), pytest.param("sdk==${CLIENT_VERSION}", id="next")])
+def test_adding_masked_pin_keeps_env(
+    initial: str, tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\nskip_install=true\npass_env=CLIENT_VERSION\ndeps=-r pins.txt",
+        "pins.txt": initial,
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_VERSION", "1.0.0")
+    project.run("r").assert_success()
+    (project.path / "pins.txt").write_text(f"{initial}\nother==${{CLIENT_VERSION}}", encoding="utf-8")
+    result = project.run("r")
+    result.assert_success()
+    assert "install_deps>" in result.out
+    assert "recreate env because" not in result.out
+
+
+def test_swapping_masked_dependency_and_constraint_recreates_env(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\nskip_install=true\npass_env=CLIENT_*\ndeps=-r deps.txt\nconstraints=pins.txt",
+        "deps.txt": "${CLIENT_DEP}",
+        "pins.txt": "${CLIENT_BOUND}",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_DEP", "aaa==1")
+    monkeypatch.setenv("CLIENT_BOUND", "bbb==1")
+    project.run("r").assert_success()
+    monkeypatch.setenv("CLIENT_DEP", "bbb==1")
+    monkeypatch.setenv("CLIENT_BOUND", "aaa==1")
+    result = project.run("r")
+    result.assert_success()
+    assert "recreate env because masked dependency version changed" in result.out
 
 
 def test_pip_install_legacy_secret_cache_migration(
@@ -2652,13 +2786,22 @@ def test_change_constraint_options_recreates(tox_project: ToxProjectCreator, con
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("url", "reason"),
     [
-        pytest.param("https://example.invalid/a.tar.gz --config-settings probe=1", id="option"),
-        pytest.param("https://example.invalid/a.tar.gz\n--config-settings probe=1", id="line-break"),
+        pytest.param(
+            "https://example.invalid/a.tar.gz --config-settings probe=1",
+            "whitespace or control characters",
+            id="option",
+        ),
+        pytest.param(
+            "https://example.invalid/a.tar.gz\n--config-settings probe=1",
+            "whitespace or control characters",
+            id="line-break",
+        ),
+        pytest.param("https://example.invalid/a.tar.gz#probe=1", "a URL fragment delimiter (#)", id="fragment"),
     ],
 )
-def test_pip_pylock_rejects_injected_environment_option(tox_project: ToxProjectCreator, url: str) -> None:
+def test_pip_pylock_rejects_unsafe_environment_value(tox_project: ToxProjectCreator, url: str, reason: str) -> None:
     project: Final[ToxProject] = tox_project({
         "tox.toml": f"{_PYLOCK_ENV_CONFIG}set_env = {{ LOCK_URL = {json.dumps(url)} }}\n",
         "pylock.toml": _PYLOCK_ENV_TOML,
@@ -2668,7 +2811,7 @@ def test_pip_pylock_rejects_injected_environment_option(tox_project: ToxProjectC
     result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
 
     result.assert_failed()
-    assert "pylock environment variable LOCK_URL contains whitespace or control characters" in result.out
+    assert f"pylock environment variable LOCK_URL contains {reason}" in result.out
     assert "probe=1" not in result.out
     assert not execute_calls.call_args_list
 
@@ -2720,3 +2863,54 @@ def test_pip_pylock_reinstalls_when_referenced_environment_changes(tox_project: 
     project.run("r", "-e", "py").assert_success()
 
     assert len(execute_calls.call_args_list) == 1
+
+
+@pytest.mark.parametrize("initial", [pytest.param(False, id="enable"), pytest.param(True, id="disable")])
+@pytest.mark.parametrize(
+    "dependencies",
+    [pytest.param("deps = wheel", id="deps"), pytest.param("dependency_groups = test", id="group")],
+)
+def test_change_pip_pre_recreates(tox_project: ToxProjectCreator, initial: bool, dependencies: str) -> None:
+    config = f"[testenv]\npackage = skip\n{dependencies}\npip_pre = "
+    project = tox_project({
+        "tox.ini": f"{config}{initial}",
+        "pyproject.toml": '[dependency-groups]\ntest = ["wheel"]',
+    })
+    project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "tox.ini").write_text(f"{config}{not initial}", encoding="utf-8")
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out
+
+
+def test_unchanged_pip_pre_keeps_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ndeps = wheel\npackage = skip\npip_pre = true"})
+    execute = project.patch_execute()
+    project.run("r").assert_success()
+    assert "--pre" in execute.call_args.args[3].cmd
+    execute.reset_mock()
+
+    result = project.run("r")
+    result.assert_success()
+    assert "recreate" not in result.out
+    execute.assert_not_called()
+
+
+def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    project = tox_project({
+        # A lock bypasses the deps cache, which would otherwise trigger recreation first.
+        "tox.ini": (config := "[testenv]\npackage = wheel\npylock = pylock.toml"),
+        "pylock.toml": 'lock-version = "1.0"\ncreated-by = "test-tool"\npackages = []',
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+        "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: wheel\n"),
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r").assert_success()
+
+    (project.path / "tox.ini").write_text(f"{config}\npip_pre = true", encoding="utf-8")
+    result = project.run("r")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out

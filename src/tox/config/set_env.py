@@ -255,9 +255,8 @@ class SetEnv:
             if self._marker_matches(key):
                 yield key
         yield from [key for key in self._exported if key not in self._materialized]
-        for key in list(self._raw.keys()):  # iterating over this may trigger materialization and change the dict
-            if self._marker_matches(key):
-                yield key
+        # Loading one value can materialize a later key before the iterator reaches it.
+        yield from [key for key in self._raw if key not in self._materialized and self._marker_matches(key)]
 
     def _resolve_replacements(self, args: ConfigLoadArgs | None = None) -> None:
         if self._expansion_cache is not None or not (
@@ -320,6 +319,7 @@ class SetEnv:
         file_positions: dict[str, int] = {}
         for position, filename in enumerate(self._pending.env_files):
             file_args = args.copy()
+            file_args.posargs_target = "env_file"
             preceding = bisect_right(self._pending.lines, position, key=operator.itemgetter(1))
             file_args.file_variable = self._file_variable_lookup(
                 _FileScope(preceding, file_positions, parents, args.file_variable)
@@ -372,7 +372,7 @@ class SetEnv:
         # Our rules in the documentation, some upstream environment file rules (we follow mostly the docker one):
         # - https://www.npmjs.com/package/dotenv#rules
         # - https://docs.docker.com/compose/env-file/
-        env_file = Path(self._replacer(filename, args))  # apply any replace options
+        env_file = Path(self._replacer(filename, args))
         env_file = env_file if env_file.is_absolute() else self._origin.root / env_file
         if not env_file.is_file():
             msg = f"{env_file} {'is not a file' if env_file.exists() else 'does not exist'} for set_env"
@@ -498,8 +498,12 @@ class SetEnv:
 
         """
         self._resolve_replacements()
-        if item in self._materialized:
-            return self._materialized[item]
+        # Dependencies resolve positional paths from the project root even when a command read this variable first.
+        cache = self._materialized
+        if args is not None and args.deps_env is not None and item in self._raw:
+            cache = args.deps_env
+        if item in cache:
+            return cache[item]
         if self._expansion_cache is not None and item in self._expansion_cache:
             return self._expansion_cache[item]
         if item in self._exported:
@@ -513,8 +517,7 @@ class SetEnv:
         if self._expansion_cache is not None:  # a later include can still change a variable this value depends on
             self._expansion_cache[item] = result
         else:
-            self._materialized[item] = result
-            self._raw.pop(item, None)  # if the replace requires the env we may be called again, so allow pop to fail
+            cache[item] = result
         return result
 
     def lines(self) -> SetEnvLines:
@@ -590,6 +593,7 @@ class SetEnv:
             # do not override something already set explicitly
             if override or (key not in self._raw and key not in self._materialized):
                 self._materialized[key] = param.load(key) if isinstance(param, SetEnv) else param[key]
+                self._raw.pop(key, None)
                 self.changed = True
 
 

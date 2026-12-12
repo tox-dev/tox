@@ -4,7 +4,6 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "fnmatch",
-    "glob",
     "re",
     "string",
     "tox.config.set_env",
@@ -19,7 +18,6 @@ __lazy_modules__ = [
 ]
 
 import fnmatch
-import glob
 import logging
 import os
 import re
@@ -28,10 +26,10 @@ import sys
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, NamedTuple, cast
+from typing import TYPE_CHECKING, ClassVar, Final, NamedTuple, cast
 
 from tox.config.set_env import SetEnv
-from tox.execute.request import ExecuteRequest
+from tox.execute.request import EnvironmentDirectoryPattern, ExecuteRequest
 from tox.report import HandledError
 from tox.util.file_view import ensure_private_path
 from tox.util.path import (
@@ -41,6 +39,7 @@ from tox.util.path import (
     ensure_gitignore,
     ensure_private_dir,
     is_junction,
+    unlink_if_link,
 )
 from tox.util.redact import redact_argv, redact_value
 from tox.util.typing_compat import override
@@ -86,6 +85,9 @@ class ToxEnvCreateArgs(NamedTuple):
 class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     """A tox environment."""
 
+    _needs_python_record: ClassVar[bool] = False
+    _locks_before_setup: ClassVar[bool] = False
+
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         """Create a new tox environment.
 
@@ -114,6 +116,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     @property
     def _has_display_suspended(self) -> bool:
         return self._suspended_out_err is not None
+
+    @property
+    def interrupt_requested(self) -> bool:
+        """Whether the environment was asked to stop."""
+        return self._interruption.requested
 
     @property
     def setup_complete(self) -> bool:
@@ -190,16 +197,21 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
         def pass_env_post_process(values: list[str]) -> list[str]:
             values.extend(self._default_pass_env())
-            result = sorted(dict.fromkeys(values).keys())
-            invalid_chars = set(string.whitespace)
-            if invalid := [v for v in result if any(c in invalid_chars for c in v)]:
-                invalid_repr = ", ".join(repr(i) for i in invalid)
+            return validate_pass_env(sorted(set(values)), "pass_env")
+
+        def disallow_pass_env_post_process(values: list[str]) -> list[str]:
+            return validate_pass_env(values, "disallow_pass_env")
+
+        def validate_pass_env(values: list[str], key: str) -> list[str]:
+            whitespace = set(string.whitespace)
+            if invalid := [v for v in values if not whitespace.isdisjoint(v)]:
+                invalid_repr = ", ".join(map(repr, invalid))
                 msg = (
-                    f"pass_env values cannot contain whitespace, use comma to have multiple values in a single line,"
+                    f"{key} values cannot contain whitespace, use comma to have multiple values in a single line,"
                     f" invalid values found {invalid_repr}"
                 )
                 raise Fail(msg)
-            return result
+            return values
 
         self.conf.add_config(
             keys=["pass_env", "passenv"],
@@ -213,6 +225,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             of_type=list[str],
             default=[],
             desc="environment variable patterns to exclude after pass_env glob expansion",
+            post_process=disallow_pass_env_post_process,
         )
         self.conf.add_config(
             "parallel_show_output",
@@ -331,6 +344,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             # stay unreachable
             ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
             recreate = self.conf.get("recreate", bool)
+            if not (recreate and self.options.recreate):
+                self._check_env_record()
             if recreate:
                 self._clean(transitive=True)
             try:
@@ -366,22 +381,28 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         """The platform the environment runs on, such as ``unix`` or ``win32``."""
         raise NotImplementedError
 
-    # base signature shared by subclasses
-    def _clean(self, transitive: bool = False) -> None:  # ruff:ignore[unused-method-argument, boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
-        if self._run_state["clean"]:  # pragma: no branch  # other outcome untested
-            return  # pragma: no cover  # untested error path
+    def _check_env_record(self) -> None:
         env_dir: Final[Path] = self.env_dir
         self._refuse_link_above(env_dir)
-        if env_dir.exists() or env_dir.is_symlink() or is_junction(env_dir):
-            ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
-            _LOGGER.warning("remove tox env folder %s", env_dir)
-            # retract the redirect so nothing points at the environment while it rebuilds
-            if self.core.get_optional("venv_redirect", bool) is not False:
-                forget_venv_redirect(self.core.get("tox_root", Path), env_dir)
-            ensure_empty_dir(env_dir, except_filename="file.lock")
-        self._log_id = 0  # we deleted logs, so start over counter
-        self.cache.reset()
-        self._run_state.update({"setup": False, "setup_complete": False, "clean": True})
+        if env_dir.is_symlink() or is_junction(env_dir) or not env_dir.is_dir():
+            return
+        for directory in (self.env_tmp_dir, self.env_log_dir):
+            self._refuse_link_above(directory)
+        if self.cache.has_env_record(python=self._needs_python_record):
+            return
+        # Packaging and provisioning take a lock inside the environment before setup.
+        accepts_lock = self._locks_before_setup or self.conf.name == self.core["provision_tox_env"]
+        if any(
+            not accepts_lock or entry.name != "file.lock" or entry.is_symlink() or not entry.is_file()
+            for entry in env_dir.iterdir()
+        ):
+            advice = (
+                "Environment recreation is disabled. Inspect the directory and move it aside."
+                if self.options.recreate
+                else "Inspect the directory before running tox with --recreate."
+            )
+            msg = f"{env_dir} has no usable .tox-info.json. {advice}"
+            raise HandledError(msg)
 
     @property
     def env_dir(self) -> Path:
@@ -413,13 +434,49 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 raise Fail(msg)
 
     @property
+    def env_tmp_dir(self) -> Path:
+        """The temp folder of the tox environment."""
+        return self.conf.get("env_tmp_dir", Path)
+
+    @property
+    def env_log_dir(self) -> Path:
+        """The log folder of the tox environment."""
+        return self.conf.get("env_log_dir", Path)
+
+    @property
     def cache(self) -> Info:
         """The cache of the environment, which stores the state of its last setup."""
         return Info(self.env_dir)
 
+    # base signature shared by subclasses
+    def _clean(self, transitive: bool = False) -> None:  # ruff:ignore[unused-method-argument, boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        if self._run_state["clean"]:  # pragma: no branch  # other outcome untested
+            return  # pragma: no cover  # untested error path
+        env_dir: Final[Path] = self.env_dir
+        self._refuse_link_above(env_dir)
+        if env_dir.exists() or env_dir.is_symlink() or is_junction(env_dir):
+            ensure_tox_dir(self.core.get("work_dir", Path), self.core.get("tox_root", Path))
+            _LOGGER.warning("remove tox env folder %s", env_dir)
+            # retract the redirect so nothing points at the environment while it rebuilds
+            if self.core.get_optional("venv_redirect", bool) is not False:
+                forget_venv_redirect(self.core.get("tox_root", Path), env_dir)
+            ensure_empty_dir(env_dir, except_filename="file.lock")
+        self._log_id = 0  # we deleted logs, so start over counter
+        self.cache.reset()
+        self._run_state.update({"setup": False, "setup_complete": False, "clean": True})
+
     def _setup_env(self) -> None:
-        # 1. env dir exists
-        # 2. contains a runner with the same type.
+        self._prepare_env_dir()
+        conf = {"name": self.conf.name, "type": type(self).__name__}
+        with self.cache.compare(conf, ToxEnv.__name__) as (eq, old):
+            if eq is False and old is not None:  # pragma: no branch  # recreate if already created and not equals
+                msg = f"env type changed from {old} to {conf}"
+                raise Recreate(msg)
+        self._handle_env_tmp_dir()
+        self._handle_core_tmp_dir()
+        ensure_empty_dir(self.env_log_dir)
+
+    def _prepare_env_dir(self) -> None:
         if self.env_dir.is_symlink() or is_junction(self.env_dir):
             link_msg: Final[str] = f"{self.env_dir} is a link where this environment should live; delete it"
             raise Fail(link_msg)
@@ -431,24 +488,6 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         ):
             msg = f"{self.env_dir} is a file where this environment should live and not a redirect tox wrote; delete it"
             raise Fail(msg)
-        conf = {"name": self.conf.name, "type": type(self).__name__}
-        with self.cache.compare(conf, ToxEnv.__name__) as (eq, old):
-            if eq is False and old is not None:  # pragma: no branch  # recreate if already created and not equals
-                msg = f"env type changed from {old} to {conf}"
-                raise Recreate(msg)
-        self._handle_env_tmp_dir()
-        self._handle_core_tmp_dir()
-        ensure_empty_dir(self.env_log_dir)
-
-    @property
-    def env_tmp_dir(self) -> Path:
-        """The temp folder of the tox environment."""
-        return self.conf.get("env_tmp_dir", Path)
-
-    @property
-    def env_log_dir(self) -> Path:
-        """The log folder of the tox environment."""
-        return self.conf.get("env_log_dir", Path)
 
     def _handle_env_tmp_dir(self) -> None:
         env_tmp_dir: Final[Path] = self.env_tmp_dir
@@ -463,8 +502,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     def _handle_core_tmp_dir(self) -> None:
         temp_dir: Final[Path] = self.core.get("temp_dir", Path)
-        if self.core.get("work_dir", Path) in temp_dir.parents and temp_dir.is_symlink():
-            temp_dir.unlink()
+        if self.core.get("work_dir", Path) in temp_dir.parents:
+            unlink_if_link(temp_dir)
         ensure_private_dir(temp_dir)
         ensure_cachedir_tag(self.core["work_dir"])
         ensure_gitignore(self.core.get("work_dir", Path))
@@ -554,7 +593,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
         """
         interruption = self._interruption
-        if interruption.forced or (interruption.requested and not interruption.allow_execution):
+        if interruption.stopped:
             raise SystemExit(-2)  # pragma: no cover  # untested error path
         if cwd is None:
             cwd = cast("Path", self.core["tox_root"])
@@ -577,10 +616,13 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         with self._execute_call(executor, out_err, request, show) as execute_status:
             execute_id = id(execute_status)
             try:
-                self._interruption.running[execute_id] = execute_status
+                interruption.running[execute_id] = execute_status
+                if interruption.stopped:
+                    # an interrupt that arrived while the command was starting did not see it in running
+                    execute_status.interrupt()
                 yield execute_status
             finally:
-                self._interruption.running.pop(execute_id)
+                interruption.running.pop(execute_id)
         if show and self._hidden_outcomes is not None and execute_status.outcome is not None:
             # if it gets canceled before even starting
             self._hidden_outcomes.append(execute_status.outcome)
@@ -658,7 +700,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     @property
     def _allow_externals(self) -> list[str]:
-        result: list[str] = [f"{glob.escape(str(i))}{os.sep}*" for i in self._paths]
+        result: list[str] = [EnvironmentDirectoryPattern(str(path)) for path in self._paths]
         result.extend(i.strip() for i in self.conf["allowlist_externals"])
         return result
 
@@ -794,6 +836,10 @@ class _Interruption:
         # A second interrupt stops everything, `commands_post` included.
         self.forced = False
         self.allow_execution = False
+
+    @property
+    def stopped(self) -> bool:
+        return self.forced or (self.requested and not self.allow_execution)
 
 
 def work_dir_link_error(core: CoreConfigSet, options: Parsed) -> str | None:

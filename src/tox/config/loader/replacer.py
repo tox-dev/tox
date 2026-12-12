@@ -825,12 +825,11 @@ def _replace_tty(args: list[str]) -> ConfigDefault:
 def _replace_pos_args(
     conf: Config, args: list[str], conf_args: ConfigLoadArgs, *, program_first: bool
 ) -> str | ConfigDefault:
-    pos_args = load_posargs(conf, conf_args, program_first=program_first)
-    return (
-        ConfigDefault(text=HostText.from_parts(args, separator=_ARG_DELIMITER), start=1)
-        if pos_args is None
-        else quote_args(pos_args)
-    )
+    if (pos_args := load_posargs(conf, conf_args, program_first=program_first)) is None:
+        return ConfigDefault(text=HostText.from_parts(args, separator=_ARG_DELIMITER), start=1)
+    if conf_args.posargs_target == "env_file" and len(pos_args) == 1:
+        return pos_args[0]
+    return quote_args(pos_args)
 
 
 def load_posargs(conf: Config, conf_args: ConfigLoadArgs, *, program_first: bool) -> tuple[str, ...] | None:
@@ -851,7 +850,11 @@ def load_posargs(conf: Config, conf_args: ConfigLoadArgs, *, program_first: bool
             if env_conf["args_are_paths"] and not any(  # pragma: no branch  # change_dir is set in most runs
                 entry.endswith(".change_dir") for entry in conf_args.chain
             ):
-                to_path = env_conf.get("change_dir", Path)
+                to_path = (
+                    env_conf.get("change_dir", Path)
+                    if conf_args.posargs_target == "command"
+                    else conf.core.get("tox_root", Path)
+                )
         except KeyError:
             pass
     return conf.pos_args(to_path, program_first=program_first)
@@ -1141,7 +1144,7 @@ class _CommandLinesReplacer(Replacer):
             if isinstance(part, _Replaced):
                 text = self._install_fragment(part, self._replaced_text(part, quote, parts, at))
                 if quote:
-                    result.append(self._escape_within_quote(quote, text))
+                    result.append(_escape_within_quote(quote, text))
                     continue
             else:
                 text = self._install_fragment(part, part)
@@ -1186,13 +1189,6 @@ class _CommandLinesReplacer(Replacer):
         return isinstance(after, _Replaced) or bool(after.partition("\n")[0].strip())
 
     @staticmethod
-    def _escape_within_quote(quote: str, text: str) -> str:
-        if quote == "'":
-            return text.replace("'", "'\"'\"'")
-        # escaped comments are restored before command splitting
-        return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
-
-    @staticmethod
     def _escapes_next_char(text: str) -> bool:
         # Windows command splitting reads a lone backslash before a quote as its escape, so the one ending a value
         # such as {/} would turn the quote after it into text and split the quoted argument at its blanks.
@@ -1218,28 +1214,40 @@ class _Replaced:
         )
 
 
+def _escape_within_quote(quote: str, text: str) -> str:
+    if quote == "'":
+        return text.replace("'", "'\"'\"'")
+    # escaped comments are restored before command splitting
+    return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
+
+
 class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values distinct from command text
     """Text of replacement arguments, kept apart from the command text they are part of.
 
     :param entries: the arguments, joined by line breaks in the text
+    :param is_path: whether the setting supplies a single filesystem path
 
     :var entries: the arguments, kept whole when one contains a line break
+    :var is_path: whether to quote the value as a path in a requirement file include
 
     """
 
-    __slots__ = ("entries",)
+    __slots__ = ("entries", "is_path")
     entries: tuple[str, ...]
+    is_path: bool
 
-    def __new__(cls, entries: Sequence[str]) -> Self:
+    def __new__(cls, entries: Sequence[str], *, is_path: bool = False) -> Self:
         """Join the arguments into one text.
 
         :param entries: the arguments
+        :param is_path: whether the setting supplies a single filesystem path
 
         :returns: the text of the arguments
 
         """
         result: Final[Self] = super().__new__(cls, "\n".join(entries))
         result.entries = tuple(entries)
+        result.is_path = is_path
         return result
 
     @property
@@ -1266,15 +1274,18 @@ class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the comman
     """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
 
     :var command_text: the lines as command text, where each requirement is one argument
+    :var requirement_text: the lines for another requirement setting, with protected host values
 
     """
 
-    __slots__ = ("command_text",)
+    __slots__ = ("command_text", "requirement_text")
     command_text: str
+    requirement_text: str
 
-    def __new__(cls, value: str, *, command_text: str) -> Self:
+    def __new__(cls, value: str, *, command_text: str, requirement_text: str) -> Self:
         result: Final[Self] = super().__new__(cls, value)
         result.command_text = command_text
+        result.requirement_text = requirement_text
         return result
 
 
@@ -1296,12 +1307,28 @@ class _RequirementLinesReplacer(Replacer):
         self, of_type: str, args: list[str], flattened_args: list[str], conf_args: ConfigLoadArgs
     ) -> str | ConfigDefault | None:
         value: Final[str | ConfigDefault | None] = super()._resolve_replace(of_type, args, flattened_args, conf_args)
+        if isinstance(value, RequirementLines):
+            return value.requirement_text
         # pip's ${NAME} syntax belongs to the configuration, a host variable's value reaches pip as written
         return value.protect(self._callbacks.protect_host_value) if isinstance(value, HostText) else value
 
     @override
     def join_value(self, value: MatchArg) -> str:
-        return self._flatten_arg(value, self(value))
+        parts = list(self(value))
+        for at, part in enumerate(parts):
+            if (
+                isinstance(part, Arguments)
+                and part.is_path
+                and (match := _INCLUDE_PATH_START.fullmatch("".join(parts[:at]).rpartition("\n")[2]))
+            ):
+                path = self._callbacks.protect_host_value(part)
+                if quote := match["quote"]:
+                    parts[at] = _escape_within_quote(quote, path)
+                elif sys.platform == "win32":  # pragma: win32 cover
+                    parts[at] = shlex.quote(path) if _QUOTE_ARGS_PATTERN.search(path) else path
+                else:
+                    parts[at] = _PATH_ESCAPE.sub(r"\\\g<0>", path)
+        return self._flatten_arg(value, parts)
 
     @override
     def _flatten_arg(self, value: MatchArg, replaced: Sequence[str]) -> str:
@@ -1349,6 +1376,19 @@ class _RequirementLinesReplacer(Replacer):
         )
         nested.root = self.root
         return nested
+
+
+_INCLUDE_PATH_START: Final[re.Pattern[str]] = re.compile(
+    r"""
+    \s*                                        # optional indentation
+    (?: -[rc] \s*                              # a short option can be joined to its path
+      | --(?:requirement|constraint)(?:\s+|=)  # long options need a separator
+    )
+    (?P<quote>['"]?)                           # an authored quote around the path
+    """,
+    re.VERBOSE,
+)
+_PATH_ESCAPE: Final[re.Pattern[str]] = re.compile(r"""[\s\\'"]""")
 
 
 class _RequirementOptionsValidator(Protocol):

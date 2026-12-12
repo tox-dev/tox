@@ -149,9 +149,8 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
 
     It is in one of three forms:
 
-    - A list of specific environments, instantiated with a string that is a comma-separated list of the environment
-      names. (These may have spaces on either side of the commas which are removed.) As a sequence this will be a
-      sequence of those names.
+    - Specific environments. Pass a list of names or a comma-separated string. The selection copies the list, so you can
+      change either one independently. For a string, tox strips spaces around the commas.
 
     The other two forms are:
 
@@ -173,6 +172,8 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
                 value = list(extend_factors(raw)) or None
             except ValueError:
                 value = [v.strip() for v in raw.split(",") if v.strip()] or None
+        elif value is not None:
+            value = value.copy()
         self._names: list[str] | None = value
 
     def __iter__(self) -> Iterator[str]:

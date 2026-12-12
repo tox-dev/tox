@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "packaging.markers",
     "packaging.requirements",
     "packaging.utils",
     "tox.tox_env.errors",
+    f"{__spec__.parent}.virtual_env.package.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, cast
 
+from packaging.markers import Marker
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
@@ -19,6 +22,7 @@ from tox.tox_env.package import PackageToxEnv, PathPackage
 from tox.util.typing_compat import override
 
 from .api import NoInterpreter, Python, add_skip_missing_interpreters_to_core, add_skip_missing_interpreters_to_env
+from .virtual_env.package.util import marker_for_extra
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
@@ -89,7 +93,8 @@ class SelfRequirements:
             for req, sections in self.references:
                 if None not in sections and extra not in sections:
                     continue
-                if req.marker and not req.marker.evaluate({**environment, "extra": extra}):
+                marker = marker_for_extra(req.marker, extra) if req.marker is not None else True
+                if marker is False or (isinstance(marker, Marker) and not marker.evaluate(environment)):
                     continue
                 if req in incompatible:
                     msg = f"local package {req.name} {version} does not satisfy its own requirement {req}"

@@ -311,3 +311,16 @@ def test_install_pkg_option_overrides_remote_default(tmp_path: Path, monkeypatch
     (wheel := tmp_path / "package.whl").touch()
     monkeypatch.setenv("TOX_INSTALL_PKG", "file://build.example/package.whl")
     assert get_options("r", "--installpkg", wheel.as_uri()).parsed.install_pkg == wheel
+
+
+def test_work_dir_env_var(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("TOX_ENV_NAME", raising=False)
+    monkeypatch.setenv("TOX_WORK_DIR", str(tmp_path))
+    assert get_options().parsed.work_dir == tmp_path
+
+
+def test_nested_work_dir(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("TOX_ENV_NAME", "py")
+    monkeypatch.setenv("TOX_WORK_DIR", str(tmp_path))
+    assert get_options().parsed.work_dir is None
+    assert get_options("--workdir", str(tmp_path / "inner")).parsed.work_dir == tmp_path / "inner"

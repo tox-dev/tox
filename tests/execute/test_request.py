@@ -7,12 +7,16 @@ from typing import Final
 
 import pytest
 
-from tox.execute.request import ExecuteRequest, StdinSource
+from tox.execute.request import EnvironmentDirectoryPattern, ExecuteRequest, StdinSource
 
 
 def test_execute_request_raise_on_empty_cmd(os_env: dict[str, str]) -> None:
     with pytest.raises(ValueError, match="cannot execute an empty command"):
         ExecuteRequest(cmd=[], cwd=Path().absolute(), env=os_env, stdin=StdinSource.OFF, run_id="")
+
+
+def test_unresolved_executable_has_no_environment_directory(tmp_path: Path) -> None:
+    assert not EnvironmentDirectoryPattern(str(tmp_path)).contains(None)
 
 
 def test_request_allow_star_is_none() -> None:

@@ -1,0 +1,2 @@
+Resolve relative ``PYTHONPATH`` entries against :ref:`tox_root` during interpreter discovery and virtual environment
+creation, including when tox starts from another directory with ``-c``.

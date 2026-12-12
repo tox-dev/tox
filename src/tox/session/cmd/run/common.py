@@ -5,6 +5,7 @@ from __future__ import annotations
 __lazy_modules__ = [
     "colorama",
     "concurrent.futures",
+    "contextlib",
     "fnmatch",
     "pathlib",
     "signal",
@@ -29,10 +30,11 @@ import time
 from argparse import Action, ArgumentError, ArgumentParser, ArgumentTypeError, Namespace
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
+from contextlib import ExitStack
 from fnmatch import fnmatchcase
 from pathlib import Path
-from signal import SIGINT, Handlers, signal
-from threading import Event, Thread
+from signal import SIGINT, SIGTERM, default_int_handler, signal
+from threading import Event, Thread, current_thread, main_thread
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, cast
 
 from colorama import Fore
@@ -246,15 +248,7 @@ def execute(  # keeps the signature
 
     scheduler_error: list[BaseException] = []
 
-    def _run_thread() -> tuple[
-        Callable[
-            [int, FrameType | None], Any  # simplint: ignore[imprecise-annotation]  # signal handlers return any value
-        ]
-        | int
-        | Handlers
-        | None,
-        bool,
-    ]:
+    def _run_thread(handlers: ExitStack) -> None:
         spinner = _ToxSpinner(has_spinner, state, len(to_run_list))
         thread = Thread(
             target=_queue_and_wait,
@@ -272,41 +266,26 @@ def execute(  # keeps the signature
                 scheduler_error,
             ),
         )
+        if current_thread() is main_thread():
+            handlers.callback(signal, SIGTERM, signal(SIGTERM, default_int_handler))
         thread.start()
         try:
             while thread.is_alive():
                 thread.join(timeout=1)
         except KeyboardInterrupt:
-            previous = signal(SIGINT, Handlers.SIG_IGN)
-            spinner.print_report = False  # no need to print reports at this point, final report coming up
-            _LOGGER.error(  # ruff:ignore[error-instead-of-exception]  # expected error log
-                "[%s] KeyboardInterrupt - teardown started", os.getpid()
-            )
-            interrupt.set()
-            # cancel in reverse order to not allow submitting new jobs as we cancel running ones
-            for future, tox_env in reversed(list(future_to_env.items())):
-                canceled = future.cancel()
-                # if cannot be canceled and not done -> still runs
-                if canceled is False and not future.done():  # pragma: no branch
-                    tox_env.interrupt()
-            done.wait()
+            spinner.print_report = False
+            _tear_down_after_interrupt(future_to_env, interrupt, done, handlers)
             thread.join()
-            return previous, True
-        return None, False
 
-    previous, has_previous = None, False
     run_finished = False
-    try:
-        previous, has_previous = _run_thread()
-        if scheduler_error:
-            raise scheduler_error[0]
-        run_finished = True
-    finally:
+    with ExitStack() as handlers:
         try:
-            exit_code, journal_error = _finalize_run(state, results, to_run_list, run_finished=run_finished)
+            _run_thread(handlers)
+            if scheduler_error:
+                raise scheduler_error[0]
+            run_finished = True
         finally:
-            if has_previous:
-                signal(SIGINT, previous)
+            exit_code, journal_error = _finalize_run(state, results, to_run_list, run_finished=run_finished)
     if journal_error is not None:
         msg = f"could not write --result-json to {state.conf.options.result_json}: {journal_error}"
         raise HandledError(msg) from journal_error
@@ -423,12 +402,9 @@ def _do_queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
 
                 if not future_to_env:
                     result: ToxEnvRunResult | None = None
-                elif (completed_future := _next_completed(future_to_env, interrupt)) is None:
-                    _interrupt_pending(future_to_env)
-                    env_list = []
-                    result = None
                 else:
-                    result = _collect_completed(future_to_env, completed_future, interrupt)
+                    finished, _ = wait_futures(future_to_env, return_when=FIRST_COMPLETED)
+                    result = _collect_completed(future_to_env, finished.pop(), interrupt)
                     results.append(result)
                     completed.add(result.name)
                     if _stops_scheduling(result, fail_fast=options.parsed.fail_fast):
@@ -518,25 +494,6 @@ def _interrupted_future(tox_env: RunToxEnv, name: str) -> Future[ToxEnvRunResult
     return future
 
 
-def _next_completed(
-    future_to_env: dict[Future[ToxEnvRunResult], ToxEnv],
-    interrupt: Event,
-) -> Future[ToxEnvRunResult] | None:
-    while True:
-        done_futures, _ = wait_futures(list(future_to_env), timeout=1, return_when=FIRST_COMPLETED)
-        if done_futures:
-            return done_futures.pop()
-        if interrupt.is_set():
-            return None
-
-
-def _interrupt_pending(future_to_env: dict[Future[ToxEnvRunResult], ToxEnv]) -> None:
-    for pending_future, pending_env in list(future_to_env.items()):
-        if not pending_future.cancel() and not pending_future.done():
-            pending_env.interrupt()
-    future_to_env.clear()
-
-
 def _collect_completed(
     future_to_env: dict[Future[ToxEnvRunResult], ToxEnv],
     completed_future: Future[ToxEnvRunResult],
@@ -544,7 +501,7 @@ def _collect_completed(
 ) -> ToxEnvRunResult:
     tox_env_done = future_to_env.pop(completed_future)
     try:
-        return completed_future.result()
+        result = completed_future.result()
     except CancelledError:
         tox_env_done.teardown()
         was_interrupted = interrupt.is_set()
@@ -555,6 +512,11 @@ def _collect_completed(
             outcomes=[],
             duration=MISS_DURATION,
         )
+    else:
+        # A child can handle SIGINT and exit cleanly even though the environment did not finish.
+        if tox_env_done.interrupt_requested and result.code == Outcome.OK:
+            return result._replace(code=-2)
+        return result
 
 
 def _stops_scheduling(result: ToxEnvRunResult, *, fail_fast: bool) -> bool:
@@ -609,6 +571,33 @@ def _tear_down(tox_env: ToxEnv) -> None:
         tox_env.teardown()
     except (Fail, OSError):  # one environment failing to clean up must not leak the others' resources
         _LOGGER.warning("failed to tear down environment %s", tox_env.conf.name, exc_info=True)
+
+
+def _tear_down_after_interrupt(
+    future_to_env: dict[Future[ToxEnvRunResult], ToxEnv], interrupt: Event, done: Event, handlers: ExitStack
+) -> None:
+    requested = 1
+
+    def _force_stop(_signum: int, _frame: FrameType | None) -> None:
+        # Interrupting a subprocess here could reenter its wait lock.
+        nonlocal requested
+        requested = 2
+
+    handlers.callback(signal, SIGINT, signal(SIGINT, _force_stop))
+    handlers.callback(signal, SIGTERM, signal(SIGTERM, _force_stop))
+    _LOGGER.error("[%s] KeyboardInterrupt - teardown started", os.getpid())
+    interrupt.set()
+    # A worker can start before the scheduler registers its future. Check for late arrivals until it exits.
+    delivered: dict[Future[ToxEnvRunResult], int] = {}
+    while True:
+        for future, tox_env in reversed(list(future_to_env.items())):
+            count = delivered.get(future, 0)
+            while count < requested and not future.cancel() and not future.done():
+                tox_env.interrupt()
+                count += 1
+                delivered[future] = count
+        if done.wait(timeout=0.05):
+            return
 
 
 def _finalize_run(

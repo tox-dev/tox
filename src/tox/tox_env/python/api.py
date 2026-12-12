@@ -14,6 +14,7 @@ __lazy_modules__ = [
 ]
 
 import logging
+import os
 import platform
 import re
 import sys
@@ -151,6 +152,8 @@ class Python(ToxEnv, ABC):
 
     """
 
+    _needs_python_record = True
+
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         self._base_python: PythonInfo | None = None
         self._base_python_searched: bool = False
@@ -183,7 +186,9 @@ class Python(ToxEnv, ABC):
         self._base_python_explicitly_set = True  # track whether base_python was explicitly configured
 
         def validate_base_python(value: list[str] | str) -> list[str]:
-            result: Final[list[str]] = [entry for entry in _ensure_list(value) if entry.strip()]
+            result: Final[list[str]] = [
+                self._anchor_base_python(entry) for entry in _ensure_list(value) if entry.strip()
+            ]
             if self._base_python_explicitly_set and self.conf["base_python_file"]:
                 msg = "cannot set both base_python and base_python_file"
                 raise Fail(msg)
@@ -236,6 +241,15 @@ class Python(ToxEnv, ABC):
         self.conf.add_constant("py_impl", "python implementation", value=self.py_impl)
         self.conf.add_constant("py_free_threaded", "is no-gil interpreted", value=self.py_free_threaded)
         self.conf.add_constant("py_debug", "is a debug build", value=self.py_debug)
+
+    def _anchor_base_python(self, entry: str) -> str:
+        if Path(entry).is_absolute() or not os.path.split(entry)[0]:
+            return entry
+        path = self.core.get("tox_root", Path) / entry
+        if not path.is_absolute():
+            msg = "base_python is relative to another drive. Use an absolute path."
+            raise Fail(msg)
+        return str(path)
 
     @classmethod
     def _validate_base_python(
@@ -555,6 +569,24 @@ class Python(ToxEnv, ABC):
         """
         return self.base_python.debug
 
+    def _discovery_env(self) -> dict[str, str]:
+        env = self.environment_variables.copy()
+        for key, value in env.items():
+            if value and os.path.normcase(key) == os.path.normcase("PYTHONPATH"):
+                root = self.core.get("tox_root", Path)
+                paths = []
+                for position, entry in enumerate(value.split(os.pathsep), 1):
+                    path = root / entry
+                    if not path.is_absolute():
+                        msg = f"PYTHONPATH entry {position} is relative to another drive. Use an absolute path."
+                        raise Fail(msg)
+                    if os.pathsep in (resolved := str(path)):
+                        msg = f"Cannot resolve PYTHONPATH entry {position}: use a tox_root without {os.pathsep!r}."
+                        raise Fail(msg)
+                    paths.append(resolved)
+                env[key] = os.pathsep.join(paths)
+        return env
+
     @override
     def _default_set_env(self) -> dict[str, str]:
         env = super()._default_set_env()
@@ -588,6 +620,12 @@ class Python(ToxEnv, ABC):
         ])  # used by binary extensions during installation
         env.extend(["REQUESTS_CA_BUNDLE"])
         return env
+
+    @override
+    def _prepare_env_dir(self) -> None:
+        super()._prepare_env_dir()
+        # A missing interpreter must skip before tox writes a partial environment record.
+        _ = self.base_python
 
     @override
     def _setup_env(self) -> None:

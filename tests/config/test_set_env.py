@@ -1678,7 +1678,8 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             set_env = {[testenv:other]set_env}
             [testenv:other]
             """,
-            "py: replace failed in py.set_env with CircularChainError('circular chain detected testenv.set_env')",
+            "py: replace failed in other.set_env with CircularChainError('"
+            "circular chain detected other@testenv.set_env')",
             id="ini-inherited-include-cycle",
         ),
         pytest.param(
@@ -1689,7 +1690,7 @@ def test_set_env_parsed_expression_without_loader_fails() -> None:
             set_env = "{[env.other]set_env}"
             [env.other]
             """,
-            "py: failed to load py.set_env: circular chain detected env_run_base.set_env",
+            "py: failed to load other.set_env: circular chain detected other@env_run_base.set_env",
             id="toml-inherited-include-cycle",
         ),
         pytest.param(
@@ -1853,6 +1854,31 @@ def test_set_env_include_env_keeps_values_as_data(
         "PYTHONIOENCODING": "utf-8",
         **_exported(mocker),
     }
+
+
+def test_inherited_set_env_uses_referenced_environment(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SUITE", "local")
+    config = """
+    [testenv]
+    package = skip
+    description = suite-{env:SUITE}-{env_name}
+    set_env =
+        SUITE = unit
+        docs: file|{[testenv:tests]description}.env
+
+    [testenv:tests]
+    """
+    project = tox_project({
+        "tox.ini": config,
+        "suite-unit-tests.env": "THEME=blue",
+        "suite-local-tests.env": "THEME=gray",
+    })
+    result = project.run("c", "-e", "docs,tests", "-k", "set_env", "description")
+    result.assert_success()
+    assert result.env_conf("docs").get("set_env", SetEnv).load("THEME") == "blue"
+    assert result.env_conf("tests")["description"] == "suite-unit-tests"
 
 
 def test_set_env_include_env_file_named_by_sibling_key(eval_set_env: EvalSetEnv) -> None:

@@ -471,7 +471,9 @@ Before execution, tox performs the following steps:
   entry) is looked up from the working directory the command runs in, the same place the child resolves it. On Windows a
   bare command name is looked up in the ``PATH`` entries only, not in the directory tox was started from, and one that
   ``PATH`` lacks fails to start.
-- It checks against ``allowlist_externals`` glob patterns.
+- It checks the requested command and its resolved path against ``allowlist_externals`` glob patterns. If a Unix
+  relative path is too long to resolve from the parent process, tox checks it from the child's working directory. Only a
+  verified path can match an absolute allowlist entry.
 - On Unix, it checks for ``TOX_LIMITED_SHEBANG`` and prepends the shebang interpreter.
 
 Output capture

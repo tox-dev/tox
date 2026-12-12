@@ -120,6 +120,8 @@ class ConfigLoadArgs:
     """Arguments that help loading a configuration value.
 
     :var file_variable: look up a variable used to name an environment file in the sections preceding that file
+    :var posargs_target: the setting consuming the positional arguments
+    :var deps_env: environment values shared by substitutions in one dependency list
 
     """
 
@@ -133,11 +135,15 @@ class ConfigLoadArgs:
         self.name = name
         self.env_name = env_name
         self.file_variable: Callable[[SetEnv, str, ConfigLoadArgs], str | None] | None = None
+        self.posargs_target: Literal["command", "deps", "env_file"] = "command"
+        self.deps_env: dict[str, str] | None = None
 
     def copy(self) -> ConfigLoadArgs:
         """:returns: create a copy of the object"""
         copy = ConfigLoadArgs(self.chain.copy(), self.name, self.env_name)
         copy.file_variable = self.file_variable
+        copy.posargs_target = self.posargs_target
+        copy.deps_env = self.deps_env
         return copy
 
 
@@ -211,6 +217,10 @@ class Loader(Convert[T]):
         :raises ValueError: when the value cannot be converted to the requested type
 
         """
+        if of_type is PythonDeps and conf is not None and conf.pos_args(None):
+            args = args.copy()
+            args.posargs_target = "deps"
+            args.deps_env = {}
         overrides = [o for alias in (key, *all_keys) for o in self.overrides.get(alias, [])]
         converted: V | None = None  # merged across loader/overrides, only the final cast can name the type
         for alias in (key, *all_keys):

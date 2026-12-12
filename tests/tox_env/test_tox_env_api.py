@@ -38,6 +38,69 @@ def test_recreate(tox_project: ToxProjectCreator) -> None:
     assert "remove tox env folder" in result_second.out
 
 
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({".tox-info.json": "{"}, id="truncated"),
+        pytest.param({".tox-info.json": "[]"}, id="non-object"),
+        pytest.param({".tox-info.json": "{}"}, id="empty-object"),
+        pytest.param({".tox-info.json": '{"ToxEnv": {}}'}, id="incomplete-runner"),
+        pytest.param({".tox-info.json": '{"ToxEnv": {"type": "VirtualEnvRunner", "name": "py"}}'}, id="no-python"),
+    ],
+)
+@pytest.mark.parametrize("recreate", ["", "recreate=True"])
+def test_unrecorded_env_requires_explicit_recreate(
+    tox_project: ToxProjectCreator, files: dict[str, str], recreate: str
+) -> None:
+    project = tox_project({
+        "tox.ini": f"[testenv]\npackage=skip\n{recreate}",
+        ".tox": {"py": {"notes.txt": "keep", **files}},
+    })
+    env_dir = project.path / ".tox" / "py"
+
+    result = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{env_dir} has no usable .tox-info.json" in result.out
+    assert "--recreate" in result.out
+    assert (env_dir / "notes.txt").read_text() == "keep"
+    project.run("r", "--notest", "--recreate").assert_success()
+    assert not (env_dir / "notes.txt").exists()
+    assert (env_dir / "pyvenv.cfg").is_file()
+
+
+def test_disabled_recreate_preserves_unrecorded_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nrecreate=false",
+        ".tox": {"py": {"notes.txt": "keep"}},
+    })
+
+    result = project.run("r", "--notest", "--recreate")
+
+    result.assert_failed()
+    assert "recreation is disabled" in result.out
+    assert (project.path / ".tox" / "py" / "notes.txt").read_text() == "keep"
+
+
+def test_configured_recreate_preserves_unrecorded_package_env(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path
+) -> None:
+    project = tox_project({
+        "tox.ini": (
+            f"[tox]\npackage_root={demo_pkg_inline}\n[testenv]\npackage=sdist\n"
+            "recreate=true\n[testenv:.pkg]\nrecreate=true"
+        ),
+        ".tox": {".pkg": {"notes.txt": "keep"}},
+    })
+
+    result = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{project.path / '.tox' / '.pkg'} has no usable .tox-info.json" in result.out
+    assert (project.path / ".tox" / ".pkg" / "notes.txt").read_text() == "keep"
+
+
 @pytest.fixture(
     params=[
         pytest.param(
@@ -103,10 +166,23 @@ def test_package_env_dir_blocked_by_file(tox_project: ToxProjectCreator) -> None
     assert f"cannot create the directory {project.path / '.tox' / '.pkg'}: a file is in the way" in result.out
 
 
+def test_package_env_junction_skips_directory_and_lock(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    project = tox_project({"tox.ini": "[tox]\nenv_list = py", "setup.py": ""})
+    package_env = project.path / ".tox" / ".pkg"
+    mocker.patch("tox.tox_env.package.is_junction", autospec=True, side_effect=package_env.__eq__)
+
+    result = project.run("list")
+
+    result.assert_success()
+    assert "py" in result.out
+    assert not package_env.exists()
+
+
 def test_env_tmp_dir_holding_a_file_is_reset(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     tmp_dir: Final[Path] = project.path / ".tox" / "py" / "tmp"
-    tmp_dir.parent.mkdir(parents=True)
+    project.run("r", "--notest").assert_success()
+    tmp_dir.rmdir()
     tmp_dir.write_text("a file where the temp folder goes")
 
     result: Final[ToxRunOutcome] = project.run("r")
@@ -566,24 +642,20 @@ def test_tox_env_pass_env_literal_miss(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not env
 
 
-def test_tox_env_pass_env_fails_on_whitespace(tox_project: ToxProjectCreator) -> None:
-    first, second = "A B", "C D"
-    prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\npass_env = {first}\n {second}\n  E"})
-    result = prj.run("c", "-k", "pass_env", raise_on_config_fail=False)
+@pytest.mark.parametrize("key", ["pass_env", "disallow_pass_env"])
+def test_tox_env_pass_env_fails_on_whitespace(tox_project: ToxProjectCreator, key: str) -> None:
+    prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{key} = A B\n C D\n E"})
+    result = prj.run("c", "-k", key, raise_on_config_fail=False)
     result.assert_failed(code=-1)
-    msg = (
-        '[testenv:py]\npass_env = # Exception: Fail("pass_env values cannot contain whitespace, use comma to have '
-        f'multiple values in a single line, invalid values found {first!r}, {second!r}")\n'
+    message = (
+        f"{key} values cannot contain whitespace, use comma to have multiple values in a single line,"
+        " invalid values found 'A B', 'C D'"
     )
-    assert result.out == msg
+    assert result.out == f'[testenv:py]\n{key} = # Exception: Fail("{message}")\n'
 
     result = prj.run("r")
     result.assert_failed(1)
-    msg = (
-        "py: failed with pass_env values cannot contain whitespace, use comma to have multiple values in a single line,"
-        " invalid values found 'A B', 'C D'"
-    )
-    assert msg in result.out
+    assert f"py: failed with {message}" in result.out
 
 
 @pytest.mark.parametrize("glob", ["*", "?"])

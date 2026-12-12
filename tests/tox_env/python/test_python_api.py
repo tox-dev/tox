@@ -1198,3 +1198,107 @@ def test_base_python_file_not_used_when_not_set(tox_project: ToxProjectCreator) 
     result = tox_project({"tox.toml": toml}).run("c", "-e", "lint", "-k", "base_python")
     result.assert_success()
     assert sys.executable in result.out
+
+
+@pytest.mark.parametrize(
+    ("setting", "entry"),
+    [
+        pytest.param("base_python", "tools/python", id="directory"),
+        pytest.param("base_python", "./python", id="current-directory"),
+        pytest.param("base_python", "../shared/python", id="parent-directory"),
+        pytest.param("base_python", "~/bin/python", id="literal-tilde"),
+        pytest.param("default_base_python", "tools/python", id="fallback"),
+    ],
+)
+def test_relative_base_python_path(tox_project: ToxProjectCreator, tmp_path: Path, setting: str, entry: str) -> None:
+    project = tox_project({"tox.toml": f"[env.lint]\n{setting} = ['{entry}']\n"})
+
+    result = project.run("c", "-c", str(project.path), "-e", "lint", "-k", "base_python", from_cwd=tmp_path)
+
+    result.assert_success()
+    assert f"base_python = {project.path / entry}\n" in result.out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive and root syntax")
+@pytest.mark.parametrize("prefix", [pytest.param("{drive}", id="drive-relative"), pytest.param("\\", id="rooted")])
+def test_windows_base_python_path(tox_project: ToxProjectCreator, tmp_path: Path, prefix: str) -> None:
+    entry = rf"{prefix.format(drive=tmp_path.drive)}tools\python.exe"
+    project = tox_project({"tox.toml": f"[env.lint]\nbase_python = ['{entry}']\n"})
+
+    result = project.run("c", "-c", str(project.path), "-e", "lint", "-k", "base_python", from_cwd=tmp_path)
+
+    result.assert_success()
+    assert f"base_python = {project.path / entry}\n" in result.out
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-relative paths")
+def test_base_python_relative_to_another_drive(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    drive = next(drive for drive in ("C:", "D:") if drive != tmp_path.drive.upper())
+    project = tox_project({"tox.toml": f"[env.lint]\nbase_python = ['{drive}tools/python.exe']\n"})
+
+    result = project.run("c", "-e", "lint", "-k", "base_python", raise_on_config_fail=False)
+
+    result.assert_failed()
+    assert "base_python is relative to another drive. Use an absolute path." in result.out
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param("python3", id="name"),
+        pytest.param("py311", id="factor"),
+        pytest.param("cpython3.12", id="implementation"),
+        pytest.param(">=3.11", id="version-range"),
+        pytest.param(Path(sys.executable).as_posix(), id="absolute-path"),
+    ],
+)
+def test_base_python_lookup_spec(tox_project: ToxProjectCreator, entry: str) -> None:
+    project = tox_project({"tox.toml": f"[env.lint]\nbase_python = ['{entry}']\n"})
+
+    result = project.run("c", "-e", "lint", "-k", "base_python")
+
+    result.assert_success()
+    assert f"base_python = {entry}\n" in result.out
+
+
+@pytest.fixture
+def project_python(tox_project: ToxProjectCreator) -> ToxProject:
+    project = tox_project({
+        "tox.toml": """\
+[env_run_base]
+package = "skip"
+base_python = ["tools/python"]
+commands = [["python", "-c", "print('ran')"]]
+[env.lint]
+[env.py27]
+"""
+    })
+    (project.path / "tools").mkdir()
+    (project.path / "tools" / "python").symlink_to(sys.executable)
+    return project
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_relative_base_python_runs_from_another_directory(project_python: ToxProject, tmp_path: Path) -> None:
+    result = project_python.run("r", "-c", str(project_python.path), "-e", "lint", from_cwd=tmp_path)
+
+    result.assert_success()
+    assert "\nran\n" in result.out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_relative_base_python_conflict_from_another_directory(project_python: ToxProject, tmp_path: Path) -> None:
+    result = project_python.run(
+        "c",
+        "-c",
+        str(project_python.path),
+        "-e",
+        "py27",
+        "-k",
+        "base_python",
+        from_cwd=tmp_path,
+        raise_on_config_fail=False,
+    )
+
+    result.assert_failed(code=-1)
+    assert "env name py27 conflicting with base python" in result.out

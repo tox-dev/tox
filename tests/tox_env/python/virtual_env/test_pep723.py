@@ -156,6 +156,7 @@ def test_invalid_script_metadata(tox_project: ToxProjectCreator, script: str) ->
         pytest.param("-e .", id="editable"),
         pytest.param("demo-pkg\n--index-url http://127.0.0.1:18931/simple", id="line-break"),
         pytest.param(42, id="non-string"),
+        pytest.param("sample @ file:///wheelhouse/sample.whl\\", id="trailing-backslash"),
     ],
 )
 def test_invalid_dependency_fails_before_install(tox_project: ToxProjectCreator, dependency: str | int) -> None:

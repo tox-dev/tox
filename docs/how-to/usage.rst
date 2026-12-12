@@ -1414,7 +1414,8 @@ place. Set :ref:`interrupt_post_commands` to run :ref:`commands_post` before tox
          commands = pytest tests/integration
          commands_post = docker compose down
 
-Press :kbd:`Ctrl-C` a second time to give up on the teardown as well.
+On Unix, sending ``SIGTERM`` to tox also starts cleanup. To stop cleanup, press :kbd:`Ctrl-C` again or send another
+``SIGTERM``.
 
 **********************
  Retry flaky commands
