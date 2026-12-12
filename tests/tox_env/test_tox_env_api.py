@@ -591,8 +591,8 @@ def test_disallow_pass_env_fails_on_whitespace(tox_project: ToxProjectCreator) -
     prj = tox_project({"tox.ini": f"[testenv]\npackage=skip\ndisallow_pass_env = {first}\n {second}\n  E"})
     result = prj.run("c", "-k", "disallow_pass_env", raise_on_config_fail=False)
     result.assert_failed(code=-1)
-    detail = "values cannot contain whitespace, use comma to have multiple values in a single line"
     invalid = f"invalid values found {first!r}, {second!r}"
+    detail = "values cannot contain whitespace, use comma to have multiple values in a single line"
     msg = f'[testenv:py]\ndisallow_pass_env = # Exception: Fail("disallow_pass_env {detail}, {invalid}")\n'
     assert result.out == msg
 
