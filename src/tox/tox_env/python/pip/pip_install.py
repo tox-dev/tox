@@ -415,7 +415,7 @@ class Pip(PythonInstallerListDependencies):
         environment: Final[dict[str, str]] = self._pip_environment()
         if names := sorted({
             name
-            for name in _PIP_ENV_VAR_PATTERN.findall(constraints_file.read_text(encoding="locale"))
+            for name in _PIP_ENV_VAR_PATTERN.findall(constraints_file.read_text(encoding="utf-8"))
             if environment.get(name)
         }):
             references = ", ".join(f"${{{name}}}" for name in names)

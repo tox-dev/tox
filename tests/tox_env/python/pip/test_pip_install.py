@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import locale
 import os
 from hashlib import sha256
 from textwrap import dedent
@@ -16,7 +17,7 @@ from tox.tox_env.errors import Fail
 from tox.tox_env.python.pip.pip_install import Pip
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from pytest_mock import MockerFixture, MockType
@@ -2701,6 +2702,37 @@ def test_constrain_package_deps_passes_unset_variable_to_pip(
 
     constraints_file: Final[Path] = project.path / ".tox" / "py" / "constraints.txt"
     assert constraints_file.read_text() == _PIP_EXPANDED_URL.format("${API_TOKEN}")
+    package_deps_cmd: Final[list[str]] = next(
+        call[0][3].cmd for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
+    )
+    assert f"-c{constraints_file}" in package_deps_cmd
+
+
+@pytest.fixture
+def non_utf8_locale() -> Iterator[None]:
+    previous: Final[str] = locale.setlocale(locale.LC_CTYPE)
+    locale.setlocale(locale.LC_CTYPE, "C")
+    try:
+        yield
+    finally:
+        locale.setlocale(locale.LC_CTYPE, previous)
+
+
+@pytest.mark.usefixtures("non_utf8_locale")
+def test_constrain_package_deps_reads_utf8_constraints(
+    tox_project: ToxProjectCreator, demo_pkg_with_deps: dict[str, str]
+) -> None:
+    project: Final[ToxProject] = tox_project({
+        **demo_pkg_with_deps,
+        "tox.ini": (
+            f"[testenv]\npackage = wheel\nconstrain_package_deps = true\ndeps = {_PIP_EXPANDED_URL.format('Łódź')}"
+        ),
+    })
+    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r").assert_success()
+
+    constraints_file: Final[Path] = project.path / ".tox" / "py" / "constraints.txt"
     package_deps_cmd: Final[list[str]] = next(
         call[0][3].cmd for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
     )
