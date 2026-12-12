@@ -598,7 +598,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
 
     For relative values of :ref:`work_dir`, :ref:`temp_dir`, :ref:`package_root`, :ref:`env_dir`, :ref:`env_tmp_dir`,
     :ref:`env_log_dir`, :ref:`meta_dir`, :ref:`pkg_dir` and :ref:`package_glob`, tox uses :ref:`tox_root` as the base,
-    including when tox starts elsewhere with ``-c``. Absolute values keep their configured location.
+    including when tox starts elsewhere with ``-c``. The same rule applies to relative interpreter paths in
+    :ref:`base_python` and :ref:`default_base_python`. Absolute values keep their configured location.
 
 .. conf::
     :keys: config_file_path
@@ -1853,6 +1854,9 @@ Python options
     An explicitly configured empty value fails during configuration. Empty entries in a list are ignored when another
     interpreter remains. A malformed version constraint such as ``cpython==x`` fails during configuration, including
     when it comes from :ref:`default_base_python`.
+    tox resolves a relative path with a directory part, such as ``tools/python``, against :ref:`tox_root`, including
+    when tox starts elsewhere with ``-c``. A bare name such as ``python3`` is looked up as an interpreter name. On
+    Windows, use an absolute path for an interpreter on another drive.
     A base interpreter ending with ``t`` means that only free threaded Python implementations are accepted.
     When the environment name specifies an implementation (such as ``pypy39``), validation compares it with the
     interpreter's reported implementation without regard to case. Version and build constraints still apply.
@@ -1902,7 +1906,7 @@ Python options
     Fallback Python interpreter used when the environment name contains no Python factor and no explicit
     :ref:`base_python` is set. Accepts a list of specifications -- the first one found wins. This provides a way to
     pin a default Python version for reproducibility across different machines without conflicting with ``pyXY``
-    factor-named environments.
+    factor-named environments. Relative interpreter paths follow the same rules as :ref:`base_python`.
 
     The resolution order for an environment's Python interpreter is:
 
