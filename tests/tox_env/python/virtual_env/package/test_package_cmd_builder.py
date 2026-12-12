@@ -235,11 +235,15 @@ def test_build_wheel_external_default_glob_work_dir_with_brackets(
     ]
 
 
-def test_build_wheel_external_relative_glob_root_with_brackets(
-    tox_project: ToxProjectCreator, pkg_with_extras_project_wheel: Path, tmp_path: Path
+@pytest.mark.parametrize(
+    "pattern",
+    [pytest.param("dist/*.whl", id="relative"), pytest.param("{tox_root}/dist/*.whl", id="substituted")],
+)
+def test_build_wheel_external_glob_root_with_brackets(
+    tox_project: ToxProjectCreator, pkg_with_extras_project_wheel: Path, tmp_path: Path, pattern: str
 ) -> None:
     ini: Final[str] = (
-        "[testenv]\npackage=external\n[testenv:.pkg_external]\npackage_glob=dist/*.whl\ncommands=python -c pass"
+        f"[testenv]\npackage=external\n[testenv:.pkg_external]\npackage_glob={pattern}\ncommands=python -c pass"
     )
     project: Final[ToxProject] = tox_project({"tox.ini": ini})
     dist: Final[Path] = project.path / "dist"
