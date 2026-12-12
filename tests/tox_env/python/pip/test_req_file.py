@@ -49,6 +49,13 @@ def test_deps_bare_flag_no_argument(tmp_path: Path, flag: str) -> None:
         python_deps.requirements  # ruff:ignore[useless-expression]  # documents type for checker
 
 
+@pytest.mark.parametrize("extras", [pytest.param("", id="root"), pytest.param("[docs]", id="with-extra")])
+@pytest.mark.parametrize("directory", [pytest.param("app[1]", id="plain"), pytest.param("sub/../app[1]", id="parent")])
+def test_editable_bracketed_root(tmp_path: Path, directory: str, extras: str) -> None:
+    root = tmp_path / directory
+    assert PythonDeps(f"-e {root}{extras}", root).as_root_args == ["-e", f".{extras}"]
+
+
 def test_deps_with_hash(tmp_path: Path) -> None:
     # deps with --hash should raise an exception.
     python_deps = PythonDeps(

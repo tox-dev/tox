@@ -679,7 +679,9 @@ def _venv_redirect_target(state: State, env_dirs: dict[str, Path]) -> Path | Non
         return None
     develop = next((name for name in env_dirs if _installs_develop(state.envs[name])), None)
     name = pinned or ("dev" if "dev" in env_dirs else develop)
-    return env_dirs[name] if name is not None and (env_dirs[name] / "pyvenv.cfg").exists() else None
+    if name is None or not state.envs[name].setup_complete:
+        return None
+    return env_dirs[name] if (env_dirs[name] / "pyvenv.cfg").exists() else None
 
 
 def _installs_develop(env: ToxEnv) -> bool:

@@ -102,7 +102,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         self.log_handler: ToxHandler = create_args.log_handler  #: handler to the tox reporting system
 
         #: encode the run state of various methods (setup/clean/etc)
-        self._run_state = {"setup": False, "clean": False, "teardown": False}
+        self._run_state = {"setup": False, "setup_complete": False, "clean": False, "teardown": False}
         self._paths_private: list[Path] = []  #: a property holding the PATH environment variables
         self._hidden_outcomes: list[Outcome] | None = []
         self._env_vars = _EnvVars()
@@ -117,6 +117,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     @property
     def _has_display_suspended(self) -> bool:
         return self._suspended_out_err is not None
+
+    @property
+    def setup_complete(self) -> bool:
+        """Whether setup completed successfully during this invocation."""
+        return self._run_state["setup_complete"]
 
     @staticmethod
     @abstractmethod
@@ -337,15 +342,17 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 self._setup_env()
                 self._setup_with_env()
             except Recreate as exception:  # once we might try over
-                if not recreate:  # pragma: no cover  # setup not built by tests
-                    logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
-                    self._clean(transitive=False)
-                    self._setup_env()
-                    self._setup_with_env()
+                if recreate:  # pragma: no cover  # setup already retried
+                    return
+                logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
+                self._clean(transitive=False)
+                self._setup_env()
+                self._setup_with_env()
             else:
                 self._done_with_setup()
             finally:
                 self._run_state["setup"] = True
+            self._run_state["setup_complete"] = True
 
     def _platform_check(self) -> None:
         if platform_str := self.conf.get("platform", str):
@@ -446,7 +453,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             ensure_empty_dir(env_dir, except_filename="file.lock")
         self._log_id = 0  # we deleted logs, so start over counter
         self.cache.reset()
-        self._run_state.update({"setup": False, "clean": True})
+        self._run_state.update({"setup": False, "setup_complete": False, "clean": True})
 
     def _setup_env(self) -> None:
         self._prepare_env_dir()
