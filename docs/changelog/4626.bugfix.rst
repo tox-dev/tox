@@ -1,0 +1,1 @@
+Reject a direct URL dependency when pip would interpret its name and URL as a local directory.
