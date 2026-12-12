@@ -204,6 +204,15 @@ def test_pip_install_command_toml_template_reference_keeps_slots(tox_project: To
     assert installer.build_install_cmd(["packaging"]) == ["echo", "packaging", "tail"]
 
 
+def test_pip_install_slot_skips_literals(tox_project: ToxProjectCreator) -> None:
+    outcome = tox_project({"tox.ini": "[testenv]\n" r"install_command=echo \{opts\} \{packages\} {packages} tail"}).run(
+        "l"
+    )
+    outcome.assert_success()
+    command = outcome.env_conf("py").get("install_command", Command)
+    assert (Pip.install_slot(command, "{opts}"), Pip.install_slot(command, "{packages}")) == (5, 3)
+
+
 def test_pip_install_command_mutation_can_add_slot(tox_project: ToxProjectCreator) -> None:
     outcome: Final[ToxRunOutcome] = tox_project({"tox.ini": "[testenv]\ninstall_command=echo tail"}).run("l")
     outcome.assert_success()

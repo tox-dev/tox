@@ -185,7 +185,7 @@ class Pip(PythonInstallerListDependencies):
         """
         install_command = cmd.args
         pip_pre = self._env.conf.get("pip_pre", bool)
-        if (opts_at := self._install_slot(cmd, "{opts}")) == len(install_command):
+        if (opts_at := self.install_slot(cmd, "{opts}")) == len(install_command):
             if pip_pre:
                 install_command.append("--pre")
         elif pip_pre:
@@ -195,7 +195,18 @@ class Pip(PythonInstallerListDependencies):
         return cmd
 
     @staticmethod
-    def _install_slot(command: Command, placeholder: str) -> int:
+    def install_slot(command: Command, placeholder: str) -> int:
+        """Find the first install placeholder, skipping literal arguments with the same text.
+
+        Plugins that override ``post_process_install_command`` can use ``Pip.install_slot(cmd, "{opts}")`` to locate
+        the options before changing ``cmd.args``.
+
+        :param command: the install command
+        :param placeholder: ``{opts}`` or ``{packages}``
+
+        :returns: the index in ``command.args``, or ``len(command.args)`` if the placeholder is absent
+
+        """
         return next(
             (
                 index
@@ -382,8 +393,8 @@ class Pip(PythonInstallerListDependencies):
         """
         command = self._env.conf.get("install_command", Command)
         install_command = command.args
-        opts_at = self._install_slot(command, "{packages}")
-        return install_command[:opts_at] + list(args) + install_command[opts_at + 1 :]
+        packages_at = self.install_slot(command, "{packages}")
+        return install_command[:packages_at] + list(args) + install_command[packages_at + 1 :]
 
     def _write_constraints(self, constraints: Sequence[str]) -> None:
         # pip freeze emits editable installs as -e lines, which pip refuses in constraints files.
