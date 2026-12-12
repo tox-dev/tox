@@ -243,7 +243,11 @@ class Python(ToxEnv, ABC):
     def _anchor_base_python(self, entry: str) -> str:
         if Path(entry).is_absolute() or not os.path.split(entry)[0]:
             return entry
-        return str(self.core.get("tox_root", Path) / entry)
+        path = self.core.get("tox_root", Path) / entry
+        if not path.is_absolute():
+            msg = "base_python is relative to another drive. Use an absolute path."
+            raise Fail(msg)
+        return str(path)
 
     @classmethod
     def _validate_base_python(

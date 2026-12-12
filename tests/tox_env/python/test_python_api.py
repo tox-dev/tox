@@ -1231,6 +1231,17 @@ def test_windows_base_python_path(tox_project: ToxProjectCreator, tmp_path: Path
     assert f"base_python = {project.path / entry}\n" in result.out
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-relative paths")
+def test_base_python_relative_to_another_drive(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    drive = next(drive for drive in ("C:", "D:") if drive != tmp_path.drive.upper())
+    project = tox_project({"tox.toml": f"[env.lint]\nbase_python = ['{drive}tools/python.exe']\n"})
+
+    result = project.run("c", "-e", "lint", "-k", "base_python", raise_on_config_fail=False)
+
+    result.assert_failed()
+    assert "base_python is relative to another drive. Use an absolute path." in result.out
+
+
 @pytest.mark.parametrize(
     "entry",
     [
