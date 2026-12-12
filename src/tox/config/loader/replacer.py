@@ -980,25 +980,22 @@ class _CommandLinesReplacer(Replacer):
     ) -> None:
         super().__init__(conf, reference, conf_args, depth)
         self.single_command = single_command
+        self.install_template = (
+            single_command and bool(conf_args.chain) and conf_args.chain[-1].endswith(".install_command")
+        )
 
     @override
     def join_value(self, value: MatchArg) -> str:
-        install_template = (
-            self.single_command and bool(self.conf_args.chain) and self.conf_args.chain[-1].endswith(".install_command")
-        )
-        parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(
-            list(self._split_replaced(value, install_template=install_template))
-        )
-        result = self._join_replaced(parts, install_template=install_template)
-        return InstallCommandText(result) if install_template else result
+        parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(list(self._split_replaced(value)))
+        return self._join_replaced(parts)
 
-    def _split_replaced(self, value: MatchArg, *, install_template: bool = False) -> Iterator[str | _Replaced]:
+    def _split_replaced(self, value: MatchArg) -> Iterator[str | _Replaced]:
         program: Final[bool] = self.program
         preceding: Final[list[str]] = []
         try:
             for part in value:
                 self.program = program and self._within_program("".join(preceding))
-                replaced_parts = self._split_part(part, install_template=install_template)
+                replaced_parts = self._split_part(part)
                 preceding.extend(map(str, replaced_parts))
                 yield from replaced_parts
         finally:
@@ -1008,7 +1005,7 @@ class _CommandLinesReplacer(Replacer):
         command: Final[str] = text if self.single_command else text.rpartition("\n")[2]
         return not _WITHIN_PROGRAM_PATTERN.search(command.lstrip().lstrip("-!"))
 
-    def _split_part(self, part: str | MatchExpression, *, install_template: bool) -> list[str | _Replaced]:
+    def _split_part(self, part: str | MatchExpression) -> list[str | _Replaced]:
         if not isinstance(part, MatchExpression):
             return [part]
         if part.literal or self.root.depth_exhausted:
@@ -1034,7 +1031,7 @@ class _CommandLinesReplacer(Replacer):
                 else None
             )
             return [_Replaced(text=replaced, quoted_text=quoted_text)]
-        if install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
+        if self.install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
             unresolved_parts: list[str | _Replaced] = [_Replaced(text=InstallPlaceholder(literal), quoted_text=None)]
         else:
             unresolved_parts = [_REPLACE_START]
@@ -1104,6 +1101,7 @@ class _CommandLinesReplacer(Replacer):
         ):
             return None
         nested: Final[_CommandLinesReplacer] = self._nested(conf_args)
+        nested.install_template = self.install_template and not isinstance(replaced, HostText)
         if nested.depth > MAX_REPLACE_DEPTH:
             self.root.depth_exhausted = True
         try:
@@ -1114,13 +1112,8 @@ class _CommandLinesReplacer(Replacer):
         nested_parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(
             list(nested._split_replaced(find_replace_expr(replaced)))  # ruff:ignore[private-member-access]  # own class
         )
-        return _Replaced(
-            text=nested._join_replaced(nested_parts),  # ruff:ignore[private-member-access]  # same class
-            quoted_text="".join(
-                part.quoted_text if isinstance(part, _Replaced) and part.quoted_text is not None else str(part)
-                for part in nested_parts
-            ),
-        )
+        join = nested._join_replaced  # ruff:ignore[private-member-access]  # same class
+        return _Replaced(text=join(nested_parts), quoted_text=join(nested_parts, quoted=True))
 
     @override
     def _nested(self, conf_args: ConfigLoadArgs) -> Self:
@@ -1128,25 +1121,41 @@ class _CommandLinesReplacer(Replacer):
         nested.single_command = self.single_command
         return nested
 
-    def _join_replaced(self, parts: Sequence[str | _Replaced], *, install_template: bool = False) -> str:
+    def _join_replaced(self, parts: Sequence[str | _Replaced], *, quoted: bool = False) -> str:
+        if quoted:
+            return "".join(
+                self._install_fragment(
+                    part,
+                    part.quoted_text if isinstance(part, _Replaced) and part.quoted_text is not None else str(part),
+                )
+                for part in parts
+            )
         result: Final[list[str]] = []
         quote = ""
         for at, part in enumerate(parts):
             if isinstance(part, _Replaced):
-                text = self._replaced_text(part, quote, parts, at)
-                if install_template:
-                    fragment = part.text if isinstance(part.text, InstallPlaceholder) else text
-                    text = InstallCommandText.encode_fragment(fragment)
+                text = self._install_fragment(part, self._replaced_text(part, quote, parts, at))
                 if quote:
                     result.append(self._escape_within_quote(quote, text))
                     continue
             else:
-                text = InstallCommandText.encode_fragment(part) if install_template else str(part)
+                text = self._install_fragment(part, part)
             if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
                 result.append("\\")
             quote = self._open_quote(quote, text)
             result.append(text)
-        return "".join(result)
+        joined = "".join(result)
+        return InstallCommandText(joined) if self.install_template else joined
+
+    def _install_fragment(self, part: str | _Replaced, text: str) -> str:
+        if not self.install_template:
+            return text
+        if isinstance(part, _Replaced):
+            if isinstance(part.text, InstallCommandText):
+                return text
+            if isinstance(part.text, InstallPlaceholder):
+                return InstallCommandText.encode_fragment(part.text)
+        return InstallCommandText.encode_fragment(text)
 
     def _replaced_text(self, part: _Replaced, quote: str, parts: Sequence[str | _Replaced], at: int) -> str:
         text = part.quoted_text if quote and part.quoted_text is not None else str(part)

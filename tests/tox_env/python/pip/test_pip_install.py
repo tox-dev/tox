@@ -90,6 +90,22 @@ def test_pip_install_empty_command_error(tox_project: ToxProjectCreator) -> None
         ),
         pytest.param(
             {
+                "tox.ini": "[base]\ntemplate=echo {opts} prefix={packages} {packages} tail\n"
+                "[testenv]\npip_pre=true\ninstall_command={[base]template}"
+            },
+            [],
+            id="ini-reference",
+        ),
+        pytest.param(
+            {
+                "tox.ini": "[base]\nslot={packages}\n[testenv]\npip_pre=true\n"
+                'install_command=echo {env:TOX_TEST_UNSET:{opts}} prefix={packages} "{[base]slot}" tail'
+            },
+            [],
+            id="ini-default-quoted-reference",
+        ),
+        pytest.param(
+            {
                 "tox.toml": "[env.py]\npip_pre=true\n"
                 'install_command=["echo", "{opts}", "prefix={packages}", "{packages}", "tail"]'
             },
@@ -135,6 +151,37 @@ def test_pip_install_command_escaped_braces_are_literal(tox_project: ToxProjectC
     outcome: Final[ToxRunOutcome] = tox_project(files).run("l")
     outcome.assert_success()
 
+    installer = outcome.state.envs["py"].installer
+    assert isinstance(installer, Pip)
+    assert installer.build_install_cmd(["packaging"]) == ["echo", "{opts}", "{packages}", "packaging", "tail"]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        pytest.param(
+            {
+                "tox.ini": "[base]\ntemplate=echo {env:OPT} {opts} {env:PKG} {packages} tail\n"
+                "[testenv]\ninstall_command={[base]template}"
+            },
+            id="ini-reference",
+        ),
+        pytest.param(
+            {
+                "tox.toml": '[env.py]\ninstall_command=["echo", {replace="env", name="OPT"}, "{opts}", '
+                '{replace="env", name="PKG"}, "{packages}", "tail"]'
+            },
+            id="toml",
+        ),
+    ],
+)
+def test_pip_install_command_env_literals(
+    tox_project: ToxProjectCreator, files: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPT", "{opts}")
+    monkeypatch.setenv("PKG", "{packages}")
+    outcome = tox_project(files).run("l")
+    outcome.assert_success()
     installer = outcome.state.envs["py"].installer
     assert isinstance(installer, Pip)
     assert installer.build_install_cmd(["packaging"]) == ["echo", "{opts}", "{packages}", "packaging", "tail"]
