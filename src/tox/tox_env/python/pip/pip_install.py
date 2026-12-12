@@ -266,7 +266,7 @@ class Pip(PythonInstallerListDependencies):
             "requirements": new_requirements,
             "constraints": new_constraints,
             "constraint_options": constraint_options,
-            "env": self._install_env_vars(),
+            **self._install_options(),
         }
         if pins := self._masked_pins(arguments):
             new["masked_pins"] = sorted(pins)
@@ -285,6 +285,7 @@ class Pip(PythonInstallerListDependencies):
                     if (old_constraint_options := old.get("constraint_options")) != constraint_options:
                         msg = f"constraint options changed: old={old_constraint_options} new={constraint_options}"
                         raise Recreate(msg)
+                    self._recreate_if_pip_pre_changed(old)
                 if args := arguments.as_root_args:  # pragma: no branch  # other outcome untested
                     args.extend(self.constraints.as_root_args)
                     self._execute_installer(args, of_type)
@@ -304,6 +305,13 @@ class Pip(PythonInstallerListDependencies):
     def use_frozen_constraints(self) -> bool:
         """Whether the constraints are frozen from the installed packages."""
         return bool(self._env.conf["use_frozen_constraints"])
+
+    def _install_options(self) -> dict[str, JsonValue]:
+        options: Final[dict[str, JsonValue]] = {"env": self._install_env_vars()}
+        # Omit the default so caches written before tox tracked pip_pre still match.
+        if self._env.conf["pip_pre"]:
+            options["pip_pre"] = True
+        return options
 
     def _install_env_vars(self) -> dict[str, str]:
         # Return env vars that affect pip resolution and should be part of the install cache key.
@@ -366,6 +374,11 @@ class Pip(PythonInstallerListDependencies):
         added = f" added {', '.join(sorted(fmt(i) for i in added_opts))}" if added_opts else ""
         msg = f"changed {of_type}{removed}{added}"
         raise Recreate(msg)
+
+    def _recreate_if_pip_pre_changed(self, old: dict[str, JsonValue] | None) -> None:
+        if old is not None and old.get("pip_pre", False) != self._env.conf["pip_pre"]:
+            msg = "pip_pre changed"
+            raise Recreate(msg)
 
     def _execute_installer(self, deps: Sequence[str], of_type: str) -> None:
         if of_type == "package_deps" and self.constrain_package_deps and not self._has_constraints:
@@ -511,9 +524,10 @@ class Pip(PythonInstallerListDependencies):
         req_of_type = f"{of_type}_deps" if groups["pkg"] or groups["dev_pkg"] else of_type
         for value in groups.values():
             value.sort()
-        cache_value = {"req": groups["req"], "env": self._install_env_vars()}
+        cache_value = {"req": groups["req"], **self._install_options()}
         with self._env.cache.compare(cache_value, section, req_of_type) as (eq, old):
             if not eq:  # pragma: no branch  # other outcome untested
+                self._recreate_if_pip_pre_changed(old)
                 old_req: list[str] = old["req"] if isinstance(old, dict) else (old or [])
                 self._install_new_deps(groups["req"], old_req, req_of_type)
         self._install_packages(groups, config_settings, of_type)

@@ -249,8 +249,9 @@ Dependency change detection
 tox discovers package dependency changes (via :PEP:`621` or :PEP:`517`
 ``prepare_metadata_for_build_wheel``/``build_wheel`` metadata). When new dependencies are added they are installed on
 the next run. When a dependency is removed the entire environment is automatically recreated. This also works for
-``requirements`` files within :ref:`deps`. In most cases you should never need to use the ``--recreate`` flag -- tox
-detects changes and applies them automatically.
+``requirements`` files within :ref:`deps`. Turning :ref:`pip_pre` on or off also recreates the environment, as pip would
+otherwise keep the versions it already installed. In most cases you should never need to use the ``--recreate`` flag --
+tox detects changes and applies them automatically.
 
 .. _pylock-explanation:
 

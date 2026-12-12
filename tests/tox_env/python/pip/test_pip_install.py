@@ -2863,3 +2863,54 @@ def test_pip_pylock_reinstalls_when_referenced_environment_changes(tox_project: 
     project.run("r", "-e", "py").assert_success()
 
     assert len(execute_calls.call_args_list) == 1
+
+
+@pytest.mark.parametrize("initial", [pytest.param(False, id="enable"), pytest.param(True, id="disable")])
+@pytest.mark.parametrize(
+    "dependencies",
+    [pytest.param("deps = wheel", id="deps"), pytest.param("dependency_groups = test", id="group")],
+)
+def test_change_pip_pre_recreates(tox_project: ToxProjectCreator, initial: bool, dependencies: str) -> None:
+    config = f"[testenv]\npackage = skip\n{dependencies}\npip_pre = "
+    project = tox_project({
+        "tox.ini": f"{config}{initial}",
+        "pyproject.toml": '[dependency-groups]\ntest = ["wheel"]',
+    })
+    project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "tox.ini").write_text(f"{config}{not initial}", encoding="utf-8")
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out
+
+
+def test_unchanged_pip_pre_keeps_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ndeps = wheel\npackage = skip\npip_pre = true"})
+    execute = project.patch_execute()
+    project.run("r").assert_success()
+    assert "--pre" in execute.call_args.args[3].cmd
+    execute.reset_mock()
+
+    result = project.run("r")
+    result.assert_success()
+    assert "recreate" not in result.out
+    execute.assert_not_called()
+
+
+def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    project = tox_project({
+        # A lock bypasses the deps cache, which would otherwise trigger recreation first.
+        "tox.ini": (config := "[testenv]\npackage = wheel\npylock = pylock.toml"),
+        "pylock.toml": 'lock-version = "1.0"\ncreated-by = "test-tool"\npackages = []',
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+        "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: wheel\n"),
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r").assert_success()
+
+    (project.path / "tox.ini").write_text(f"{config}\npip_pre = true", encoding="utf-8")
+    result = project.run("r")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out
