@@ -268,10 +268,13 @@ class Pip(PythonInstallerListDependencies):
             "constraint_options": constraint_options,
             "env": self._install_env_vars(),
         }
+        if pins := self._masked_pins(arguments):
+            new["masked_pins"] = sorted(pins)
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
             if not eq and self._payload_changed(old, new):
                 if old is not None:
+                    self._check_masked_pins(pins, old.get("masked_pins"), old["requirements"], old["constraints"])
                     self._recreate_if_diff("install flag(s)", new_options, old["options"], lambda item: item)
                     self._recreate_if_diff(
                         "constraint(s)", new_constraints, old["constraints"], operator.itemgetter(slice(3, None))
@@ -316,6 +319,18 @@ class Pip(PythonInstallerListDependencies):
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
 
+    def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:
+        masked_pins: dict[str, str] = {}
+        for source in (arguments, self.constraints):
+            for entry in source.requirements:
+                requirement = entry.requirement
+                if isinstance(requirement, Requirement) and requirement.specifier:
+                    pin = str(requirement)
+                    if source.redact(pin) != pin:
+                        record = f"-c {pin}" if entry.options.get("is_constraint") else pin
+                        masked_pins[hashlib.sha256(record.encode()).hexdigest()] = source.redact(str(entry))
+        return masked_pins
+
     @staticmethod
     def _payload_changed(old: dict[str, JsonValue] | None, new: dict[str, JsonValue]) -> bool:
         if old is None:
@@ -327,6 +342,19 @@ class Pip(PythonInstallerListDependencies):
             msg = "install cache format changed"
             raise Recreate(msg)
         return True
+
+    @staticmethod
+    def _check_masked_pins(
+        pins: dict[str, str], previous: list[str] | None, requirements: list[str], constraints: list[str]
+    ) -> None:
+        if previous is None:
+            # Older caches cannot distinguish versions with the same masked text.
+            if set(pins.values()).intersection(requirements + constraints):
+                msg = "missing masked dependency versions"
+                raise Recreate(msg)
+        elif set(previous).difference(pins):
+            msg = "masked dependency version changed"
+            raise Recreate(msg)
 
     @staticmethod
     def _recreate_if_diff(of_type: str, new_opts: list[str], old_opts: list[str], fmt: Callable[[str], str]) -> None:
