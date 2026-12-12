@@ -431,6 +431,41 @@ def test_pylock_requirements(tmp_path: Path) -> None:
     assert pylock.install_lines() == ["alpha==1.0.0 --hash=sha256:abc123", "beta==2.0.0 --hash=sha256:def456"]
 
 
+@pytest.mark.parametrize(
+    ("header", "message"),
+    [
+        pytest.param('requires-python = ">=3.11"', "target Python 3.10.2 does not satisfy", id="version"),
+        pytest.param(
+            """environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]""",
+            "target does not match any environments",
+            id="platform",
+        ),
+        pytest.param("environments = []", "target does not match any environments", id="empty"),
+        pytest.param("""environments = ["'docs' in extras"]""", "invalid environments", id="unknown-name"),
+        pytest.param("""environments = ["sys_platform ~= 'linux'"]""", "invalid environments", id="comparison"),
+    ],
+)
+def test_pylock_rejects_unsupported_target(tmp_path: Path, header: str, message: str) -> None:
+    lock_file = tmp_path / "pylock.toml"
+    lock_file.write_text(f"{header}\n{_PYLOCK_TOML}", encoding="utf-8")
+    with pytest.raises(Fail, match=re.escape(message)):
+        Pylock(path=lock_file, marker_env={"python_full_version": "3.10.2", "sys_platform": "win32"}).install_lines()
+
+
+@pytest.mark.parametrize("version", ["3.10.2", "3.10.2+", "3.10.2rc1"])
+def test_pylock_accepts_any_matching_environment(tmp_path: Path, version: str) -> None:
+    lock_file = tmp_path / "pylock.toml"
+    header = """requires-python = ">=3.10,<3.11"
+environments = ["sys_platform == 'linux'", "sys_platform == 'win32'"]
+"""
+    lock_file.write_text(header + _PYLOCK_TOML, encoding="utf-8")
+    target = {"python_full_version": version, "sys_platform": "win32"}
+    assert Pylock(path=lock_file, marker_env=target).install_lines() == [
+        "alpha==1.0.0 --hash=sha256:abc123",
+        "beta==2.0.0 --hash=sha256:def456",
+    ]
+
+
 def test_pylock_requirements_filters_extras(tmp_path: Path) -> None:
     lock_file = tmp_path / "pylock.toml"
     lock_file.write_text(
