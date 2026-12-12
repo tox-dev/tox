@@ -17,7 +17,7 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from tox.config.types import Command, EnvList
+from tox.config.types import Command, EnvList, InstallCommand, InstallCommandText
 from tox.util.typing_compat import override
 
 from .convert import Convert
@@ -96,6 +96,7 @@ class StrConvert(Convert[str]):
         Value will typically be stripped of whitespace when coming from an ini file.
 
         """
+        install_template = isinstance(value, InstallCommandText)
         if sys.platform == "win32":  # pragma: win32 cover
             value = StrConvert.protect_windows_path_backslashes(value)
         splitter = shlex.shlex(value, posix=True)
@@ -112,7 +113,10 @@ class StrConvert(Convert[str]):
         if args and args[0] != "-" and args[0].startswith("-"):
             args[0] = args[0][1:]
             args = ["-", *args]
-        if not args or not (command := Command(args)).args:
+        if install_template:
+            args = [InstallCommandText.decode_argument(arg) for arg in args]
+        command_type = InstallCommand if install_template else Command
+        if not args or not (command := command_type(args)).args:
             msg = f"attempting to parse {value!r} into a command failed"
             raise ValueError(msg)
         return command

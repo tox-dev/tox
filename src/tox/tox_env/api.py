@@ -99,7 +99,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         self.log_handler: ToxHandler = create_args.log_handler  #: handler to the tox reporting system
 
         #: encode the run state of various methods (setup/clean/etc)
-        self._run_state = {"setup": False, "clean": False, "teardown": False}
+        self._run_state = {"setup": False, "setup_complete": False, "clean": False, "teardown": False}
         self._paths_private: list[Path] = []  #: a property holding the PATH environment variables
         self._hidden_outcomes: list[Outcome] | None = []
         self._env_vars = _EnvVars()
@@ -119,6 +119,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     def interrupt_requested(self) -> bool:
         """Whether the environment was asked to stop."""
         return self._interruption.requested
+
+    @property
+    def setup_complete(self) -> bool:
+        """Whether setup completed successfully during this invocation."""
+        return self._run_state["setup_complete"]
 
     @staticmethod
     @abstractmethod
@@ -337,15 +342,17 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 self._setup_env()
                 self._setup_with_env()
             except Recreate as exception:  # once we might try over
-                if not recreate:  # pragma: no cover  # setup not built by tests
-                    logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
-                    self._clean(transitive=False)
-                    self._setup_env()
-                    self._setup_with_env()
+                if recreate:  # pragma: no cover  # setup already retried
+                    return
+                logging.warning("recreate env because %s", redact_argv([str(exception.args[0])])[0])
+                self._clean(transitive=False)
+                self._setup_env()
+                self._setup_with_env()
             else:
                 self._done_with_setup()
             finally:
                 self._run_state["setup"] = True
+            self._run_state["setup_complete"] = True
 
     def _platform_check(self) -> None:
         if platform_str := self.conf.get("platform", str):
@@ -379,7 +386,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             ensure_empty_dir(env_dir, except_filename="file.lock")
         self._log_id = 0  # we deleted logs, so start over counter
         self.cache.reset()
-        self._run_state.update({"setup": False, "clean": True})
+        self._run_state.update({"setup": False, "setup_complete": False, "clean": True})
 
     @property
     def env_dir(self) -> Path:
@@ -552,7 +559,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
         """
         interruption = self._interruption
-        if interruption.forced or (interruption.requested and not interruption.allow_execution):
+        if interruption.stopped:
             raise SystemExit(-2)  # pragma: no cover  # untested error path
         if cwd is None:
             cwd = cast("Path", self.core["tox_root"])
@@ -575,13 +582,13 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         with self._execute_call(executor, out_err, request, show) as execute_status:
             execute_id = id(execute_status)
             try:
-                self._interruption.running[execute_id] = execute_status
-                if interruption.forced or (interruption.requested and not interruption.allow_execution):
+                interruption.running[execute_id] = execute_status
+                if interruption.stopped:
                     # an interrupt that arrived while the command was starting did not see it in running
-                    execute_status.interrupt()  # pragma: no cover  # needs an interrupt during the process start
+                    execute_status.interrupt()
                 yield execute_status
             finally:
-                self._interruption.running.pop(execute_id)
+                interruption.running.pop(execute_id)
         if show and self._hidden_outcomes is not None and execute_status.outcome is not None:
             # if it gets canceled before even starting
             self._hidden_outcomes.append(execute_status.outcome)
@@ -795,6 +802,10 @@ class _Interruption:
         # A second interrupt stops everything, `commands_post` included.
         self.forced = False
         self.allow_execution = False
+
+    @property
+    def stopped(self) -> bool:
+        return self.forced or (self.requested and not self.allow_execution)
 
 
 def work_dir_link_error(core: CoreConfigSet, options: Parsed) -> str | None:

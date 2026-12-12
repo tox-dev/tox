@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import tarfile
+from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING, Any, Final, Protocol, cast
 
@@ -17,7 +18,7 @@ from tox.tox_env.python.virtual_env.package import pyproject as pyproject_pkg
 from tox.tox_env.python.virtual_env.package.pyproject import Pep517VirtualEnvFrontend, ToxBackendFailed
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
 
     from pytest_mock import MockerFixture
 
@@ -396,16 +397,22 @@ def package_root_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) 
     })
 
 
-def test_editable_legacy_installs_pkg_env_package_root(package_root_project: ToxProject) -> None:
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [pytest.param("project", str, id="plain"), pytest.param("project[1]", Path.as_uri, id="brackets")],
+)
+def test_editable_legacy_installs_pkg_env_package_root(
+    package_root_project: ToxProject, name: str, expected: Callable[[Path], str]
+) -> None:
+    root = (package_root_project.path / "service").rename(package_root_project.path / name)
     (package_root_project.path / "tox.ini").write_text(
-        "[testenv]\npackage=editable-legacy\n[testenv:.pkg]\npackage_root={tox_root}/service", encoding="utf-8"
+        f"[testenv]\npackage=editable-legacy\n[testenv:.pkg]\npackage_root={{tox_root}}/{name}", encoding="utf-8"
     )
-    package_root_project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-    result: Final[ToxRunOutcome] = package_root_project.run("r", "--notest")
-    result.assert_success()
-    assert [
-        line.rpartition(" -e ")[-1] for line in result.out.splitlines() if line.startswith("py: install_package>")
-    ] == [str(package_root_project.path / "service")]
+    calls = package_root_project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    package_root_project.run("r", "--notest").assert_success()
+    assert [call.args[3].cmd[-2:] for call in calls.call_args_list if call.args[3].run_id == "install_package"] == [
+        ["-e", expected(root)]
+    ]
 
 
 @pytest.mark.parametrize(

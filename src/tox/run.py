@@ -5,8 +5,6 @@ from __future__ import annotations
 __lazy_modules__ = [
     "faulthandler",
     "logging",
-    "signal",
-    "threading",
     f"{__spec__.parent}.config.cli.parse",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.report",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.session.state",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -15,11 +13,8 @@ __lazy_modules__ = [
 import faulthandler
 import logging
 import os
-import signal
 import sys
-import threading
 import time
-from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from .config.cli.parse import get_options
@@ -27,8 +22,7 @@ from .report import HandledError, ToxHandler
 from .session.state import State
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Sequence
-    from types import FrameType
+    from collections.abc import Sequence
 
 
 def run(args: Sequence[str] | None = None) -> None:
@@ -40,7 +34,7 @@ def run(args: Sequence[str] | None = None) -> None:
 
     """
     try:
-        with ToxHandler.patch_thread(), _terminate_as_interrupt():
+        with ToxHandler.patch_thread():
             result = main(sys.argv[1:] if args is None else args)
     except Exception as exception:
         if isinstance(exception, HandledError):
@@ -59,24 +53,6 @@ def run(args: Sequence[str] | None = None) -> None:
             for thread in threading.enumerate():  # pragma: no cover  # setup not built by tests
                 print(thread)  # pragma: no cover  # ruff:ignore[print]  # terminal output
     raise SystemExit(result)
-
-
-@contextmanager
-def _terminate_as_interrupt() -> Generator[None, None, None]:
-    # a SIGTERM (``kill``, a CI job abort, a service stop) tears the run down like Ctrl+C, so the commands are stopped
-    # instead of being left running without tox, commands_post can run and the report and --result-json are written
-    if threading.current_thread() is not threading.main_thread():
-        yield
-        return
-
-    def _handler(signum: int, frame: FrameType | None) -> None:  # ruff: ignore[unused-function-argument]  # signal handler signature
-        raise KeyboardInterrupt
-
-    previous = signal.signal(signal.SIGTERM, _handler)
-    try:
-        yield
-    finally:
-        signal.signal(signal.SIGTERM, previous)
 
 
 def main(args: Sequence[str]) -> int:

@@ -78,10 +78,7 @@ def _completion_args() -> tuple[tuple[str, ...], bool]:
     typed = words[int(os.environ["_ARGCOMPLETE"]) :]
     if "--" in typed:
         return tuple(typed), False
-    if current.startswith("--"):
-        if "=" in current:
-            typed.append(current.split("=", 1)[0])
-    elif current.startswith("-"):
+    if current.startswith("-") and not current.startswith("--"):
         typed.append(current[:2])
     last_option = typed[-1] if typed and typed[-1].startswith("-") else ""
     if _ends_before_discovery(current, last_option):
@@ -89,7 +86,13 @@ def _completion_args() -> tuple[tuple[str, ...], bool]:
     # The cursor word belongs to argcomplete. Only the surrounding words select the project.
     _, _, _, complete, _ = lexers.split_line(f"{full_line} ")
     cursor_in_word = bool(current or quote or (point < len(line) and not line[point].isspace()))
-    return (*_selection_args(typed, current, last_option), *complete[len(words) + cursor_in_word :]), False
+    remaining = complete[len(words) :]
+    if cursor_in_word and remaining and remaining[0] != "--":
+        option = remaining[0].partition("=")[0]
+        if option.startswith("-c") or option in {"--conf", "--root"}:
+            return (), True
+        remaining = remaining[1:]
+    return (*_selection_args(typed, current, last_option), *remaining), False
 
 
 def _ends_before_discovery(completion_current: str | None, last_option: str) -> bool:

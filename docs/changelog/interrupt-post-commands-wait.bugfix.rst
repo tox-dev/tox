@@ -1,3 +1,2 @@
-A single Ctrl-C with :ref:`interrupt_post_commands` set now lets :ref:`commands_post` finish. tox stopped those commands
-itself when they ran longer than about a second, and reported the interrupted environment as skipped and left its result
-out of ``--result-json``.
+With :ref:`interrupt_post_commands` enabled, tox now waits for :ref:`commands_post` to finish after Ctrl-C. Previously,
+tox could stop cleanup after a second, mark the environment as skipped and omit its result from ``--result-json``.
