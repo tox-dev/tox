@@ -36,7 +36,7 @@ def get_env_var(
     """
     key_upper = key.upper()
     for environ_key in (f"TOX_{key_upper}", f"TOX{key_upper}"):
-        if environ_key in os.environ:
+        if environ_key in os.environ and not _injected_by_outer_tox(environ_key):
             value = os.environ[environ_key]
             origin = getattr(of_type, "__origin__", of_type.__class__)
             try:
@@ -60,6 +60,11 @@ def get_env_var(
             else:
                 return result, f"env var {environ_key}"
     return None
+
+
+def _injected_by_outer_tox(environ_key: str) -> bool:
+    # Sharing the work directory can make a nested tox recreate the environment running it.
+    return environ_key == "TOX_WORK_DIR" and "TOX_ENV_NAME" in os.environ
 
 
 __all__ = [
