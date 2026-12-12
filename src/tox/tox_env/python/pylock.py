@@ -11,7 +11,7 @@ import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
 
-from packaging.markers import default_environment
+from packaging.markers import UndefinedComparison, default_environment
 from packaging.pylock import Package, PylockValidationError
 from packaging.pylock import Pylock as PackagingPylock
 
@@ -45,7 +45,7 @@ class Pylock:
 
         :returns: the requirement lines of the locked packages
 
-        :raises Fail: when the lock file cannot be parsed
+        :raises Fail: when the lock file is invalid or incompatible with the target
 
         """
         try:
@@ -70,14 +70,22 @@ class Pylock:
     def _check_target(self, lock: PackagingPylock) -> None:
         if lock.requires_python is not None:
             version = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
+            # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
+            if version.endswith("+"):
+                version += "local"
             if not lock.requires_python.contains(version, prereleases=True):
                 msg = f"target Python {version} does not satisfy requires-python {lock.requires_python} in {self.path}"
                 raise Fail(msg)
-        if lock.environments is not None and not any(
-            marker.evaluate(self.marker_env, context="requirement") for marker in lock.environments
-        ):
-            msg = f"target does not match any environments in {self.path}"
-            raise Fail(msg)
+        if lock.environments is None:
+            return
+        try:
+            if any(marker.evaluate(self.marker_env, context="requirement") for marker in lock.environments):
+                return
+        except (KeyError, UndefinedComparison) as exc:
+            msg = f"invalid environments in {self.path}: {exc}"
+            raise Fail(msg) from exc
+        msg = f"target does not match any environments in {self.path}"
+        raise Fail(msg)
 
     def _to_entry(self, pkg: Package) -> tuple[str, list[str]]:
         if pkg.directory is not None:
