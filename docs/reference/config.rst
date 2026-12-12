@@ -2094,7 +2094,11 @@ Python run
     :version_added: 4.44
 
     Path to a :pep:`751` ``pylock.toml`` lock file to install locked dependencies from. Mutually exclusive with
-    :ref:`deps`. Each package in the lock file is filtered by evaluating its environment markers against the target
+    :ref:`deps`. If the lock file sets ``requires-python``, the target Python version must satisfy it. If it lists
+    ``environments``, the target must match at least one marker. tox stops before installing packages if either check
+    fails.
+
+    Each package in the lock file is filtered by evaluating its environment markers against the target
     Python interpreter and the configured :ref:`extras` and :ref:`dependency_groups`, then converted to a pip
     requirement and installed with ``--no-deps``. The path is resolved relative to the
     :ref:`package_root` (or :ref:`tox_root` if no package root is configured). Change detection is automatic: adding,
