@@ -385,6 +385,25 @@ def test_set_env_list_file_does_not_override_later_values(tox_project: ToxProjec
     assert (content["FOO"], content["EXTRA"]) == ("QUX", "from_file")
 
 
+@pytest.mark.parametrize(
+    ("of_type", "config"),
+    [
+        pytest.param("ini", "[testenv]\nset_env = file|a.env\n COLOR = red\n file|b.env\n SUITE = unit", id="ini"),
+        pytest.param(
+            "toml",
+            '[env_run_base]\nset_env = [{file="a.env"}, {COLOR="red"}, {file="b.env"}, {SUITE="unit"}]',
+            id="toml",
+        ),
+    ],
+)
+def test_set_env_assignment_after_multiple_files(
+    eval_set_env: EvalSetEnv, of_type: ConfigFileFormat, config: str
+) -> None:
+    files = {"a.env": "SUITE=local\nCOLOR=green", "b.env": "COLOR=blue"}
+    set_env = eval_set_env(config, of_type=of_type, extra_files=files)
+    assert (set_env.load("SUITE"), set_env.load("COLOR")) == ("unit", "blue")
+
+
 def test_set_env_environment_file_missing(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=file|magic.txt"})
     result = project.run("r")
