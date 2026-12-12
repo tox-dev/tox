@@ -283,16 +283,14 @@ def test_install_pkg_env_var_file_uri(tmp_path: Path, monkeypatch: MonkeyPatch) 
     assert get_options("r").parsed.install_pkg == wheel
 
 
-def test_work_dir_env_var_honored(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("TOX_WORK_DIR", str(tmp_path))
+def test_work_dir_env_var(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("TOX_ENV_NAME", raising=False)
-    parsed, _, __, ___, ____ = get_options()
-    assert parsed.work_dir == tmp_path
-
-
-def test_work_dir_env_var_injected_by_outer_tox_ignored(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
-    # a tox run from the commands of a tox environment sees the outer run's injected TOX_WORK_DIR
     monkeypatch.setenv("TOX_WORK_DIR", str(tmp_path))
+    assert get_options().parsed.work_dir == tmp_path
+
+
+def test_nested_work_dir(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("TOX_ENV_NAME", "py")
-    parsed, _, __, ___, ____ = get_options()
-    assert parsed.work_dir is None
+    monkeypatch.setenv("TOX_WORK_DIR", str(tmp_path))
+    assert get_options().parsed.work_dir is None
+    assert get_options("--workdir", str(tmp_path / "inner")).parsed.work_dir == tmp_path / "inner"

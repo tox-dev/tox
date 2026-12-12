@@ -516,14 +516,17 @@ def test_provision_before_loading_env_list(
 
     outcome.assert_success()
     assert "will run in automatically provisioned tox" in outcome.out
-    assert f" {safe_path_flag} -m tox --workdir " in outcome.out  # the provisioned tox ignores TOX_WORK_DIR
+    assert f" {safe_path_flag} -m tox" in outcome.out
     assert f"future tox ran {subcommand}" in outcome.out
 
 
 @pytest.mark.integration
 @pytest.mark.usefixtures("_pypi_index_self")
 @pytest.mark.timeout(120)
-def test_provision_requires_ok(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+def test_provision_requires_ok(tox_project: ToxProjectCreator, tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.delenv("TOX_ENV_NAME", raising=False)
+    work_dir = tmp_path / "custom"
+    monkeypatch.setenv("TOX_WORK_DIR", str(work_dir))
     proj = tox_project({"tox.ini": "[tox]\nrequires=demo-pkg-inline\n[testenv]\npackage=skip"})
     log = tmp_path / "out.log"
 
@@ -539,6 +542,7 @@ def test_provision_requires_ok(tox_project: ToxProjectCreator, tmp_path: Path) -
     with log.open("rt") as file_handler:
         log_report = json.load(file_handler)
     assert "py" in log_report["testenvs"]
+    assert (work_dir / "py" / "pyvenv.cfg").is_file()
 
     # recreate without recreating the provisioned env
     provision_env = result_first.env_conf(".tox")["env_dir"]
