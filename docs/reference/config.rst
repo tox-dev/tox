@@ -1103,6 +1103,8 @@ Base options
           disallow_pass_env = FOO_SECRET
 
     In this example, all environment variables matching ``FOO_*`` are passed through except ``FOO_SECRET``.
+    As with :ref:`pass_env`, patterns cannot contain ASCII whitespace. In INI files, separate patterns with commas
+    (``disallow_pass_env = FOO_SECRET, FOO_TOKEN``) or put each pattern on its own line.
 
 .. conf::
     :keys: set_env, setenv
