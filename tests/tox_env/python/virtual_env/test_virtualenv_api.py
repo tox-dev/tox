@@ -303,6 +303,19 @@ def test_list_dependencies_command(tox_project: ToxProjectCreator) -> None:
     assert request.cmd == ["python", "-m", "pip", "freeze"]
 
 
+def test_freeze_lists_only_installed_packages(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nsetenv=PYTHONPATH={tox_root}/other",
+        "local_tree-1.dist-info": {"METADATA": "Metadata-Version: 2.1\nName: local-tree\nVersion: 1\n"},
+        "other": {"local_path-1.dist-info": {"METADATA": "Metadata-Version: 2.1\nName: local-path\nVersion: 1\n"}},
+    })
+    journal = project.path / "out.json"
+    project.run("r", "-e", "py", "--result-json", str(journal)).assert_success()
+    packages = json.loads(journal.read_text())["testenvs"]["py"]["installed_packages"]
+    assert any(package.startswith("pip==") for package in packages)
+    assert {"local-tree==1", "local-path==1"}.isdisjoint(packages)
+
+
 def test_posargs_colon_in_inactive_env_does_not_crash(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.toml": """

@@ -218,7 +218,12 @@ class Pip(PythonInstallerListDependencies):
 
     @override
     def freeze_cmd(self) -> list[str]:
-        return ["python", "-m", "pip", "freeze", "--all"]
+        # The target may predate -I or be unavailable when tox prints the configuration.
+        launcher = (
+            "import sys; sys.path[:] = filter(None, sys.path); import runpy; "
+            "runpy.run_module('pip', run_name='__main__', alter_sys=True)"
+        )
+        return ["python", "-Es", "-c", launcher, "freeze", "--all"]
 
     @override
     def install(self, arguments: InstallArguments, section: str, of_type: str) -> None:
