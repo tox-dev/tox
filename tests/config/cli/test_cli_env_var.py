@@ -276,8 +276,38 @@ def test_install_pkg_relative_default_is_anchored(
     assert install_pkg.resolve() == wheel
 
 
-def test_install_pkg_env_var_file_uri(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "host",
+    [pytest.param("", id="empty"), pytest.param("localhost", id="localhost"), pytest.param("LocalHost", id="mixed")],
+)
+def test_install_pkg_env_var_file_uri(tmp_path: Path, monkeypatch: MonkeyPatch, host: str) -> None:
     wheel: Final[Path] = tmp_path / "demo-1.0-py3-none-any.whl"
     wheel.write_text("")
-    monkeypatch.setenv("TOX_INSTALL_PKG", wheel.as_uri())
+    monkeypatch.setenv("TOX_INSTALL_PKG", wheel.as_uri().replace("file://", f"file://{host}"))
     assert get_options("r").parsed.install_pkg == wheel
+
+
+@pytest.mark.parametrize(
+    ("args", "variables"),
+    [
+        pytest.param(("--installpkg", "file://build.example/pkg.whl"), {}, id="option"),
+        pytest.param((), {"TOX_INSTALL_PKG": "file://build.example/pkg.whl"}, id="environment"),
+    ],
+)
+def test_install_pkg_remote_file_uri(
+    monkeypatch: MonkeyPatch, capsys: CaptureFixture, args: tuple[str, ...], variables: dict[str, str]
+) -> None:
+    for name, value in variables.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(SystemExit) as exc:
+        get_options("r", *args)
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "--installpkg" in err
+    assert "non-local file URIs are not supported" in err
+
+
+def test_install_pkg_option_overrides_remote_default(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    (wheel := tmp_path / "package.whl").touch()
+    monkeypatch.setenv("TOX_INSTALL_PKG", "file://build.example/package.whl")
+    assert get_options("r", "--installpkg", wheel.as_uri()).parsed.install_pkg == wheel

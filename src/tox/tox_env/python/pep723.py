@@ -11,6 +11,7 @@ __lazy_modules__ = [
     "tomllib",
     "tox.config.types",
     "tox.tox_env.errors",
+    f"{__spec__.parent}.pip.req.file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.pip.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.runner",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
@@ -32,6 +33,7 @@ from tox.tox_env.runner import RunToxEnv
 from tox.util.typing_compat import override
 
 from .api import Python
+from .pip.req.file import spans_lines
 from .pip.req_file import PythonDeps
 from .runner import add_skip_missing_interpreters_to_core, add_skip_missing_interpreters_to_env
 
@@ -119,24 +121,7 @@ class Pep723Mixin(Python, RunToxEnv):
         if getattr(self.options, "skip_env_install", False):
             logging.warning("skip installing dependencies")
             return
-        dependencies: Final[list[str]] = metadata.dependencies
-        if not isinstance(dependencies, list):
-            msg = f"invalid dependencies {dependencies!r} in {self.conf['script']}: expected a list"
-            raise Fail(msg)
-        for dependency in dependencies:
-            try:
-                Requirement(dependency)
-            except (InvalidRequirement, TypeError) as exc:
-                msg = f"invalid dependency {dependency!r} in {self.conf['script']}: {exc}"
-                raise Fail(msg) from exc
-        section = type(self).__name__
-        if dependencies or self.cache.has(section, "deps"):
-            requirements = PythonDeps(
-                dependencies,
-                self.core.get("tox_root", Path),
-                environment_provider=lambda: self.environment_variables,
-            )
-            self._install(requirements, section, "deps")
+        self._install_script_dependencies(metadata.dependencies)
 
     def _resolve_script_path(self) -> Path | None:
         # Resolve the configured script path and verify it stays inside ``tox_root``.
@@ -176,6 +161,28 @@ class Pep723Mixin(Python, RunToxEnv):
                 msg = f"invalid inline script metadata in {full_path}: {exc}"
                 raise Fail(msg) from exc
         return self._script_metadata
+
+    def _install_script_dependencies(self, dependencies: list[str]) -> None:
+        if not isinstance(dependencies, list):
+            msg = f"invalid dependencies {dependencies!r} in {self.conf['script']}: expected a list"
+            raise Fail(msg)
+        for dependency in dependencies:
+            try:
+                Requirement(dependency)
+            except (InvalidRequirement, TypeError) as exc:
+                msg = f"invalid dependency {dependency!r} in {self.conf['script']}: {exc}"
+                raise Fail(msg) from exc
+            if spans_lines(dependency):
+                msg = f"invalid dependency {dependency!r} in {self.conf['script']}: expected one requirements-file line"
+                raise Fail(msg)
+        section = type(self).__name__
+        if dependencies or self.cache.has(section, "deps"):
+            requirements = PythonDeps(
+                dependencies,
+                self.core.get("tox_root", Path),
+                environment_provider=lambda: self.environment_variables,
+            )
+            self._install(requirements, section, "deps")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
