@@ -113,7 +113,7 @@ class SetEnv:
         self._materialized: dict[str, str] = {}  # env vars we already loaded
         self._raw: dict[str, SetEnvValue] = {}  # could still need replacement
         self._exported: dict[str, Callable[[], str]] = {}  # tox's own values, read from settings on first use
-        self._defined_keys: set[str] = set()  # keys explicitly defined during parsing (survives load() draining _raw)
+        self._defined_keys: set[str] = set()  # keys explicitly defined during parsing
         self._markers: dict[str, Marker] = {}  # PEP-496 markers for conditional env vars
         self._pending = _Pending()
         self._expansion_cache: dict[str, str] | None = None
@@ -254,9 +254,8 @@ class SetEnv:
             if self._marker_matches(key):
                 yield key
         yield from [key for key in self._exported if key not in self._materialized]
-        for key in list(self._raw.keys()):  # iterating over this may trigger materialization and change the dict
-            if self._marker_matches(key):
-                yield key
+        # Loading one value can materialize a later key before the iterator reaches it.
+        yield from [key for key in self._raw if key not in self._materialized and self._marker_matches(key)]
 
     def _resolve_replacements(self, args: ConfigLoadArgs | None = None) -> None:
         if self._expansion_cache is not None or not (
@@ -448,8 +447,12 @@ class SetEnv:
 
         """
         self._resolve_replacements()
-        if item in self._materialized:
-            return self._materialized[item]
+        # Dependencies resolve positional paths from the project root even when a command read this variable first.
+        cache = self._materialized
+        if args is not None and args.deps_env is not None and item in self._raw:
+            cache = args.deps_env
+        if item in cache:
+            return cache[item]
         if self._expansion_cache is not None and item in self._expansion_cache:
             return self._expansion_cache[item]
         if item in self._exported:
@@ -463,8 +466,7 @@ class SetEnv:
         if self._expansion_cache is not None:  # a later include can still change a variable this value depends on
             self._expansion_cache[item] = result
         else:
-            self._materialized[item] = result
-            self._raw.pop(item, None)  # if the replace requires the env we may be called again, so allow pop to fail
+            cache[item] = result
         return result
 
     def lines(self) -> SetEnvLines:
@@ -540,6 +542,7 @@ class SetEnv:
             # do not override something already set explicitly
             if override or (key not in self._raw and key not in self._materialized):
                 self._materialized[key] = param.load(key) if isinstance(param, SetEnv) else param[key]
+                self._raw.pop(key, None)
                 self.changed = True
 
 

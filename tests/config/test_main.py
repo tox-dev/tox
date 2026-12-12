@@ -469,6 +469,23 @@ def test_args_are_paths_in_dependency_and_env_files(tox_project: ToxProjectCreat
 
 
 @pytest.mark.parametrize(
+    "keys",
+    [pytest.param(("deps", "commands"), id="deps-first"), pytest.param(("commands", "deps"), id="commands-first")],
+)
+def test_posargs_in_shared_env_variable(tox_project: ToxProjectCreator, keys: tuple[str, str]) -> None:
+    config = (
+        "[testenv]\nchange_dir = tests\nset_env = INPUT = {posargs}\n"
+        "deps = -r{env:INPUT}\ncommands = python {env:INPUT}"
+    )
+    project = tox_project({"tox.ini": config, "inputs": {"vars.txt": ""}, "tests": {}})
+    result = project.run("c", "-e", "py", "-k", *keys, "--", "vars.txt", from_cwd=project.path / "inputs")
+    result.assert_success()
+    env = result.env_conf("py")
+    assert env.get("deps", PythonDeps).as_root_args == ["-r", str(Path("inputs", "vars.txt"))]
+    assert env.get("commands", list[Command]) == [Command(["python", str(Path("..", "inputs", "vars.txt"))])]
+
+
+@pytest.mark.parametrize(
     ("enabled", "expected"),
     [pytest.param(True, f"work{os.sep}data.txt", id="enabled"), pytest.param(False, "data.txt", id="disabled")],
 )
