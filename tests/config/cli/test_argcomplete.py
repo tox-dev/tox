@@ -171,8 +171,7 @@ class _CompletionFinder(argcomplete.CompletionFinder):
     def _init_debug_stream(self) -> None:
         # The base method does os.fdopen(9). Pytest may keep the saved stderr on that descriptor, and replacing the
         # stream closes it, which kills the process with "lost sys.stderr" on the next test.
-        stream = argcomplete_io.debug_stream
-        if stream is not None and not getattr(stream, "closed", False):
+        if (stream := argcomplete_io.debug_stream) is not None and not getattr(stream, "closed", False):
             return
         argcomplete_io.debug_stream = StringIO()
 

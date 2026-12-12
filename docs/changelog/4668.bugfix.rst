@@ -1,2 +1,2 @@
-When completing a command, expand ``~`` and ``$VAR`` in ``-c``/``--conf`` and ``--root`` the way the shell does when
-the command runs, and do not read configuration from the current directory when a value cannot be expanded.
+When completing a command, expand ``~`` and ``$VAR`` in ``-c``/``--conf`` and ``--root`` the way the shell does when the
+command runs, and do not read configuration from the current directory when a value cannot be expanded.

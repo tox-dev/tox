@@ -572,10 +572,10 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
 def _completing_path(value: str) -> Path:
     """Convert a ``-c``/``--conf``/``--root`` value, expanding ``~`` and ``$VAR`` only while completing.
 
-    The shell expands those before tox runs, but not in ``COMP_LINE``. One ``expanduser`` plus one ``expandvars``
-    pass matches that. A value that is empty or still contains ``~`` or ``$`` becomes a missing absolute path, so
-    completion does not open a relative ``./~`` or ``./$VAR`` directory. The word under the cursor is not parsed as a
-    finished value, and execution leaves the text unchanged.
+    The shell expands those before tox runs, but not in ``COMP_LINE``. One ``expanduser`` plus one ``expandvars`` pass
+    matches that. A value that is empty or still contains ``~`` or ``$`` becomes a missing absolute path, so completion
+    does not open a relative ``./~`` or ``./$VAR`` directory. The word under the cursor is not parsed as a finished
+    value, and execution leaves the text unchanged.
 
     """
     if "_ARGCOMPLETE" not in os.environ:
