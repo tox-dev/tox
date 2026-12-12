@@ -2575,3 +2575,45 @@ def test_pip_pylock_reinstalls_when_referenced_environment_changes(tox_project: 
     project.run("r", "-e", "py").assert_success()
 
     assert len(execute_calls.call_args_list) == 1
+
+
+@pytest.mark.parametrize("initial", [pytest.param(False, id="enable"), pytest.param(True, id="disable")])
+def test_change_pip_pre_recreates(tox_project: ToxProjectCreator, initial: bool) -> None:
+    tox_ini_content = "[testenv:py]\ndeps=a\nskip_install=true"
+    proj = tox_project({"tox.ini": f"{tox_ini_content}\npip_pre = {str(initial).lower()}"})
+    proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    proj.run("r").assert_success()
+
+    (proj.path / "tox.ini").write_text(f"{tox_ini_content}\npip_pre = {str(not initial).lower()}")
+    result_second = proj.run("r")
+    result_second.assert_success()
+    assert "recreate env because install options changed" in result_second.out
+
+
+def test_unchanged_pip_pre_keeps_env(tox_project: ToxProjectCreator) -> None:
+    proj = tox_project({"tox.ini": "[testenv:py]\ndeps=a\nskip_install=true\npip_pre=true"})
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    proj.run("r").assert_success()
+    execute_calls.reset_mock()
+
+    result_second = proj.run("r")
+    result_second.assert_success()
+    assert "recreate" not in result_second.out
+    assert execute_calls.call_count == 0
+
+
+def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    files = {
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+        "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: wheel\n"),
+    }
+    proj = tox_project({"tox.ini": "[testenv]\npackage=wheel", **files})
+    proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    proj.run("r").assert_success()
+
+    (proj.path / "tox.ini").write_text("[testenv]\npackage=wheel\npip_pre=true")
+    result_second = proj.run("r")
+    result_second.assert_success()
+    assert "py: recreate env because install options changed" in result_second.out, result_second.out
