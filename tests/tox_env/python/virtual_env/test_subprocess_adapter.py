@@ -338,6 +338,46 @@ def test_ensure_bootstrap_reuses_normalized_name(tmp_path: Path, mocker: MockerF
     create.assert_called_once()
 
 
+def test_ensure_bootstrap_rebuilds_external_entry(tmp_path: Path, mocker: MockerFixture) -> None:
+    create = mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
+    run = mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.subprocess.run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0, "21.0.0"),
+    )
+    python = ensure_bootstrap(tmp_path, "virtualenv")
+    python.parent.mkdir()
+    python.touch()
+    create.reset_mock()
+    run.reset_mock()
+    locations = {python.parent.parent: tmp_path / "separate"}
+    mocker.patch.object(Path, "resolve", autospec=True, side_effect=lambda path: locations.get(path, path))
+
+    assert ensure_bootstrap(tmp_path, "virtualenv") == python
+    create.assert_called_once()
+    assert [call.args[0][1:] for call in run.call_args_list] == [["install", "virtualenv"]]
+
+
+def test_ensure_bootstrap_unlinks_stale_junction(tmp_path: Path, mocker: MockerFixture) -> None:
+    create = mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.subprocess.run",
+        autospec=True,
+        return_value=subprocess.CompletedProcess([], 0),
+    )
+    python = ensure_bootstrap(tmp_path, "virtualenv")
+    entry = python.parent.parent
+    mocker.patch(
+        "tox.tox_env.python.virtual_env.subprocess_adapter.is_junction", autospec=True, side_effect=entry.__eq__
+    )
+    rmdir = mocker.spy(Path, "rmdir")
+    create.reset_mock()
+    create.side_effect = lambda *_args, **_kwargs: rmdir.assert_any_call(entry)
+
+    assert ensure_bootstrap(tmp_path, "virtualenv") == python
+    create.assert_called_once()
+
+
 def test_has_correct_virtualenv_subprocess_fails(tmp_path: Path, mocker: MockerFixture) -> None:
     python = tmp_path / "python"
     python.touch()

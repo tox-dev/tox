@@ -797,7 +797,8 @@ parallel mode). Subsequent runs reuse the bootstrap if its virtualenv version st
 If the module has been removed, tox rebuilds the bootstrap before creating the environment.
 
 Before reusing or creating a bootstrap, tox checks that the cache parent resolves within :ref:`work_dir`. A symlink or
-Windows junction pointing outside it stops the bootstrap.
+Windows junction pointing outside it stops the bootstrap. If an individual entry resolves outside the cache, tox
+rebuilds that entry before checking its virtualenv version.
 
 On Windows, tox builds the bootstrap environment in a temporary directory under the work directory, then moves it into
 the cache after installation. A junction substituted for the cache entry during setup cannot redirect ``venv`` writes.

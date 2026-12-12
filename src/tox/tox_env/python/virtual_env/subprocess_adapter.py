@@ -39,7 +39,7 @@ from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
 from tox.tox_env.python.pip.req.util import reads_as_path
-from tox.util.path import ensure_private_dir
+from tox.util.path import ensure_private_dir, is_junction
 
 if TYPE_CHECKING:
     from packaging.specifiers import SpecifierSet
@@ -277,6 +277,9 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
     with FileLock(lock_path):
         if _has_correct_virtualenv(python, virtualenv_spec):
             return python
+        # A junction first seen at publication must still fail the Windows build.
+        if is_junction(base):
+            base.rmdir()
         logging.info("bootstrapping %s into %s", virtualenv_spec, base)
         if sys.platform == "win32":
             with TemporaryDirectory(dir=work_dir) as stage_parent:
@@ -319,6 +322,9 @@ def _bootstrap_python(base: Path) -> Path:
 
 def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
     if not python.exists():
+        return False
+    entry = python.parent.parent
+    if not entry.resolve().is_relative_to(entry.parent.resolve()):
         return False
     probe = textwrap.dedent("""\
         from importlib.metadata import version
