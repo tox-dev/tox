@@ -592,6 +592,12 @@ class Python(ToxEnv, ABC):
         return env
 
     @override
+    def _prepare_env_dir(self) -> None:
+        super()._prepare_env_dir()
+        # A missing interpreter must skip before tox writes a partial environment record.
+        _ = self.base_python
+
+    @override
     def _setup_env(self) -> None:
         """Setup a virtual python environment."""
         super()._setup_env()

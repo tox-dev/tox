@@ -379,7 +379,12 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             not accepts_lock or entry.name != "file.lock" or entry.is_symlink() or not entry.is_file()
             for entry in env_dir.iterdir()
         ):
-            msg = f"{env_dir} has no usable .tox-info.json; inspect the directory before running tox with --recreate"
+            advice = (
+                "Environment recreation is disabled. Inspect the directory and move it aside."
+                if self.options.recreate
+                else "Inspect the directory before running tox with --recreate."
+            )
+            msg = f"{env_dir} has no usable .tox-info.json. {advice}"
             raise HandledError(msg)
 
     @property
@@ -444,8 +449,17 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         self._run_state.update({"setup": False, "clean": True})
 
     def _setup_env(self) -> None:
-        # 1. env dir exists
-        # 2. contains a runner with the same type.
+        self._prepare_env_dir()
+        conf = {"name": self.conf.name, "type": type(self).__name__}
+        with self.cache.compare(conf, ToxEnv.__name__) as (eq, old):
+            if eq is False and old is not None:  # pragma: no branch  # recreate if already created and not equals
+                msg = f"env type changed from {old} to {conf}"
+                raise Recreate(msg)
+        self._handle_env_tmp_dir()
+        self._handle_core_tmp_dir()
+        ensure_empty_dir(self.env_log_dir)
+
+    def _prepare_env_dir(self) -> None:
         if self.env_dir.is_symlink() or is_junction(self.env_dir):
             link_msg: Final[str] = f"{self.env_dir} is a link where this environment should live; delete it"
             raise Fail(link_msg)
@@ -457,14 +471,6 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         ):
             msg = f"{self.env_dir} is a file where this environment should live and not a redirect tox wrote; delete it"
             raise Fail(msg)
-        conf = {"name": self.conf.name, "type": type(self).__name__}
-        with self.cache.compare(conf, ToxEnv.__name__) as (eq, old):
-            if eq is False and old is not None:  # pragma: no branch  # recreate if already created and not equals
-                msg = f"env type changed from {old} to {conf}"
-                raise Recreate(msg)
-        self._handle_env_tmp_dir()
-        self._handle_core_tmp_dir()
-        ensure_empty_dir(self.env_log_dir)
 
     def _handle_env_tmp_dir(self) -> None:
         env_tmp_dir: Final[Path] = self.env_tmp_dir

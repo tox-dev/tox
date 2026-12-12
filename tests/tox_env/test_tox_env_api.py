@@ -70,6 +70,19 @@ def test_unrecorded_env_requires_explicit_recreate(
     assert (env_dir / "pyvenv.cfg").is_file()
 
 
+def test_disabled_recreate_preserves_unrecorded_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip\nrecreate=false",
+        ".tox": {"py": {"notes.txt": "keep"}},
+    })
+
+    result = project.run("r", "--notest", "--recreate")
+
+    result.assert_failed()
+    assert "recreation is disabled" in result.out
+    assert (project.path / ".tox" / "py" / "notes.txt").read_text() == "keep"
+
+
 def test_configured_recreate_preserves_unrecorded_package_env(
     tox_project: ToxProjectCreator, demo_pkg_inline: Path
 ) -> None:
