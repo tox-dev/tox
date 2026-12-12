@@ -822,6 +822,30 @@ def test_interrupt_post_commands_config_and_context_manager(tox_project: ToxProj
     assert "interrupt_post_commands = True" in result.out
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM is a hard kill on Windows")
+@pytest.mark.flaky(max_runs=3, min_passes=1)
+def test_sigterm_stops_commands_and_writes_report(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    marker_main, marker_post, journal = tmp_path / "main", tmp_path / "post", tmp_path / "result.json"
+    main_cmd = f"from pathlib import Path; Path('{marker_main}').write_text(''); import time; time.sleep(100)"
+    toml = f"""
+    [env_run_base]
+    package = "skip"
+    interrupt_post_commands = true
+    commands = [["python", "-c", "{main_cmd}"]]
+    commands_post = [["python", "-c", "from pathlib import Path; Path('{marker_post}').write_text('done')"]]
+    """
+    cmd = ["-c", str(tox_project({"tox.toml": toml}).path / "tox.toml"), "r", "-e", "py", "--result-json", str(journal)]
+    process = Popen([sys.executable, "-m", "tox", *cmd], stdout=PIPE, stderr=PIPE, universal_newlines=True)
+    while not marker_main.exists() and (process.poll() is None):
+        sleep(0.05)  # simplint: ignore[sleep-in-test]  # polls a marker the child process writes
+    process.send_signal(signal.SIGTERM)
+    out, _err = process.communicate(timeout=60)
+    assert process.returncode not in {0, -signal.SIGTERM}, out
+    assert "interrupt tox environment: py" in out, out
+    assert marker_post.read_text() == "done", "commands_post should run after SIGTERM"
+    assert json.loads(journal.read_text())["testenvs"]["py"]["result"]["success"] is False
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
 @pytest.mark.flaky(max_runs=3, min_passes=1)
 def test_interrupt_post_commands_runs_after_sigint(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
@@ -868,6 +892,32 @@ def test_interrupt_post_commands_not_run_by_default(tox_project: ToxProjectCreat
     assert process.returncode != 0
     assert "KeyboardInterrupt" in err
     assert not marker_post.exists(), "commands_post should NOT run after SIGINT by default"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
+@pytest.mark.flaky(max_runs=3, min_passes=1)
+def test_one_interrupt_lets_slow_post_commands_finish(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    # a single Ctrl-C must not turn into a forced stop once commands_post outlives the scheduler's poll interval
+    marker_main, marker_post, journal = tmp_path / "main", tmp_path / "post", tmp_path / "result.json"
+    main_cmd = f"from pathlib import Path; Path('{marker_main}').write_text(''); import time; time.sleep(100)"
+    post_cmd = f"import time; time.sleep(3); from pathlib import Path; Path('{marker_post}').write_text('done')"
+    toml = f"""
+    [env_run_base]
+    package = "skip"
+    interrupt_post_commands = true
+    commands = [["python", "-c", "{main_cmd}"]]
+    commands_post = [["python", "-c", "{post_cmd}"]]
+    """
+    cmd = ["-c", str(tox_project({"tox.toml": toml}).path / "tox.toml"), "r", "-e", "py", "--result-json", str(journal)]
+    process = Popen([sys.executable, "-m", "tox", *cmd], stdout=PIPE, stderr=PIPE, universal_newlines=True)
+    while not marker_main.exists() and (process.poll() is None):
+        sleep(0.05)  # simplint: ignore[sleep-in-test]  # polls a marker the child process writes
+    process.send_signal(_INTERRUPT_SIGNAL)
+    out, _err = process.communicate(timeout=60)
+    assert "second interrupt received" not in out, out
+    assert marker_post.read_text() == "done", out
+    assert "py: FAIL code -2" in out, out
+    assert json.loads(journal.read_text())["testenvs"]["py"]["result"]["exit_code"] == -2
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")

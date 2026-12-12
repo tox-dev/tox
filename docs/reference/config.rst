@@ -1671,7 +1671,8 @@ Run
     :default: false
 
     Run :ref:`commands_post` even after you interrupt with :kbd:`Ctrl-C`, so teardown such as stopping a container or
-    removing a fixture database still happens. A second :kbd:`Ctrl-C` gives up on those commands too.
+    removing a fixture database still happens, however long they take. A second :kbd:`Ctrl-C` gives up on those commands
+    too. Stopping tox with ``SIGTERM`` (for example ``kill`` or a CI job abort) works the same way.
 
     By default an interrupt stops the environment at once, and :ref:`commands_post` does not run.
 

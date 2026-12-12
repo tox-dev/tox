@@ -115,6 +115,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     def _has_display_suspended(self) -> bool:
         return self._suspended_out_err is not None
 
+    @property
+    def interrupt_requested(self) -> bool:
+        """Whether the environment was asked to stop."""
+        return self._interruption.requested
+
     @staticmethod
     @abstractmethod
     def id() -> str:
@@ -571,6 +576,9 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             execute_id = id(execute_status)
             try:
                 self._interruption.running[execute_id] = execute_status
+                if interruption.forced or (interruption.requested and not interruption.allow_execution):
+                    # an interrupt that arrived while the command was starting did not see it in running
+                    execute_status.interrupt()  # pragma: no cover  # needs an interrupt during the process start
                 yield execute_status
             finally:
                 self._interruption.running.pop(execute_id)
