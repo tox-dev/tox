@@ -45,6 +45,11 @@ def test_argcomplete_missing_does_not_break(mocker: MockerFixture) -> None:
         pytest.param("tox -c{project}/to", 1, None, id="conf-attached-partial-value"),
         pytest.param("tox -c {project}/missing.ini -e ", 1, None, id="conf-missing"),
         pytest.param("tox --root ", 1, None, id="root-no-value"),
+        pytest.param("tox run --conf| {project}/tox.ini -e py", 1, None, id="cursor-after-conf"),
+        pytest.param("tox run --ro|ot {project} -e py", 1, None, id="cursor-in-root"),
+        pytest.param("tox run |--conf={project}/tox.ini -e py", 1, None, id="cursor-before-conf"),
+        pytest.param("tox run |-c{project}/tox.ini -e py", 1, None, id="cursor-before-short-conf"),
+        pytest.param("tox run -e py --| -c {project}/tox.ini", 1, "cwd", id="cursor-on-posargs"),
         pytest.param("tox --colored=bad ", 1, None, id="invalid-complete-value"),
         pytest.param("tox --colored=bad", 1, None, id="invalid-current-value"),
         pytest.param("tox --colored bad", 1, None, id="invalid-current-separate-value"),
@@ -69,9 +74,9 @@ def test_argcomplete_project_from_typed_line(
             "from pathlib import Path\nPath(__file__).with_name('loaded').write_text('loaded')\n"
         )
     monkeypatch.chdir(tmp_path / "cwd")
-    typed_line: Final[str] = line.format(project=(tmp_path / "project").as_posix())
+    typed_line, _, suffix = line.format(project=(tmp_path / "project").as_posix()).partition("|")
     monkeypatch.setenv("_ARGCOMPLETE", str(skip))
-    monkeypatch.setenv("COMP_LINE", f"{typed_line}ignored-as-after-cursor")
+    monkeypatch.setenv("COMP_LINE", typed_line + (suffix or "ignored-as-after-cursor"))
     monkeypatch.setenv("COMP_POINT", str(len(typed_line)))
     mocker.patch.object(argcomplete, "autocomplete", autospec=True, side_effect=SystemExit(0))
 
