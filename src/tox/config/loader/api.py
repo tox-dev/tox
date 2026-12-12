@@ -117,7 +117,12 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
 
 
 class ConfigLoadArgs:
-    """Arguments that help loading a configuration value."""
+    """Arguments that help loading a configuration value.
+
+    :var posargs_target: the setting consuming the positional arguments
+    :var deps_env: environment values shared by substitutions in one dependency list
+
+    """
 
     def __init__(self, chain: list[str] | None, name: str | None, env_name: str | None) -> None:
         """:param chain: the configuration chain (useful to detect circular references)
@@ -128,10 +133,15 @@ class ConfigLoadArgs:
         self.chain: list[str] = chain or []
         self.name = name
         self.env_name = env_name
+        self.posargs_target: Literal["command", "deps", "env_file"] = "command"
+        self.deps_env: dict[str, str] | None = None
 
     def copy(self) -> ConfigLoadArgs:
         """:returns: create a copy of the object"""
-        return ConfigLoadArgs(self.chain.copy(), self.name, self.env_name)
+        copy = ConfigLoadArgs(self.chain.copy(), self.name, self.env_name)
+        copy.posargs_target = self.posargs_target
+        copy.deps_env = self.deps_env
+        return copy
 
 
 OverrideMap = Mapping[str, list[Override]]
@@ -204,6 +214,10 @@ class Loader(Convert[T]):
         :raises ValueError: when the value cannot be converted to the requested type
 
         """
+        if of_type is PythonDeps and conf is not None and conf.pos_args(None):
+            args = args.copy()
+            args.posargs_target = "deps"
+            args.deps_env = {}
         overrides = [o for alias in (key, *all_keys) for o in self.overrides.get(alias, [])]
         converted: V | None = None  # merged across loader/overrides, only the final cast can name the type
         for alias in (key, *all_keys):

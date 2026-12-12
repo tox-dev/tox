@@ -115,12 +115,6 @@ class RunToxEnv(ToxEnv, ABC):
             desc="commands to run before the environment is removed during recreation (e.g. cache cleanup)",
         )
         add_change_dir_conf(self.conf, self.core)
-        self.conf.add_config(
-            keys=["args_are_paths"],
-            of_type=bool,
-            default=True,
-            desc="if True rewrite relative posargs paths from cwd to change_dir",
-        )
         add_ignore_errors_conf(self.conf)
         self.conf.add_config(
             keys=["commands_retry"],
