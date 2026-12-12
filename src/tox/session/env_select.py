@@ -149,8 +149,8 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
 
     It is in one of three forms:
 
-    - Specific environments. Pass a list of names or a comma-separated string. The selection copies the list, so you
-      can change either one independently. For a string, tox strips spaces around the commas.
+    - Specific environments. Pass a list of names or a comma-separated string. The selection copies the list, so you can
+      change either one independently. For a string, tox strips spaces around the commas.
 
     The other two forms are:
 
