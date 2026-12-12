@@ -1530,15 +1530,39 @@ def test_masked_version_change_recreates_env(
     assert "install_deps>" not in cached.out
 
 
-def test_adding_masked_pin_keeps_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_masked_constraint_from_cache_without_digests(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
     project = tox_project({
-        "tox.ini": "[testenv]\nskip_install=true\npass_env=CLIENT_VERSION\ndeps=-r pins.txt",
+        "tox.ini": "[testenv]\npackage=deps-only\npass_env=CLIENT_VERSION\nconstraints=pins.txt",
+        "pyproject.toml": '[project]\nname="demo"\nversion="1"\ndependencies=["sdk"]',
         "pins.txt": "sdk==${CLIENT_VERSION}",
     })
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
     monkeypatch.setenv("CLIENT_VERSION", "1.0.0")
     project.run("r").assert_success()
-    (project.path / "pins.txt").write_text("sdk==${CLIENT_VERSION}\nother==${CLIENT_VERSION}", encoding="utf-8")
+    cache = project.path / ".tox" / "py" / ".tox-info.json"
+    old_cache: dict[str, dict[str, dict[str, JsonValue]]] = json.loads(cache.read_text())
+    del old_cache["PythonRun"]["deps"]["masked_pins"]
+    cache.write_text(json.dumps(old_cache))
+    monkeypatch.setenv("CLIENT_VERSION", "2.0.0")
+    result = project.run("r")
+    result.assert_success()
+    assert "install_package_deps>" in result.out
+
+
+@pytest.mark.parametrize("initial", [pytest.param("sdk", id="new"), pytest.param("sdk==${CLIENT_VERSION}", id="next")])
+def test_adding_masked_pin_keeps_env(
+    initial: str, tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\nskip_install=true\npass_env=CLIENT_VERSION\ndeps=-r pins.txt",
+        "pins.txt": initial,
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    monkeypatch.setenv("CLIENT_VERSION", "1.0.0")
+    project.run("r").assert_success()
+    (project.path / "pins.txt").write_text(f"{initial}\nother==${{CLIENT_VERSION}}", encoding="utf-8")
     result = project.run("r")
     result.assert_success()
     assert "install_deps>" in result.out
