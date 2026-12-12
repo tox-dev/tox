@@ -358,7 +358,7 @@ def test_ensure_bootstrap_rebuilds_external_entry(tmp_path: Path, mocker: Mocker
 
 
 def test_ensure_bootstrap_unlinks_stale_junction(tmp_path: Path, mocker: MockerFixture) -> None:
-    mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
+    create = mocker.patch("tox.tox_env.python.virtual_env.subprocess_adapter.venv.create", autospec=True)
     mocker.patch(
         "tox.tox_env.python.virtual_env.subprocess_adapter.subprocess.run",
         autospec=True,
@@ -370,9 +370,11 @@ def test_ensure_bootstrap_unlinks_stale_junction(tmp_path: Path, mocker: MockerF
         "tox.tox_env.python.virtual_env.subprocess_adapter.is_junction", autospec=True, side_effect=entry.__eq__
     )
     rmdir = mocker.spy(Path, "rmdir")
+    create.reset_mock()
+    create.side_effect = lambda *_args, **_kwargs: rmdir.assert_any_call(entry)
 
     assert ensure_bootstrap(tmp_path, "virtualenv") == python
-    rmdir.assert_any_call(entry)
+    create.assert_called_once()
 
 
 def test_has_correct_virtualenv_subprocess_fails(tmp_path: Path, mocker: MockerFixture) -> None:

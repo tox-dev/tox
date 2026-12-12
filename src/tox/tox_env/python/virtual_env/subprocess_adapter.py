@@ -274,6 +274,9 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
     with FileLock(lock_path):
         if _has_correct_virtualenv(python, virtualenv_spec):
             return python
+        # A junction first seen at publication must still fail the Windows build.
+        if is_junction(base):
+            base.rmdir()
         logging.info("bootstrapping %s into %s", virtualenv_spec, base)
         if sys.platform == "win32":
             with TemporaryDirectory(dir=work_dir) as stage_parent:
@@ -362,8 +365,6 @@ def _build_bootstrap(base: Path, virtualenv_spec: str) -> None:
 def _remove_stale_bootstrap(base: Path) -> None:
     if base.is_symlink() or (base.exists() and not base.is_dir()):
         base.unlink()
-    elif is_junction(base):
-        base.rmdir()
     elif base.exists():
         shutil.rmtree(base)
 
