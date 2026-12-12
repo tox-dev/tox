@@ -44,7 +44,7 @@ def stringify_reference(
     if not _is_command_argument_value(value) or (isinstance(value, str) and not constant):
         return stringify(value)[0]
     if isinstance(value, (str, Path)):
-        return Arguments([str(value)])
+        return Arguments([str(value)], is_path=isinstance(value, Path))
     entries: Final[list[str]] = [str(entry) for entry in value]
     return Arguments(sorted(entries) if isinstance(value, set) else entries)
 
