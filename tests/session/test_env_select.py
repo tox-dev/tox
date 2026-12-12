@@ -100,6 +100,15 @@ def test_clienv_iadd() -> None:
     assert list(cli_env) == ["a", "b", "c", "d"]
 
 
+def test_clienv_iadd_does_not_mutate_input_list() -> None:
+    names = ["py312"]
+    cli_env = CliEnv(names)
+    cli_env += CliEnv("lint")
+
+    assert list(cli_env) == ["py312", "lint"]
+    assert names == ["py312"]
+
+
 def test_clienv_iadd_from_default() -> None:
     cli_env = CliEnv()
     cli_env += CliEnv("c")

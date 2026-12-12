@@ -173,7 +173,7 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
                 value = list(extend_factors(raw)) or None
             except ValueError:
                 value = [v.strip() for v in raw.split(",") if v.strip()] or None
-        self._names: list[str] | None = value
+        self._names: list[str] | None = list(value) if value is not None else None
 
     def __iter__(self) -> Iterator[str]:
         if not self.is_all and self._names is not None:  # pragma: no branch  # other outcome untested
