@@ -12,6 +12,7 @@ from packaging.requirements import Requirement
 
 from tox.config.types import Command
 from tox.report import HandledError
+from tox.tox_env.errors import Fail
 from tox.tox_env.python.pip.pip_install import Pip
 
 if TYPE_CHECKING:
@@ -69,6 +70,20 @@ def test_pip_install_empty_list(tox_project: ToxProjectCreator) -> None:
     execute_calls = proj.patch_execute(lambda _request: None)
     pip.install([], "section", "type")
     assert execute_calls.call_count == 0
+
+
+def test_direct_reference_directory_in_install_working_directory(
+    tox_project: ToxProjectCreator, mocker: MockerFixture
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip"})
+    result = project.run("l", "-c", project.path.name, from_cwd=project.path.parent)
+    result.assert_success()
+    project.patch_execute(lambda _request: 0)
+    directory = mocker.patch("tox.tox_env.python.pip.req.util.isdir", autospec=True, return_value=True)
+    ref = "example @ https://packages.example/example.whl"
+    with pytest.raises(Fail, match=r"pip would install example from a local directory instead of its URL"):
+        result.state.envs["py"].installer.install([Requirement(ref)], "test", "deps")
+    directory.assert_called_once_with(project.path / ref)
 
 
 def test_pip_install_empty_command_error(tox_project: ToxProjectCreator) -> None:

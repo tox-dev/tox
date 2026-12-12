@@ -51,7 +51,7 @@ from tox.tox_env.python.pylock import Pylock
 from tox.util.typing_compat import override
 
 from .req.file import spans_lines
-from .req.util import reads_as_path
+from .req.util import check_url_directory, reads_as_path
 from .req_file import PythonConstraints, PythonDeps
 
 if TYPE_CHECKING:
@@ -525,7 +525,7 @@ class Pip(PythonInstallerListDependencies):
         config_settings: dict[str, str] = {}
         for arg in arguments:
             if isinstance(arg, Requirement):
-                groups["req"].append(_requirement_arg(arg))
+                groups["req"].append(self._requirement_arg(arg))
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
                 groups["pkg"].append(str(arg.path))
@@ -539,11 +539,22 @@ class Pip(PythonInstallerListDependencies):
                 raise SystemExit(1)
         return groups, config_settings
 
+    def _requirement_arg(self, requirement: Requirement) -> str:
+        arg: Final[str] = str(requirement)
+        if requirement.specifier and reads_as_path(arg):
+            msg: Final[str] = f"pip would install {arg} from a local path instead of a release"
+            raise Fail(msg)
+        try:
+            check_url_directory(requirement, arg, self._env.core.get("tox_root", Path))
+        except ValueError as exc:
+            raise Fail(str(exc)) from exc
+        return arg
+
     def _apply_force_deps(self, deps: Sequence[Requirement]) -> list[str]:
         forced: dict[NormalizedName, Requirement] = {
             canonicalize_name(r.name): r for r in getattr(self._env.options, "force_dep", [])
         }
-        return [_requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
+        return [self._requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
 
     def _install_new_deps(self, req: list[str], old_req: list[str], req_of_type: str) -> None:
         if miss := sorted(
@@ -569,14 +580,6 @@ class Pip(PythonInstallerListDependencies):
             # we intentionally ignore constraints when installing the package itself
             # https://github.com/tox-dev/tox/issues/3550
             self._execute_installer(install_args, of_type)
-
-
-def _requirement_arg(requirement: Requirement) -> str:
-    arg: Final[str] = str(requirement)
-    if requirement.specifier and reads_as_path(arg):
-        msg: Final[str] = f"pip would install {arg} from a local path instead of a release"
-        raise Fail(msg)
-    return arg
 
 
 __all__ = [
