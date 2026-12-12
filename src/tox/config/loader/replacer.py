@@ -10,7 +10,6 @@ __lazy_modules__ = [
     "operator",
     "pathlib",
     "shlex",
-    "tox.config.types",
 ]
 
 import dataclasses
@@ -29,7 +28,7 @@ from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar, Union, get_args, get_origin
 
-from tox.config.types import CircularChainError, Command, EnvList
+from tox.config.types import CircularChainError, Command, EnvList, InstallCommandText, InstallPlaceholder
 from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
@@ -744,6 +743,9 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         if self.depth > MAX_REPLACE_DEPTH:
             self.root.depth_exhausted = True
         MatchRecursionError.check(self.depth, value)
+        if isinstance(value, InstallPlaceholder):
+            text, resolved = self._replace_match(MatchExpression([[value[1:-1]]]))
+            return text if resolved else value
         return self.join_value(find_replace_expr(value))
 
     def join_value(self, value: MatchArg) -> str:
@@ -992,6 +994,10 @@ _WITHIN_PROGRAM_PATTERN: Final[re.Pattern[str]] = re.compile(r"\S\s")
 _ESCAPE_WITHIN_QUOTE_PATTERN: Final[re.Pattern[str]] = re.compile(r'\\(?!\#)|"')
 
 
+class _InstallHostText(HostText, InstallCommandText):
+    __slots__ = ()
+
+
 class _CommandLinesReplacer(Replacer):
     def __init__(
         self,
@@ -1004,6 +1010,9 @@ class _CommandLinesReplacer(Replacer):
     ) -> None:
         super().__init__(conf, reference, conf_args, depth)
         self.single_command = single_command
+        self.install_template = (
+            single_command and bool(conf_args.chain) and conf_args.chain[-1].endswith(".install_command")
+        )
 
     @override
     def join_value(self, value: MatchArg) -> str:
@@ -1016,7 +1025,7 @@ class _CommandLinesReplacer(Replacer):
         try:
             for part in value:
                 self.program = program and self._within_program("".join(preceding))
-                replaced_parts: list[str | _Replaced] = self._split_part(part)
+                replaced_parts = self._split_part(part)
                 preceding.extend(map(str, replaced_parts))
                 yield from replaced_parts
         finally:
@@ -1058,12 +1067,17 @@ class _CommandLinesReplacer(Replacer):
                     data=flattened_args[0] in {"env", "posargs", "glob"} or isinstance(replaced, Arguments),
                 )
             ]
-        unresolved_parts: Final[list[str | _Replaced]] = [_REPLACE_START]
-        for at, arg in enumerate(args):
-            if at:
-                unresolved_parts.append(_ARG_DELIMITER)
-            unresolved_parts.extend(arg)
-        unresolved_parts.append(_REPLACE_END)
+        if self.install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
+            unresolved_parts: list[str | _Replaced] = [
+                _Replaced(text=InstallPlaceholder(literal), quoted_text=None, data=False)
+            ]
+        else:
+            unresolved_parts = [_REPLACE_START]
+            for at, arg in enumerate(args):
+                if at:
+                    unresolved_parts.append(_ARG_DELIMITER)
+                unresolved_parts.extend(arg)
+            unresolved_parts.append(_REPLACE_END)
         return unresolved_parts
 
     def _default_parts(
@@ -1125,6 +1139,7 @@ class _CommandLinesReplacer(Replacer):
         ):
             return None
         nested: Final[_CommandLinesReplacer] = self._nested(conf_args)
+        nested.install_template = self.install_template and not isinstance(replaced, HostText)
         if nested.depth > MAX_REPLACE_DEPTH:
             self.root.depth_exhausted = True
         try:
@@ -1135,15 +1150,9 @@ class _CommandLinesReplacer(Replacer):
         nested_parts: Final[Sequence[str | _Replaced]] = _flatten_string_fragments(
             list(nested._split_replaced(find_replace_expr(replaced)))  # ruff:ignore[private-member-access]  # own class
         )
+        join = nested._join_replaced  # ruff:ignore[private-member-access]  # same class
         return _Replaced(
-            text=nested._join_replaced(nested_parts),  # ruff:ignore[private-member-access]  # same class
-            quoted_text=HostText.from_parts([
-                part.dash_origin(part.quoted_text if part.quoted_text is not None else part.text)
-                if isinstance(part, _Replaced)
-                else part
-                for part in nested_parts
-            ]),
-            data=isinstance(replaced, HostText),
+            text=join(nested_parts), quoted_text=join(nested_parts, quoted=True), data=isinstance(replaced, HostText)
         )
 
     @override
@@ -1152,23 +1161,44 @@ class _CommandLinesReplacer(Replacer):
         nested.single_command = self.single_command
         return nested
 
-    def _join_replaced(self, parts: Sequence[str | _Replaced]) -> str:
+    def _join_replaced(self, parts: Sequence[str | _Replaced], *, quoted: bool = False) -> str:
+        if quoted:
+            return HostText.from_parts([self._quoted_fragment(part) for part in parts])
         result: Final[list[str]] = []
         quote = ""
         for at, part in enumerate(parts):
             if isinstance(part, _Replaced):
-                text = self._replaced_text(part, quote, parts, at)
+                text = self._install_fragment(part, self._replaced_text(part, quote, parts, at))
                 if quote:
                     result.append(part.dash_origin(self._escape_within_quote(quote, text), quoted=True))
                     continue
                 text = part.dash_origin(text)
             else:
-                text = part
+                text = self._install_fragment(part, part)
             if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
                 result.append("\\")
             quote = self._open_quote(quote, text)
             result.append(text)
-        return HostText.from_parts(result)
+        joined = HostText.from_parts(result)
+        if self.install_template and isinstance(joined, HostText):
+            return _InstallHostText(joined, spans=joined.spans)
+        return InstallCommandText(joined) if self.install_template else joined
+
+    def _quoted_fragment(self, part: str | _Replaced) -> str:
+        if isinstance(part, str):
+            return self._install_fragment(part, part)
+        text = part.quoted_text if part.quoted_text is not None else part.text
+        return part.dash_origin(self._install_fragment(part, text), quoted=True)
+
+    def _install_fragment(self, part: str | _Replaced, text: str) -> str:
+        if not self.install_template:
+            return text
+        if isinstance(part, _Replaced):
+            if isinstance(part.text, InstallCommandText):
+                return text
+            if isinstance(part.text, InstallPlaceholder):
+                return InstallCommandText.encode_fragment(part.text)
+        return InstallCommandText.encode_fragment(text)
 
     def _replaced_text(self, part: _Replaced, quote: str, parts: Sequence[str | _Replaced], at: int) -> str:
         text = part.quoted_text if quote and part.quoted_text is not None else str(part)

@@ -49,6 +49,8 @@ from tox.config.types import (
     CircularChainError,
     Command,
     EnvList,
+    InstallCommand,
+    InstallPlaceholder,
 )
 from tox.report import HandledError
 from tox.tox_env.python.pip.req.file import protect_env_variables
@@ -153,8 +155,16 @@ class TomlLoader(Loader[TomlTypes]):
                 of_type if inspect.isclass(of_type) and issubclass(of_type, (PythonDeps, PythonConstraints)) else None
             ),
         )
+        install_template = key == "install_command" and of_type is Command
+        if install_template and isinstance(raw, list):
+            raw = [
+                InstallPlaceholder(item) if isinstance(item, str) and item in InstallPlaceholder.VALUES else item
+                for item in raw
+            ]
         unrolled = unroll(raw, skip_str=True) if delay_replace else unroll(raw)
         result = self.to(unrolled, of_type, factory)
+        if install_template and isinstance(result, Command):
+            return cast("_T", InstallCommand(result.raw_args))
         # a set_env copied from a ref already resolves in the referenced environment, values and file selectors alike
         if delay_replace and conf is not None and not isinstance(unrolled, SetEnv):
             loader = self

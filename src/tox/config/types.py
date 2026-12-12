@@ -5,9 +5,10 @@ __lazy_modules__ = [
     "tox.execute.request",
 ]
 
+import re
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from tox.execute.request import shell_cmd
 from tox.util.typing_compat import override
@@ -73,6 +74,78 @@ class Command:  # ruff:ignore[eq-without-hash]  # mutable value type
         return shell_cmd(self.args)
 
 
+class InstallCommand(Command):
+    """A parsed command with slots for pip options and package arguments."""
+
+    def __init__(self, args: list[str], *, parse_dash: bool = True) -> None:
+        """:param args: arguments read from an install command template
+        :param parse_dash: whether a leading dash argument is an exit-code prefix
+
+        """
+        super().__init__(
+            [
+                InstallLiteral(arg)
+                if arg in InstallPlaceholder.VALUES and not isinstance(arg, InstallPlaceholder)
+                else arg
+                for arg in args
+            ],
+            parse_dash=parse_dash,
+        )
+
+
+class InstallLiteral(str):  # ruff:ignore[subclass-builtin]  # keep literal arguments through mutable argv
+    """An argument whose text matches a slot without originating in the template."""
+
+    __slots__ = ()
+
+
+class InstallPlaceholder(str):  # ruff:ignore[subclass-builtin]  # retain template identity in a command argument
+    """An authored install command slot.
+
+    :var VALUES: placeholders available in an install command
+
+    """
+
+    __slots__ = ()
+
+    VALUES: Final[frozenset[str]] = frozenset({"{opts}", "{packages}"})
+
+
+class InstallCommandText(str):  # ruff:ignore[subclass-builtin]  # carry the marker encoding through the loader
+    """Preserve placeholder identity through command quoting."""
+
+    __slots__ = ()
+
+    _MARK: Final[str] = "\x00"
+    _ENCODED: Final[re.Pattern[str]] = re.compile(
+        f"{_MARK}({_MARK}|{'|'.join(map(re.escape, sorted(InstallPlaceholder.VALUES)))})"
+    )
+
+    @classmethod
+    def encode_fragment(cls, text: str) -> str:
+        """Use an escaped marker so text values cannot acquire template syntax.
+
+        :param text: a literal fragment or an authored placeholder
+
+        :returns: the fragment to pass to the command parser
+
+        """
+        return cls._MARK + text if isinstance(text, InstallPlaceholder) else text.replace(cls._MARK, cls._MARK * 2)
+
+    @classmethod
+    def decode_argument(cls, text: str) -> str:
+        """Restore text while retaining the identity of whole placeholder arguments.
+
+        :param text: one argument read by the command parser
+
+        :returns: a string or a typed placeholder
+
+        """
+        if text.startswith(cls._MARK) and text[1:] in InstallPlaceholder.VALUES:
+            return InstallPlaceholder(text[1:])
+        return cls._ENCODED.sub(r"\1", text)
+
+
 class EnvList:  # ruff:ignore[eq-without-hash]  # mutable value type
     """A tox environment list."""
 
@@ -123,5 +196,9 @@ __all__ = [
     "Command",
     "EnvList",
     "FactorGroup",
+    "InstallCommand",
+    "InstallCommandText",
+    "InstallLiteral",
+    "InstallPlaceholder",
     "MissingRequiredConfigKeyError",
 ]
