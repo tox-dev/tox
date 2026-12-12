@@ -16,18 +16,17 @@ __lazy_modules__ = [
     "tox.journal",
     "tox.report",
     "tox.tox_env.errors",
+    "tox.tox_env.python.pip.req.util",
     "tox.util.graph",
     "tox.util.path",
     "tox.util.venv_redirect",
-    "urllib.parse",
-    "urllib.request",
     f"{__spec__.parent}.single",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import logging
 import os
 import time
-from argparse import Action, ArgumentError, ArgumentParser, Namespace
+from argparse import Action, ArgumentError, ArgumentParser, ArgumentTypeError, Namespace
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
 from fnmatch import fnmatchcase
@@ -35,8 +34,6 @@ from pathlib import Path
 from signal import SIGINT, Handlers, signal
 from threading import Event, Thread
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, cast
-from urllib.parse import urlparse
-from urllib.request import url2pathname
 
 from colorama import Fore
 
@@ -47,6 +44,7 @@ from tox.execute import Outcome
 from tox.journal import write_journal
 from tox.report import HandledError
 from tox.tox_env.errors import Fail
+from tox.tox_env.python.pip.req.util import url_to_path
 from tox.util.graph import stable_topological_sort
 from tox.util.path import ensure_private_work_dir
 from tox.util.spinner import MISS_DURATION, Spinner
@@ -104,8 +102,9 @@ def env_run_create_flags(
             "--installpkg",
             help="use specified package for installation into venv, instead of packaging the project",
             default=None,
-            of_type=Path | None,
+            of_type=str | None,
             action=InstallPackageAction,
+            type=_install_package_path,
             dest="install_pkg",
         )
         parser.add_argument(
@@ -187,32 +186,32 @@ class InstallPackageAction(Action):
         self,
         parser: ArgumentParser,
         namespace: Namespace,
-        values: str | Sequence[Any] | None,
+        values: Path | str | Sequence[Any] | None,
         option_string: str | None = None,
     ) -> None:
-        if not values:
-            raise ArgumentError(self, "cannot be empty")
-        path = self._resolve_path(cast("str", values))
+        if isinstance(values, Path):
+            path = values
+        else:
+            # A parser can register this action directly without the tox argument type.
+            try:
+                path = _install_package_path(cast("str", values))
+            except ArgumentTypeError as exc:
+                raise ArgumentError(self, str(exc)) from exc
         if not path.exists():
             raise ArgumentError(self, f"{path} does not exist")
         if not path.is_file():
             raise ArgumentError(self, f"{path} is not a file")
         setattr(namespace, self.dest, path)
 
-    @staticmethod
-    def _resolve_path(raw: str) -> Path:
-        # Convert a raw string (possibly a ``file:`` URI) to an absolute :class:`~pathlib.Path`.
-        return (Path(url2pathname(urlparse(raw).path)) if raw.startswith("file:") else Path(raw)).absolute()
 
-    def normalize_default(self, value: Path) -> Path:
-        """Resolve the default value the same way as a value given on the command line.
-
-        :param value: the default value
-
-        :returns: the resolved path
-
-        """
-        return self._resolve_path(value.as_posix())
+def _install_package_path(value: str) -> Path:
+    if not value:
+        msg = "cannot be empty"
+        raise ArgumentTypeError(msg)
+    try:
+        return Path(url_to_path(value) if value.startswith("file:") else value).absolute()
+    except ValueError as exc:
+        raise ArgumentTypeError(str(exc)) from exc
 
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
