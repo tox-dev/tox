@@ -1,0 +1,2 @@
+tox writes the ``.venv`` redirect only after the selected environment completes setup in the current run. Other
+environments leave an existing redirect in place.

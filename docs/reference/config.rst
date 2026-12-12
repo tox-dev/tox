@@ -702,8 +702,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     relative to the file with forward slashes when it lives under the project, absolute otherwise. tox writes it at the
     end of a run for the environment named by :ref:`venv_redirect_env` or, when that is unset, one named ``dev``, else
     the first that installs the project in development mode. Without such an environment tox writes nothing, and it
-    waits until the picked environment exists instead of pointing at another one. tox removes the file while it
-    recreates the environment it points at. ``tox devenv`` points the file at the environment it creates, replacing any
+    writes the file only after the picked environment completes setup in that run. tox removes the file while it
+    recreates that environment. ``tox devenv`` points the file at the environment it creates, replacing any
     redirect file, and later runs leave that redirect in place. tox tells virtualenv to write no redirect file of its
     own.
 
@@ -726,8 +726,8 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     This option is provisional, like :ref:`venv_redirect`.
 
     The name of the tox environment the ``.venv`` redirect file points at, overriding the pick described under
-    :ref:`venv_redirect`. tox writes nothing while that environment does not exist, and warns when no environment has the
-    name.
+    :ref:`venv_redirect`. tox waits for that environment to complete setup in the current run. It warns if no
+    environment has the name.
 
 .. conf::
     :keys: no_package, skipsdist
