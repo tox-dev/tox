@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from functools import partial
 from io import StringIO
 from typing import TYPE_CHECKING, Final
 
@@ -10,7 +11,6 @@ import pytest
 from tox.config.cli.parse import get_options
 
 if TYPE_CHECKING:
-    from argparse import ArgumentParser
     from pathlib import Path
 
     from pytest_mock import MockerFixture
@@ -143,27 +143,48 @@ def test_argcomplete_without_line_exits(monkeypatch: pytest.MonkeyPatch, tmp_pat
     assert not (tmp_path / "loaded").exists()
 
 
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        pytest.param("tox -c project/tox.ini -e |", {"ALL", "py311", "lint"}, id="before-cursor"),
+        pytest.param("tox run -e | -c project/tox.ini", {"ALL", "py311", "lint"}, id="after-cursor"),
+        pytest.param("tox run -e p|y --conf=project/tox.ini", {"py311"}, id="inside-env"),
+        pytest.param("tox run -e | -- -c project/tox.ini", {"ALL", "cwd"}, id="after-posargs"),
+        pytest.param("tox -c ~/project/tox.ini -e |", {"ALL", "py311", "lint"}, id="home"),
+        pytest.param('tox run -e | -c "${PROJECT}/tox.ini"', {"ALL", "py311", "lint"}, id="variable"),
+        pytest.param("tox run -e | -c '$PROJECT/tox.ini'", set(), id="literal-variable"),
+        pytest.param("tox run -e | -c ${PROJECT:-project}/tox.ini", set(), id="shell-expression"),
+    ],
+)
 def test_argcomplete_environment_candidates_from_typed_config(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, command: str, expected: set[str]
 ) -> None:
     (tmp_path / "tox.ini").write_text("[tox]\nenv_list = cwd\n")
     config: Final[Path] = tmp_path / "project" / "tox.ini"
     config.parent.mkdir()
     config.write_text("[tox]\nenv_list = py311,lint\n")
     monkeypatch.chdir(tmp_path)
-    line: Final[str] = f"tox -c {config.as_posix()} -e "
+    monkeypatch.setenv("HOME", tmp_path.as_posix())
+    monkeypatch.setenv("USERPROFILE", tmp_path.as_posix())
+    monkeypatch.setenv("PROJECT", config.parent.as_posix())
     monkeypatch.setenv("_ARGCOMPLETE", "1")
-    monkeypatch.setenv("COMP_LINE", line)
-    monkeypatch.setenv("COMP_POINT", str(len(line)))
-    output: Final[StringIO] = StringIO()
+    monkeypatch.setenv("COMP_LINE", command.replace("|", ""))
+    monkeypatch.setenv("COMP_POINT", str(command.index("|")))
+    monkeypatch.setenv("_ARGCOMPLETE_SUPPRESS_SPACE", "1")
 
-    def complete(parser: ArgumentParser) -> None:
-        argcomplete.CompletionFinder()(parser, exit_method=sys.exit, output_stream=output)
-
-    mocker.patch.object(argcomplete, "autocomplete", autospec=True, side_effect=complete)
+    output = StringIO()
+    finder = argcomplete.CompletionFinder()
+    # The shell reserves descriptor 9 for debugging. Pytest can own it during capture.
+    mocker.patch.object(finder, "_init_debug_stream", autospec=True)
+    mocker.patch.object(
+        argcomplete,
+        "autocomplete",
+        autospec=True,
+        side_effect=partial(finder, exit_method=sys.exit, output_stream=output),
+    )
 
     with pytest.raises(SystemExit) as outcome:
         get_options()
 
     assert outcome.value.code == 0
-    assert set(output.getvalue().split("\v")) == {"ALL", "py311", "lint"}
+    assert set(output.getvalue().splitlines()) == expected

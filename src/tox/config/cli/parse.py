@@ -38,9 +38,10 @@ def get_options(*args: str) -> Options:
     :returns: the parsed options
 
     """
-    completion_current: str | None = None
-    if "_ARGCOMPLETE" in os.environ:
-        args, completion_current = _completion_args()
+    completing: Final[bool] = "_ARGCOMPLETE" in os.environ
+    skip_discovery = False
+    if completing:
+        args, skip_discovery = _completion_args()
     pos_args: tuple[str, ...] | None = None
     try:  # remove positional arguments passed to parser if specified, they are pulled directly from sys.argv
         pos_arg_at = args.index("--")
@@ -50,31 +51,65 @@ def get_options(*args: str) -> Options:
         pos_args = tuple(args[pos_arg_at + 1 :])
         args = args[:pos_arg_at]
 
-    guess_verbosity, log_handler, source = _get_base(args, completion_current)
-    parsed, cmd_handlers = _get_all(args)
-    if guess_verbosity != parsed.verbosity:
-        log_handler.update_verbosity(parsed.verbosity)
-    return Options(parsed, pos_args, source, cmd_handlers, log_handler)
+    base = _get_base(args, completing=completing, skip_discovery=skip_discovery)
+    parsed, cmd_handlers = _get_all(args, base, completing=completing)
+    if base.guess_verbosity != parsed.verbosity:
+        base.handler.update_verbosity(parsed.verbosity)
+    return Options(parsed, pos_args, base.source, cmd_handlers, base.handler)
 
 
-def _completion_args() -> tuple[tuple[str, ...], str]:
+def _completion_args() -> tuple[tuple[str, ...], bool]:
     try:
         from argcomplete import lexers  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
     except ImportError:
         raise SystemExit(0) from None
     if "COMP_LINE" not in os.environ or "COMP_POINT" not in os.environ:
         raise SystemExit(0)
-    _, current, _, words, _ = lexers.split_line(os.environ["COMP_LINE"], int(os.environ["COMP_POINT"]))
-    typed: Final[list[str]] = words[int(os.environ["_ARGCOMPLETE"]) :]
+    from .completion import expand_completion_line  # ruff:ignore[import-outside-top-level]  # only for completion
+
+    line = os.environ["COMP_LINE"]
+    point = int(os.environ["COMP_POINT"])
+    prefix = expand_completion_line(line[:point])
+    full_line = expand_completion_line(line)
+    if prefix is None or full_line is None:
+        return (), True
+    quote, current, _, _, _ = lexers.split_line(line, point)
+    _, _, _, words, _ = lexers.split_line(prefix)
+    typed = words[int(os.environ["_ARGCOMPLETE"]) :]
+    if "--" in typed:
+        return tuple(typed), False
     if current.startswith("--"):
         if "=" in current:
             typed.append(current.split("=", 1)[0])
     elif current.startswith("-"):
         typed.append(current[:2])
-    return tuple(typed), current
+    last_option = typed[-1] if typed and typed[-1].startswith("-") else ""
+    if _ends_before_discovery(current, last_option):
+        return tuple(typed), True
+    # The cursor word belongs to argcomplete. Only the surrounding words select the project.
+    _, _, _, complete, _ = lexers.split_line(f"{full_line} ")
+    cursor_in_word = bool(current or quote or (point < len(line) and not line[point].isspace()))
+    return (*_selection_args(typed, current, last_option), *complete[len(words) + cursor_in_word :]), False
 
 
-def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptions:
+def _ends_before_discovery(completion_current: str | None, last_option: str) -> bool:
+    if last_option in {"-c", "--conf", "--root", "-c=", "--conf=", "--root="}:
+        return True
+    if completion_current and "=" in completion_current and completion_current.startswith("-"):
+        return True
+    return bool(completion_current and not completion_current.startswith("-") and last_option and last_option != "-e")
+
+
+def _selection_args(args: Sequence[str], completion_current: str | None, last_option: str) -> Sequence[str]:
+    bare_option: Final[bool] = "=" not in last_option and (
+        last_option.startswith("--") or len(last_option.removeprefix("-")) == 1
+    )
+    # The cursor word, if appended, has no attached value. Keep completed options that do.
+    trailing_option: Final[bool] = bare_option or last_option == completion_current == "-"
+    return args[:-1] if trailing_option else args
+
+
+def _get_base(args: Sequence[str], *, completing: bool, skip_discovery: bool) -> _BaseOptions:
     parsed: Final[Parsed] = Parsed()
     with (
         suppress(SystemExit),
@@ -94,18 +129,15 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
     preliminary.tox_add_option(pre_parser)
     pre_parser.fix_defaults()
     selected: Final[Parsed] = Parsed()
-    completing: Final[bool] = completion_current is not None
-    last_option: Final[str] = args[-1] if completing and args and args[-1].startswith("-") else ""
-    if _ends_before_discovery(completion_current, last_option):
+    if skip_discovery:
         MANAGER.load_plugins(None)
-        return _BaseOptions(guess_verbosity, handler, _empty_source(None))
-    selection_args: Final[Sequence[str]] = _selection_args(args, completion_current, last_option)
+        return _BaseOptions(guess_verbosity, handler, _empty_source(None), None)
     try:
         with (
             Path(os.devnull).open("w", encoding=locale.getpreferredencoding(do_setlocale=False)) as file_handler,
             redirect_stderr(file_handler),
         ):
-            to_parse: Final[list[str]] = [arg for arg in selection_args if arg not in {"-h", "--help", "--version"}]
+            to_parse: Final[list[str]] = [arg for arg in args if arg not in {"-h", "--help", "--version"}]
             unknown: Final[list[str]] = pre_parser.parse_known_args(to_parse, namespace=selected)[1]
             selectors: Final[tuple[str, str]] = ("config_file", "root_dir")
             selector_after_unknown: Final[bool] = _set_after_unknown(
@@ -113,28 +145,29 @@ def _get_base(args: Sequence[str], completion_current: str | None) -> _BaseOptio
             ) is not None or _selector_in_unknown_cluster(pre_parser, selected, to_parse, unknown, selectors)
     except SystemExit:
         MANAGER.load_plugins(None)
-        return _BaseOptions(guess_verbosity, handler, _empty_source(None))
+        return _BaseOptions(guess_verbosity, handler, _empty_source(None), None)
     if selector_after_unknown:
         MANAGER.load_plugins(None)
-        return _BaseOptions(guess_verbosity, handler, _empty_source(None))
+        return _BaseOptions(guess_verbosity, handler, _empty_source(None), None)
 
-    source, project_known = _discover_or_fallback(selected, args, completing=completing)
+    try:
+        source = discover_source(selected.config_file, selected.root_dir)
+    except HandledError:
+        if not completing and not {"-h", "--help"}.intersection(args):
+            raise
+        source = _empty_source(selected.config_file)
+        project_known = not completing
+    else:
+        project_known = True
     MANAGER.load_plugins(source.path if project_known else None)
-    return _BaseOptions(guess_verbosity, handler, source)
-
-
-def _ends_before_discovery(completion_current: str | None, last_option: str) -> bool:
-    if last_option in {"-c", "--conf", "--root", "-c=", "--conf=", "--root="}:
-        return True
-    if completion_current and "=" in completion_current and completion_current.startswith("-"):
-        return True
-    return bool(completion_current and not completion_current.startswith("-") and last_option)
+    return _BaseOptions(guess_verbosity, handler, source, selected if project_known else None)
 
 
 class _BaseOptions(NamedTuple):
     guess_verbosity: int
     handler: ToxHandler
     source: Source
+    selected: Parsed | None
 
 
 def _empty_source(config_file: Path | None) -> Source:
@@ -144,15 +177,6 @@ def _empty_source(config_file: Path | None) -> Source:
     if config_file is None:
         return ToxIni(Path.cwd() / "tox.ini", content="")
     return ToxIni((config_file if config_file.is_dir() else config_file.parent) / "tox.ini", content="")
-
-
-def _selection_args(args: Sequence[str], completion_current: str | None, last_option: str) -> Sequence[str]:
-    bare_option: Final[bool] = "=" not in last_option and (
-        last_option.startswith("--") or len(last_option.removeprefix("-")) == 1
-    )
-    # The cursor word, if appended, has no attached value. Keep completed options that do.
-    trailing_option: Final[bool] = bare_option or last_option == completion_current == "-"
-    return args[:-1] if trailing_option else args
 
 
 def _set_after_unknown(
@@ -220,19 +244,12 @@ def _path_shaped(text: str, value: Path) -> bool:
     return "/" in text or os.sep in text or str(value) in {".", ".."} or text.endswith((".ini", ".toml", ".cfg"))
 
 
-def _discover_or_fallback(selected: Parsed, args: Sequence[str], *, completing: bool) -> tuple[Source, bool]:
-    try:
-        return discover_source(selected.config_file, selected.root_dir), True
-    except HandledError:
-        if completing:
-            return _empty_source(selected.config_file), False
-        if {"-h", "--help"}.intersection(args):
-            return _empty_source(selected.config_file), True
-        raise
-
-
-def _get_all(args: Sequence[str]) -> tuple[Parsed, dict[str, Callable[[State], int]]]:
+def _get_all(
+    args: Sequence[str], base: _BaseOptions, *, completing: bool
+) -> tuple[Parsed, dict[str, Callable[[State], int]]]:
     tox_parser = _get_parser()
+    if completing:
+        tox_parser.set_defaults(completion_project=(base.source, base.selected))
     try:
         import argcomplete  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
 
