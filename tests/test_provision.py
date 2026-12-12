@@ -516,7 +516,7 @@ def test_provision_before_loading_env_list(
 
     outcome.assert_success()
     assert "will run in automatically provisioned tox" in outcome.out
-    assert f" {safe_path_flag} -m tox" in outcome.out
+    assert f" {safe_path_flag} -m tox --workdir " in outcome.out  # the provisioned tox ignores TOX_WORK_DIR
     assert f"future tox ran {subcommand}" in outcome.out
 
 

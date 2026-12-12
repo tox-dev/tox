@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 _CONVERT: Final[StrConvert] = StrConvert()
 #: environment variables (name and value) already reported as invalid
 WARNED_ENV_VARS: Final[set[tuple[str, str]]] = set()
+#: variables tox injects into the environment of the commands it runs, that also name a CLI option
+_INJECTED: Final[frozenset[str]] = frozenset({"TOX_WORK_DIR"})
 
 
 def get_env_var(
@@ -36,7 +38,7 @@ def get_env_var(
     """
     key_upper = key.upper()
     for environ_key in (f"TOX_{key_upper}", f"TOX{key_upper}"):
-        if environ_key in os.environ:
+        if environ_key in os.environ and not _injected_by_outer_tox(environ_key):
             value = os.environ[environ_key]
             origin = getattr(of_type, "__origin__", of_type.__class__)
             try:
@@ -60,6 +62,12 @@ def get_env_var(
             else:
                 return result, f"env var {environ_key}"
     return None
+
+
+def _injected_by_outer_tox(environ_key: str) -> bool:
+    # tox injects these into the commands of every environment (marked by TOX_ENV_NAME), so a tox run from within an
+    # environment would otherwise, for example, build its environments in the outer run's work directory
+    return environ_key in _INJECTED and "TOX_ENV_NAME" in os.environ
 
 
 __all__ = [

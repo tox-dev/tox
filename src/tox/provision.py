@@ -304,6 +304,8 @@ def _setup_and_execute(tox_env: PythonRun, state: State) -> int:
     args: list[str] = [str(env_python), "-P" if tox_env.base_python.version_info >= (3, 11) else "-I", "-m", "tox"]
     if state.conf.options.is_colored and "--colored" not in state.args:
         args.extend(["--colored", "yes"])
+    # the provisioned tox runs inside an environment, where it ignores the TOX_WORK_DIR tox injects there
+    args.extend(["--workdir", str(tox_env.core["work_dir"])])
     args.extend(state.args)
     outcome = tox_env.execute(cmd=args, stdin=StdinSource.user_only(), show=True, run_id="provision", cwd=Path.cwd())
     return cast("int", outcome.exit_code)
