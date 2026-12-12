@@ -1,0 +1,1 @@
+INI dictionary settings reject an equals sign supplied by a substitution in a key.

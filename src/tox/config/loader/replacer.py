@@ -161,10 +161,13 @@ def replace_for(
     kinds: Final[set[type | UnionType]] = {get_origin(kind) or kind for kind in (of_type, *get_args(of_type))}
     if of_type == list[Command]:
         return replace
+    if dict in kinds:
+        separators = ",\n{}" if EnvList in kinds else "\n"
+        return lambda conf, reference, value, args: _MappingReplacer(
+            conf, reference, conf_args=args, separators=separators
+        ).expand(value)
     if EnvList in kinds:
         return partial(replace_entries, separators=",\n{}")
-    if dict in kinds:
-        return partial(replace_entries, separators="\n")
     if kinds & {list, set}:
         return replace_entries
     return replace
@@ -1420,7 +1423,7 @@ class _EntriesReplacer(Replacer):
         for at, (text, resolved) in enumerate(replaced):
             if not resolved:
                 continue
-            if self._shares_entry(value, at):
+            if self._shares_entry(value, at, self.separators):
                 separators = self.separators
             elif self._within_group(value, at):
                 separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
@@ -1430,14 +1433,15 @@ class _EntriesReplacer(Replacer):
                 msg = "a substitution within an entry cannot add an entry separator"
                 raise ValueError(msg)
 
-    def _shares_entry(self, value: MatchArg, at: int) -> bool:
-        return self._has_text(reversed(value[:at]), -1) or self._has_text(value[at + 1 :], 0)
+    def _shares_entry(self, value: MatchArg, at: int, separators: str) -> bool:
+        return self._has_text(reversed(value[:at]), -1, separators) or self._has_text(value[at + 1 :], 0, separators)
 
-    def _has_text(self, parts: Iterable[str | MatchExpression], side: int) -> bool:
+    @staticmethod
+    def _has_text(parts: Iterable[str | MatchExpression], side: int, separators: str) -> bool:
         for part in parts:
             if isinstance(part, MatchExpression):
                 return True
-            text = re.split(f"[{self.separators}]", part)[side]
+            text = re.split(f"[{separators}]", part)[side]
             if text.strip():
                 return True
             if text != part:
@@ -1474,6 +1478,36 @@ class _EntriesReplacer(Replacer):
         nested: Final[Self] = super()._nested(conf_args)
         nested.separators = self.separators
         return nested
+
+
+class _MappingReplacer(_EntriesReplacer):
+    @override
+    def join_value(self, value: MatchArg) -> str:
+        replaced = self._replace_parts(value)
+        for at, (part, (text, resolved)) in enumerate(zip(value, replaced, strict=True)):
+            if not isinstance(part, MatchExpression) or (not resolved and text == self._literal_match(part)):
+                continue
+            if "\n" in text and self._shares_entry(value, at, "\n"):
+                msg = "a substitution within an entry cannot add an entry separator"
+                raise ValueError(msg)
+            if (
+                "=" in text
+                and not self._has_assignment(reversed(value[:at]), -1)
+                and self._has_assignment(value[at + 1 :], 0)
+            ):
+                msg = "a substitution in a dictionary key cannot add an equals sign"
+                raise ValueError(msg)
+        return HostText.from_parts([text for text, _ in replaced])
+
+    @staticmethod
+    def _has_assignment(parts: Iterable[str | MatchExpression], side: int) -> bool:
+        for part in parts:
+            if isinstance(part, str):
+                if "=" in part.split("\n")[side]:
+                    return True
+                if "\n" in part:
+                    break
+        return False
 
 
 _QUOTE_ARGS_PATTERN: Final[re.Pattern[str]] = re.compile(r"[\s'\"]|\\\\")

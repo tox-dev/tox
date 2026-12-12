@@ -1,0 +1,1 @@
+INI labels reject a line break supplied by a substitution inside a label's environment list.
