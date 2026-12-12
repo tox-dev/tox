@@ -1189,44 +1189,33 @@ def _escape_within_quote(quote: str, text: str) -> str:
     return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
 
 
-class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
-    """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
-
-    :var command_text: the lines as command text, where each requirement is one argument
-
-    """
-
-    __slots__ = ("command_text",)
-    command_text: str
-
-    def __new__(cls, value: str, *, command_text: str) -> Self:
-        result: Final[Self] = super().__new__(cls, value)
-        result.command_text = command_text
-        return result
-
-
 class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values distinct from command text
     """Text of replacement arguments, kept apart from the command text they are part of.
 
     :param entries: the arguments, joined by line breaks in the text
+    :param is_path: whether the setting supplies a single filesystem path
 
     :var entries: the arguments, kept whole when one contains a line break
+    :var is_path: whether to quote the value as a path in a requirement file include
 
     """
 
-    __slots__ = ("entries",)
+    __slots__ = ("entries", "is_path")
     entries: tuple[str, ...]
+    is_path: bool
 
-    def __new__(cls, entries: Sequence[str]) -> Self:
+    def __new__(cls, entries: Sequence[str], *, is_path: bool = False) -> Self:
         """Join the arguments into one text.
 
         :param entries: the arguments
+        :param is_path: whether the setting supplies a single filesystem path
 
         :returns: the text of the arguments
 
         """
         result: Final[Self] = super().__new__(cls, "\n".join(entries))
         result.entries = tuple(entries)
+        result.is_path = is_path
         return result
 
     @property
@@ -1249,14 +1238,20 @@ class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values d
         return Arguments(entries)
 
 
-class PathArgument(Arguments):
-    """A filesystem path supplied by a configuration setting.
+class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
+    """Text of requirement lines, kept with the form an unquoted reference in a command expands to.
 
-    :param entries: the path as a single command argument
+    :var command_text: the lines as command text, where each requirement is one argument
 
     """
 
-    __slots__ = ()
+    __slots__ = ("command_text",)
+    command_text: str
+
+    def __new__(cls, value: str, *, command_text: str) -> Self:
+        result: Final[Self] = super().__new__(cls, value)
+        result.command_text = command_text
+        return result
 
 
 class _RequirementLinesReplacer(Replacer):
@@ -1284,8 +1279,10 @@ class _RequirementLinesReplacer(Replacer):
     def join_value(self, value: MatchArg) -> str:
         parts = list(self(value))
         for at, part in enumerate(parts):
-            if isinstance(part, PathArgument) and (
-                match := _INCLUDE_PATH_START.fullmatch("".join(parts[:at]).rpartition("\n")[2])
+            if (
+                isinstance(part, Arguments)
+                and part.is_path
+                and (match := _INCLUDE_PATH_START.fullmatch("".join(parts[:at]).rpartition("\n")[2]))
             ):
                 path = self._callbacks.protect_host_value(part)
                 if quote := match["quote"]:
@@ -1515,7 +1512,6 @@ __all__ = [
     "MatchError",
     "MatchExpression",
     "MatchRecursionError",
-    "PathArgument",
     "RawText",
     "ReplaceReference",
     "RequirementLineCallbacks",
