@@ -20,7 +20,7 @@ from tox.config.set_env import SetEnv
 from tox.config.types import Command, EnvList
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
-from .replacer import Arguments, RequirementLines, quote_args
+from .replacer import Arguments, HostText, RequirementLines, quote_args
 
 if TYPE_CHECKING:
     from typing_extensions import TypeIs
@@ -68,13 +68,19 @@ def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return
     if isinstance(value, Mapping):
         return "\n".join(f"{stringify(k)[0]}={stringify(v)[0]}" for k, v in value.items()), True
     if isinstance(value, Sequence):
-        return "\n".join(stringify(i)[0] for i in value), True
+        return HostText.from_parts([stringify(i)[0] for i in value], separator="\n"), True
     if isinstance(value, set):
         return "\n".join(sorted(stringify(i)[0] for i in value)), True
     if isinstance(value, EnvList):
         return "\n".join(value.envs), True
     if isinstance(value, Command):
-        return " ".join([*value.raw_args[: len(value.raw_args) - len(value.args)], quote_args(value.args)]), True
+        return HostText.from_parts(
+            [
+                *value.raw_args[: len(value.raw_args) - len(value.args)],
+                HostText.command_argument(quote_args(value.args)),
+            ],
+            separator=" ",
+        ), True
     if isinstance(value, SetEnv):
         return stringify({key: value.load(key) for key in sorted(value)})
     if isinstance(value, (PythonDeps, PythonConstraints)):

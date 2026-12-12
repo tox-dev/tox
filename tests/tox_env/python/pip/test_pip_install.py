@@ -202,6 +202,18 @@ def test_pip_install_command_env_literals(
     assert installer.build_install_cmd(["packaging"]) == ["echo", "{opts}", "{packages}", "packaging", "tail"]
 
 
+def test_pip_install_command_substituted_dash(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROGRAM", "-")
+    outcome = tox_project({
+        "tox.ini": '[base]\ntemplate="{env:PROGRAM}" {opts} {packages} tail\n'
+        "[testenv]\npip_pre=true\ninstall_command={[base]template}"
+    }).run("l")
+    outcome.assert_success()
+    installer = outcome.state.envs["py"].installer
+    assert isinstance(installer, Pip)
+    assert installer.build_install_cmd(["packaging"]) == ["-", "--pre", "packaging", "tail"]
+
+
 def test_pip_install_command_toml_template_reference_keeps_slots(tox_project: ToxProjectCreator) -> None:
     outcome: Final[ToxRunOutcome] = tox_project({
         "tox.toml": """

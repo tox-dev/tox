@@ -81,6 +81,40 @@ def test_str_convert_ok(
 
 
 @pytest.mark.parametrize(
+    ("line", "program", "ignore"),
+    [
+        pytest.param('"-unit-check"', "unit-check", True, id="quoted-literal"),
+        pytest.param('"{env:SUITE}-check"', "-unit-check", False, id="quoted-env"),
+        pytest.param("{env:SUITE}-check", "-unit-check", False, id="unquoted-env"),
+        pytest.param('"{env:DASH}"', "-", False, id="literal-dash"),
+        pytest.param("-{env:SUITE}-check", "-unit-check", True, id="attached-prefix"),
+        pytest.param('- "{env:SUITE}-check"', "-unit-check", True, id="separate-prefix"),
+        pytest.param("{posargs}-check", "-unit-check", False, id="posargs"),
+        pytest.param('"{[base]dynamic}"', '-unit"x"', False, id="nested-env"),
+        pytest.param('"{[base]authored}"', 'unit"x"', True, id="nested-literal"),
+        pytest.param("{{[base]lookup}}", "-unit", False, id="nested-default"),
+        pytest.param('"{{[base]lookup}}"', "-unit", False, id="quoted-nested-default"),
+        pytest.param("{commands_pre}", "unit-check", True, id="registered-prefix"),
+        pytest.param("{[base]commands}", "unit-check", True, id="referenced-prefix"),
+    ],
+)
+def test_command_dash(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, line: str, program: str, ignore: bool
+) -> None:
+    monkeypatch.setenv("SUITE", "-unit")
+    monkeypatch.setenv("DASH", "-")
+    monkeypatch.setenv("LABEL", "unit")
+    project = tox_project({
+        "tox.ini": '[base]\ncommands=-unit-check\ndynamic={env:SUITE}"x"\nauthored=-{env:LABEL}"x"\n'
+        "lookup=missing:{env:SUITE}\n"
+        f"[testenv]\ncommands_pre=-unit-check\ncommands={line}"
+    })
+    state = project.run("c", "-e", "py", "-k", "commands", "--", "-unit").state
+    (command,) = state.conf.get_env("py").get("commands", list[Command])
+    assert (command.args, command.ignore_exit_code) == ([program], ignore)
+
+
+@pytest.mark.parametrize(
     ("raw", "of_type", "exc_type", "msg"),
     [
         pytest.param("a", TypeVar, TypeError, r"a cannot cast to .*typing.TypeVar.*", id="fail_typevar"),
@@ -103,6 +137,7 @@ def test_str_convert_ok(
         pytest.param(
             "-", Command, ValueError, r"attempting to parse '-' into a command failed", id="fail_bare_dash_command"
         ),
+        pytest.param('"-"', Command, ValueError, r"attempting to parse", id="fail_quoted_dash_command"),
         pytest.param(
             "!", Command, ValueError, r"attempting to parse '!' into a command failed", id="fail_bare_bang_command"
         ),

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "bisect",
     "functools",
     "glob",
     "itertools",
+    "operator",
     "pathlib",
     "shlex",
-    "tox.config.types",
 ]
 
 import dataclasses
@@ -19,9 +20,11 @@ import re
 import shlex
 import sys
 from abc import ABC, abstractmethod
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import partial
 from itertools import starmap
+from operator import itemgetter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar, Union, get_args, get_origin
 
@@ -461,10 +464,10 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
 
     @staticmethod
     def _fragment_spans(spans: tuple[tuple[int, int], ...], start: int, stop: int) -> tuple[tuple[int, int], ...]:
+        first = bisect_right(spans, start, key=itemgetter(1))
+        last = bisect_left(spans, stop, key=itemgetter(0))
         return tuple(
-            (max(span_start, start) - start, min(span_end, stop) - start)
-            for span_start, span_end in spans
-            if span_start < stop and span_end > start
+            (max(span_start, start) - start, min(span_end, stop) - start) for span_start, span_end in spans[first:last]
         )
 
     @override
@@ -501,9 +504,32 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
 
         """
         at = self.find(char, start)
-        while at != -1 and any(span_start <= at < span_end for span_start, span_end in self.spans):
+        while at != -1 and self.is_host_at(at):
             at = self.find(char, at + 1)
         return at
+
+    def is_host_at(self, position: int) -> bool:
+        """Check whether a character came from a host value.
+
+        :param position: the character offset
+
+        :returns: whether a host span contains the character
+
+        """
+        index = bisect_right(self.spans, position, key=itemgetter(0))
+        return bool(index) and position < self.spans[index - 1][1]
+
+    @classmethod
+    def command_argument(cls, text: str) -> str:
+        """Keep substituted dashes distinct from exit-code prefixes.
+
+        :param text: the rendered command argument
+
+        :returns: the text with its dashes marked as data
+
+        """
+        spans = tuple((at, at + 1) for at, char in enumerate(text) if char == "-")
+        return cls(text, spans=spans) if spans else str(text)
 
     def protect(self, protector: _HostValueProtector) -> str:
         """Protect the spans of the text that came from the configuration, so they are not replaced again.
@@ -974,6 +1000,10 @@ _WITHIN_PROGRAM_PATTERN: Final[re.Pattern[str]] = re.compile(r"\S\s")
 _ESCAPE_WITHIN_QUOTE_PATTERN: Final[re.Pattern[str]] = re.compile(r'\\(?!\#)|"')
 
 
+class _InstallHostText(HostText, InstallCommandText):
+    __slots__ = ()
+
+
 class _CommandLinesReplacer(Replacer):
     def __init__(
         self,
@@ -1036,9 +1066,17 @@ class _CommandLinesReplacer(Replacer):
                 and (pos_args := load_posargs(self.conf, self.conf_args, program_first=self.program)) is not None
                 else None
             )
-            return [_Replaced(text=replaced, quoted_text=quoted_text)]
+            return [
+                _Replaced(
+                    text=replaced,
+                    quoted_text=quoted_text,
+                    data=flattened_args[0] in {"env", "posargs", "glob"} or isinstance(replaced, Arguments),
+                )
+            ]
         if self.install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
-            unresolved_parts: list[str | _Replaced] = [_Replaced(text=InstallPlaceholder(literal), quoted_text=None)]
+            unresolved_parts: list[str | _Replaced] = [
+                _Replaced(text=InstallPlaceholder(literal), quoted_text=None, data=False)
+            ]
         else:
             unresolved_parts = [_REPLACE_START]
             for at, arg in enumerate(args):
@@ -1119,7 +1157,9 @@ class _CommandLinesReplacer(Replacer):
             list(nested._split_replaced(find_replace_expr(replaced)))  # ruff:ignore[private-member-access]  # own class
         )
         join = nested._join_replaced  # ruff:ignore[private-member-access]  # same class
-        return _Replaced(text=join(nested_parts), quoted_text=join(nested_parts, quoted=True))
+        return _Replaced(
+            text=join(nested_parts), quoted_text=join(nested_parts, quoted=True), data=isinstance(replaced, HostText)
+        )
 
     @override
     def _nested(self, conf_args: ConfigLoadArgs) -> Self:
@@ -1129,29 +1169,32 @@ class _CommandLinesReplacer(Replacer):
 
     def _join_replaced(self, parts: Sequence[str | _Replaced], *, quoted: bool = False) -> str:
         if quoted:
-            return "".join(
-                self._install_fragment(
-                    part,
-                    part.quoted_text if isinstance(part, _Replaced) and part.quoted_text is not None else str(part),
-                )
-                for part in parts
-            )
+            return HostText.from_parts([self._quoted_fragment(part) for part in parts])
         result: Final[list[str]] = []
         quote = ""
         for at, part in enumerate(parts):
             if isinstance(part, _Replaced):
                 text = self._install_fragment(part, self._replaced_text(part, quote, parts, at))
                 if quote:
-                    result.append(_escape_within_quote(quote, text))
+                    result.append(part.dash_origin(_escape_within_quote(quote, text), quoted=True))
                     continue
+                text = part.dash_origin(text)
             else:
                 text = self._install_fragment(part, part)
             if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
                 result.append("\\")
             quote = self._open_quote(quote, text)
             result.append(text)
-        joined = "".join(result)
+        joined = HostText.from_parts(result)
+        if self.install_template and isinstance(joined, HostText):
+            return _InstallHostText(joined, spans=joined.spans)
         return InstallCommandText(joined) if self.install_template else joined
+
+    def _quoted_fragment(self, part: str | _Replaced) -> str:
+        if isinstance(part, str):
+            return self._install_fragment(part, part)
+        text = part.quoted_text if part.quoted_text is not None else part.text
+        return part.dash_origin(self._install_fragment(part, text), quoted=True)
 
     def _install_fragment(self, part: str | _Replaced, text: str) -> str:
         if not self.install_template:
@@ -1197,26 +1240,38 @@ class _CommandLinesReplacer(Replacer):
 class _Replaced:
     text: str
     quoted_text: str | None
+    data: bool
 
     @override
     def __str__(self) -> str:
         return self.text
 
+    def dash_origin(self, text: str, *, quoted: bool = False) -> str:
+        if self.data:
+            return HostText.command_argument(text)
+        source = self.quoted_text if quoted and self.quoted_text is not None else self.text
+        if not isinstance(source, HostText):
+            return text
+        if source == text:
+            return source
+        # Quoting and folding whitespace can move dashes, but keep their order.
+        before = (at for at, char in enumerate(source) if char == "-")
+        after = (at for at, char in enumerate(text) if char == "-")
+        spans = tuple((new, new + 1) for old, new in zip(before, after, strict=True) if source.is_host_at(old))
+        return HostText(text, spans=spans) if spans else text
+
     def reference_default(self, offset: int, *, quote: str) -> _Replaced:
         if (quoted := self.quoted_text) is not None:
             # Shell quoting changes delimiter offsets while keeping their order.
-            quoted = quoted.split(_ARG_DELIMITER, self.text.count(_ARG_DELIMITER, 0, offset))[-1]
-        return _Replaced(
-            text=self.text.after(offset) if isinstance(self.text, Arguments) else quote + self.text[offset:],
-            quoted_text=quoted,
-        )
-
-
-def _escape_within_quote(quote: str, text: str) -> str:
-    if quote == "'":
-        return text.replace("'", "'\"'\"'")
-    # escaped comments are restored before command splitting
-    return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
+            suffix = quoted.split(_ARG_DELIMITER, self.text.count(_ARG_DELIMITER, 0, offset))[-1]
+            quoted = quoted.fragment(len(quoted) - len(suffix)) if isinstance(quoted, HostText) else suffix
+        if isinstance(self.text, Arguments):
+            text: str = self.text.after(offset)
+        elif isinstance(self.text, HostText):
+            text = HostText.from_parts([quote, self.text.fragment(offset)])
+        else:
+            text = quote + self.text[offset:]
+        return _Replaced(text=text, quoted_text=quoted, data=self.data)
 
 
 class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values distinct from command text
@@ -1266,6 +1321,13 @@ class Arguments(str):  # ruff:ignore[subclass-builtin]  # keep argument values d
             offset -= len(entries.pop(0)) + 1
         entries[0] = entries[0][offset:]
         return Arguments(entries)
+
+
+def _escape_within_quote(quote: str, text: str) -> str:
+    if quote == "'":
+        return text.replace("'", "'\"'\"'")
+    # escaped comments are restored before command splitting
+    return _ESCAPE_WITHIN_QUOTE_PATTERN.sub(r"\\\g<0>", text)
 
 
 class RequirementLines(str):  # ruff:ignore[subclass-builtin]  # keep the command form through substitution
