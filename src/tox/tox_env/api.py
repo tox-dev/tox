@@ -183,18 +183,25 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             desc="run on platforms that match this regular expression (empty means any platform)",
         )
 
-        def pass_env_post_process(values: list[str]) -> list[str]:
-            values.extend(self._default_pass_env())
-            result = sorted(dict.fromkeys(values).keys())
+        def validate_pass_env(values: list[str], key: str) -> list[str]:
+            # an environment variable name never holds whitespace, so such an entry matches nothing and hides a
+            # list written without commas - the same trap pass_env already reports
             invalid_chars = set(string.whitespace)
-            if invalid := [v for v in result if any(c in invalid_chars for c in v)]:
+            if invalid := [v for v in values if any(c in invalid_chars for c in v)]:
                 invalid_repr = ", ".join(repr(i) for i in invalid)
                 msg = (
-                    f"pass_env values cannot contain whitespace, use comma to have multiple values in a single line,"
+                    f"{key} values cannot contain whitespace, use comma to have multiple values in a single line,"
                     f" invalid values found {invalid_repr}"
                 )
                 raise Fail(msg)
-            return result
+            return values
+
+        def pass_env_post_process(values: list[str]) -> list[str]:
+            values.extend(self._default_pass_env())
+            return validate_pass_env(sorted(dict.fromkeys(values).keys()), "pass_env")
+
+        def disallow_pass_env_post_process(values: list[str]) -> list[str]:
+            return validate_pass_env(values, "disallow_pass_env")
 
         self.conf.add_config(
             keys=["pass_env", "passenv"],
@@ -208,6 +215,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             of_type=list[str],
             default=[],
             desc="environment variable patterns to exclude after pass_env glob expansion",
+            post_process=disallow_pass_env_post_process,
         )
         self.conf.add_config(
             "parallel_show_output",
