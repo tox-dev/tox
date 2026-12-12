@@ -847,7 +847,9 @@ Base options
     :default: {work_dir}/{env_name}
     :version_added: 1.5
 
-    Directory assigned to the tox environment. tox resolves a relative value against :ref:`tox_root`.
+    Directory assigned to the tox environment. tox resolves a relative value against :ref:`tox_root`. If you move or
+    copy a virtual environment to another directory, tox recreates it on the next run because installed console scripts
+    refer to the interpreter by its absolute path.
 
     tox empties this directory, :ref:`env_tmp_dir` and :ref:`env_log_dir`, so it refuses a symlink or Windows junction at
     any directory leading to one of them: below :ref:`work_dir` for a directory inside the work directory, below
