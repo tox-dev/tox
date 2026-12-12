@@ -281,7 +281,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
 
     @staticmethod
     def _stat_relative(cwd: Path, base: str) -> os.stat_result:  # pragma: win32 no cover
-        directory = os.open(cwd, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | os.O_NONBLOCK)
+        directory = os.open(cwd, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NONBLOCK", 0))
         try:
             return os.stat(base, dir_fd=directory)
         finally:
