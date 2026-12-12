@@ -66,6 +66,8 @@ class PackageToxEnv(ToxEnv, ABC):
 
     """
 
+    _locks_before_setup = True
+
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         self._thread_lock = RLock()
         self._file_lock: BaseFileLock | None = None

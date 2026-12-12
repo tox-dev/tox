@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import stat
 import sys
@@ -8,12 +9,29 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from tox.execute.api import StdinSource
+from tox.execute.local_sub_process import LocalSubProcessExecuteInstance
 from tox.tox_env.api import redact_value
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
+    from tox.execute.api import ExecuteStatus
     from tox.pytest import ToxProject, ToxProjectCreator
+
+
+def test_interrupt_during_process_start(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    env = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("r", "-e", "py", "--notest").state.envs["py"]
+    start = LocalSubProcessExecuteInstance.__enter__
+
+    def interrupt_on_start(instance: LocalSubProcessExecuteInstance) -> ExecuteStatus:
+        status = start(instance)
+        env.interrupt()
+        return status
+
+    mocker.patch.object(LocalSubProcessExecuteInstance, "__enter__", autospec=True, side_effect=interrupt_on_start)
+    outcome = env.execute(["python", "-c", "import time; time.sleep(2)"], stdin=StdinSource.OFF)
+    assert outcome.exit_code not in {None, 0}
 
 
 def test_ensure_temp_dir_exists(tox_project: ToxProjectCreator) -> None:
@@ -214,8 +232,11 @@ def test_redact(key: str, expected: str) -> None:
 def test_info_without_matching_python_section_rebuilds_env(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     env_dir: Final[Path] = project.path / ".tox" / "py"
-    env_dir.mkdir(parents=True)
-    (env_dir / ".tox-info.json").write_text('{"Python": {}}', encoding="utf-8")
+    project.run("r", "-e", "py", "--notest").assert_success()
+    state = env_dir / ".tox-info.json"
+    record = json.loads(state.read_text())
+    record["Python"]["version_info"] = [3, 0, 0, "final", 0]
+    state.write_text(json.dumps(record), encoding="utf-8")
     planted: Final[Path] = env_dir / "planted"
     planted.write_bytes(b"planted")
 

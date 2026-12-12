@@ -42,6 +42,8 @@ from tox.tox_env.python.pip.req.util import reads_as_path
 from tox.util.path import ensure_private_dir, is_junction
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from packaging.specifiers import SpecifierSet
     from python_discovery import MarkerEnvironment
 
@@ -50,7 +52,7 @@ class SubprocessSession:
     """Mimics virtualenv Session interface, runs a bootstrapped virtualenv via subprocess.
 
     :param env_dir: the directory of the virtual environment
-    :param bootstrap_python: the Python used to bootstrap the environment, if any
+    :param bootstrap_python: the bootstrap Python path or a callable that prepares it on demand, if any
     :param env_vars: the environment variables of the subprocess
     :param interpreter: the Python interpreter of the environment, if known
 
@@ -59,7 +61,7 @@ class SubprocessSession:
     def __init__(
         self,
         env_dir: Path,
-        bootstrap_python: Path | None,
+        bootstrap_python: Path | Callable[[], Path] | None,
         env_vars: dict[str, str],
         interpreter: SubprocessPythonInfo | None,
     ) -> None:
@@ -79,10 +81,11 @@ class SubprocessSession:
         if self._bootstrap_python is None:
             msg = "no interpreter discovered"
             raise RuntimeError(msg)
+        bootstrap_python = self._bootstrap_python() if callable(self._bootstrap_python) else self._bootstrap_python
         try:
             result = subprocess.run(
                 [
-                    str(self._bootstrap_python),
+                    str(bootstrap_python),
                     "-I",
                     "-m",
                     "virtualenv",
@@ -261,7 +264,7 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
     :raises tox.tox_env.errors.Fail: when the cache directory is unsafe or virtualenv cannot be installed
 
     """
-    _version_specifier(virtualenv_spec)
+    parse_virtualenv_spec(virtualenv_spec)
     base: Final[Path] = _bootstrap_path(work_dir, virtualenv_spec)
     if not base.parent.resolve().is_relative_to(work_dir.resolve()):
         cache_parent_error: Final[str] = "bootstrap cache directory must stay within work directory"
@@ -271,7 +274,6 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
         return python
 
     lock_path: Final[Path] = base.parent / f"{base.name}.lock"
-    # tox config and provisioning reach here before any environment setup has made the work directory private
     ensure_private_dir(work_dir)
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with FileLock(lock_path):
@@ -293,7 +295,16 @@ def ensure_bootstrap(work_dir: Path, virtualenv_spec: str) -> Path:
         return python
 
 
-def _version_specifier(virtualenv_spec: str) -> SpecifierSet:
+def parse_virtualenv_spec(virtualenv_spec: str) -> SpecifierSet:
+    """Parse the version constraint for the bootstrap.
+
+    :param virtualenv_spec: the configured virtualenv requirement
+
+    :returns: the allowed virtualenv versions
+
+    :raises tox.tox_env.errors.Fail: when the requirement does not name virtualenv with optional version specifiers
+
+    """
     msg = "virtualenv_spec must name virtualenv with optional version specifiers"
     if reads_as_path(virtualenv_spec):
         raise Fail(msg)
@@ -346,7 +357,7 @@ def _has_correct_virtualenv(python: Path, virtualenv_spec: str) -> bool:
         return False
     if result.returncode != 0:
         return False
-    specifier = _version_specifier(virtualenv_spec)
+    specifier = parse_virtualenv_spec(virtualenv_spec)
     return result.stdout.strip() in specifier if specifier else True
 
 
@@ -377,5 +388,6 @@ __all__ = [
     "SubprocessPythonInfo",
     "SubprocessSession",
     "ensure_bootstrap",
+    "parse_virtualenv_spec",
     "probe_python",
 ]

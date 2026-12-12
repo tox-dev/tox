@@ -188,6 +188,16 @@ def test_config_skip_missing_interpreters(
     assert (result.code == 0) is expected
 
 
+def test_missing_interpreter_skips_again_on_next_run(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[tox]\nenvlist=py4,py\nskip_missing_interpreters=true\n[testenv]\npackage=skip"})
+    project.run("r", "--notest").assert_success()
+
+    result = project.run("r", "--notest")
+
+    result.assert_success()
+    assert "py4: skipped because could not find python interpreter" in result.out
+
+
 def test_skip_missing_interpreters_default_is_false(tox_project: ToxProjectCreator) -> None:
     result = tox_project({"tox.toml": 'env_list = ["py4"]'}).run()
     assert result.code == 1

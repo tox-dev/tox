@@ -115,12 +115,6 @@ class RunToxEnv(ToxEnv, ABC):
             desc="commands to run before the environment is removed during recreation (e.g. cache cleanup)",
         )
         add_change_dir_conf(self.conf, self.core)
-        self.conf.add_config(
-            keys=["args_are_paths"],
-            of_type=bool,
-            default=True,
-            desc="if True rewrite relative posargs paths from cwd to change_dir",
-        )
         add_ignore_errors_conf(self.conf)
         self.conf.add_config(
             keys=["commands_retry"],
@@ -251,6 +245,8 @@ class RunToxEnv(ToxEnv, ABC):
             for pkg_env in self.package_envs:
                 if pkg_env.conf.get("recreate", bool):
                     with pkg_env.display_context(suspend=self._has_display_suspended):
+                        if not self.options.recreate:
+                            pkg_env._check_env_record()  # ruff:ignore[private-member-access]  # shared cleanup contract
                         pkg_env._clean()  # ruff:ignore[private-member-access]  # internal access
 
     def _run_recreate_commands(self) -> None:

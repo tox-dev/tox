@@ -249,8 +249,9 @@ Dependency change detection
 tox discovers package dependency changes (via :PEP:`621` or :PEP:`517`
 ``prepare_metadata_for_build_wheel``/``build_wheel`` metadata). When new dependencies are added they are installed on
 the next run. When a dependency is removed the entire environment is automatically recreated. This also works for
-``requirements`` files within :ref:`deps`. In most cases you should never need to use the ``--recreate`` flag -- tox
-detects changes and applies them automatically.
+``requirements`` files within :ref:`deps`. Turning :ref:`pip_pre` on or off also recreates the environment, as pip would
+otherwise keep the versions it already installed. In most cases you should never need to use the ``--recreate`` flag --
+tox detects changes and applies them automatically.
 
 .. _pylock-explanation:
 
@@ -785,7 +786,7 @@ can. To stay conservative it only downgrades when *every* ``base_python`` candid
 resolve to a creatable interpreter and no bootstrap is needed.
 
 The :ref:`virtualenv_spec` setting (whether derived or set explicitly) resolves this by decoupling the virtualenv used
-for environment creation from the one tox imports. When non-empty, tox:
+for environment creation from the one tox imports. When tox creates an environment with a non-empty spec, it:
 
 1. Creates a bootstrap venv using the stdlib ``venv`` module.
 2. Installs the specified virtualenv version into that bootstrap venv via pip.

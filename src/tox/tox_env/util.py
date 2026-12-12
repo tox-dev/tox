@@ -35,6 +35,12 @@ def add_change_dir_conf(config: EnvConfigSet, core: CoreConfigSet) -> None:
         desc="change to this working directory when executing the test command",
         post_process=_post_process_change_dir,
     )
+    config.add_config(
+        keys=["args_are_paths"],
+        of_type=bool,
+        default=True,
+        desc="if True rewrite relative posargs paths from cwd to change_dir",
+    )
 
 
 def add_commands_conf(config: EnvConfigSet) -> None:

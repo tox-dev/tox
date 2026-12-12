@@ -1,0 +1,2 @@
+Keep positional paths relative to the project root in dependencies and environment file names. The default PEP 723
+script command and external package build commands now rewrite positional paths for their working directory.
