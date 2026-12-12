@@ -16,8 +16,6 @@ from tox.tox_env.api import redact_value
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
 
-    from pytest_mock import MockerFixture
-
     from tox.execute.api import ExecuteStatus
     from tox.pytest import ToxProject, ToxProjectCreator
 
