@@ -4,6 +4,7 @@ __lazy_modules__ = [
     "argparse",
     "shlex",
     "tox.config.loader.replacer",
+    "tox.util.redact",
 ]
 
 import re
@@ -15,6 +16,7 @@ from typing import TYPE_CHECKING, Final, cast
 from packaging.requirements import Requirement
 
 from tox.config.loader.replacer import HostText
+from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
 from .req.file import (
@@ -383,7 +385,8 @@ class PythonDeps(_PythonRequirementsFile):
         for illegal_option in ("hash", "config_settings"):
             if req.options.get(illegal_option):
                 option: str = illegal_option.replace("_", "-")
-                msg = f"Cannot use --{option} in deps list, it must be in requirements file. ({req})"
+                entry = redact_argv([self.redact(str(req))])[0]
+                msg = f"Cannot use --{option} in deps list, it must be in requirements file. ({entry})"
                 raise ValueError(msg)
 
 
@@ -427,7 +430,8 @@ class PythonConstraints(_PythonRequirementsFile):
     @override
     def _validate_requirement(self, req: ParsedRequirement) -> None:
         if req.options:
-            msg = f"Cannot provide options in constraints list, only paths or URL can be provided. ({req})"
+            entry = redact_argv([self.redact(str(req))])[0]
+            msg = f"Cannot provide options in constraints list, only paths or URL can be provided. ({entry})"
             raise ValueError(msg)
 
 
