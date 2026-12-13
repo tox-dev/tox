@@ -11,6 +11,7 @@ __lazy_modules__ = [
 ]
 
 import tomllib
+from dataclasses import dataclass
 from itertools import product
 from typing import TYPE_CHECKING, Any, Final, cast
 
@@ -28,7 +29,7 @@ from tox.util.typing_compat import override
 from .api import Source
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable, Iterator, KeysView
     from pathlib import Path
 
     from tox.config.loader.api import Loader, OverrideMap
@@ -181,17 +182,16 @@ class TomlPyProject(Source):
             msg = f"{self._Section.ENV_BASE} must be a table"
             raise HandledError(msg)
         try:
-            self._env_base_generated, self._env_base_labels = _build_env_base_map(env_base)
-            self._factor_labels: Final[dict[str, FactorGroup]] = {
-                name: group for labels in self._env_base_labels.values() for name, group in labels.items()
-            }
-            self._env_list_labels: Final[dict[str, FactorGroup]] = _extract_env_list_labels(
-                self._our_content.get("env_list")
-            )
+            self._env_base_map: Final[_EnvBaseMap] = _build_env_base_map(env_base)
+            self._load_env_list_labels(self._our_content.get("env_list"))
         except TypeError as exc:
             raise HandledError(str(exc)) from exc
-        self._factor_labels.update(self._env_list_labels)
         super().__init__(path)
+
+    def _load_env_list_labels(self, env_list_raw: TomlTypes) -> None:
+        self._env_list_map = _extract_env_list_labels(env_list_raw)
+        self._named_labels = self._env_base_map.named_labels | self._env_list_map.named_labels
+        self._factor_labels = self._env_base_map.all_labels | self._env_list_map.all_labels
 
     @override
     def get_core_section(self) -> Section:
@@ -205,8 +205,13 @@ class TomlPyProject(Source):
         :returns: the factor labels
 
         """
-        if env_name in self._env_base_generated:
-            return {**self._env_list_labels, **self._env_base_labels[self._env_base_generated[env_name]]}
+        if env_name in self._env_base_map.generated:
+            return {
+                **self._env_list_map.named_labels,
+                **self._env_base_map.labels[self._env_base_map.generated[env_name]],
+            }
+        if env_name in self._env_list_map.generated:
+            return {**self._named_labels, **self._env_list_map.generated[env_name]}
         return self._factor_labels
 
     @override
@@ -236,19 +241,22 @@ class TomlPyProject(Source):
             unused_exclude = {sec.ENV, sec.ENV_BASE, sec.RUN_ENV_BASE, sec.PKG_ENV_BASE}
         elif is_env_base:
             unused_exclude = {"factors"}
-        return TomlLoader(
+        loader = TomlLoader(
             section=section,
             overrides=override_map.get(section.key, []),
             content=current,
             root_content=self._content,
             unused_exclude=unused_exclude,
         )
+        if is_core:
+            loader.on_env_list = self._load_env_list_labels
+        return loader
 
     @override
     def envs(self, core_conf: CoreConfigSet) -> Iterator[str]:
         yield from core_conf.get("env_list", EnvList)
         yield from [section.name for section in self.sections()]
-        yield from self._env_base_generated
+        yield from self._env_base_map.generated
 
     @override
     def sections(self) -> Iterator[Section]:
@@ -274,7 +282,7 @@ class TomlPyProject(Source):
 
     @override
     def get_tox_env_section(self, item: str) -> tuple[Section, list[str], list[str]]:
-        if base_name := self._env_base_generated.get(item):
+        if base_name := self._env_base_map.generated.get(item):
             return (
                 self._Section.test_env(item),
                 [self._Section.env_base_prefix() + self._Section.SEP + base_name, self._Section.run_env_base()],
@@ -287,11 +295,11 @@ class TomlPyProject(Source):
         )
 
 
-def _build_env_base_map(
-    env_base_content: dict[str, TomlTypes],
-) -> tuple[dict[str, str], dict[str, dict[str, FactorGroup]]]:
+def _build_env_base_map(env_base_content: dict[str, TomlTypes]) -> _EnvBaseMap:
     result: Final[dict[str, str]] = {}
-    all_labels: Final[dict[str, dict[str, FactorGroup]]] = {}
+    per_base_labels: Final[dict[str, dict[str, FactorGroup]]] = {}
+    named_labels: Final[dict[str, FactorGroup]] = {}
+    all_labels: Final[dict[str, FactorGroup]] = {}
     for base_name, config in env_base_content.items():
         if not isinstance(config, dict):
             msg = f"env_base.{base_name} must be a table"
@@ -303,23 +311,43 @@ def _build_env_base_map(
         if not isinstance(factors_raw, list):
             msg = f"env_base.{base_name}.factors must be a list, got {type(factors_raw).__name__}"
             raise HandledError(msg)
-        base_labels: dict[str, FactorGroup] = {}
-        all_labels[base_name] = base_labels
         if factors_raw and isinstance(factors_raw[0], list | dict):
-            groups: list[FactorGroup] = []
-            for idx, raw_group in enumerate(factors_raw):
-                values = expand_factor_group(raw_group)
-                group = FactorGroup(values=values, default=extract_default(raw_group, values))
-                groups.append(group)
-                base_labels[str(idx)] = group
-                if (label := extract_label(raw_group)) is not None:
-                    base_labels[label] = group
-            names = [_record_combo(groups, combo, prefix=base_name) for combo in product(*(g.values for g in groups))]
+            built = _build_factor_groups(factors_raw)
+            per_base_labels[base_name] = built.labels
+            names = [
+                _record_combo(built.groups, combo, prefix=base_name)
+                for combo in product(*(group.values for group in built.groups))
+            ]
+            named_labels.update(built.named)
+            all_labels.update(built.labels)
         else:
+            per_base_labels[base_name] = {}
             names = [f"{base_name}-{f}" for f in factors_raw]
         for name in names:
             result[name] = base_name
-    return result, all_labels
+    return _EnvBaseMap(generated=result, labels=per_base_labels, named_labels=named_labels, all_labels=all_labels)
+
+
+def _build_factor_groups(raw_groups: list[TomlTypes]) -> _FactorGroups:
+    groups: list[FactorGroup] = []
+    labels: dict[str, FactorGroup] = {}
+    named: dict[str, FactorGroup] = {}
+    for idx, raw_group in enumerate(raw_groups):
+        values = expand_factor_group(raw_group)
+        group = FactorGroup(values=values, default=extract_default(raw_group, values))
+        groups.append(group)
+        labels[str(idx)] = group
+        if (label := extract_label(raw_group)) is not None:
+            labels[label] = group
+            named[label] = group
+    return _FactorGroups(groups=groups, labels=labels, named=named)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _FactorGroups:
+    groups: list[FactorGroup]
+    labels: dict[str, FactorGroup]
+    named: dict[str, FactorGroup]
 
 
 def _record_combo(groups: list[FactorGroup], combo: tuple[str, ...], *, prefix: str | None) -> str:
@@ -330,31 +358,77 @@ def _record_combo(groups: list[FactorGroup], combo: tuple[str, ...], *, prefix: 
     return name
 
 
-def _extract_env_list_labels(env_list_raw: TomlTypes) -> dict[str, FactorGroup]:
-    if not isinstance(env_list_raw, list):
-        return {}
-    labels: dict[str, FactorGroup] = {}
-    for item in env_list_raw:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _EnvBaseMap:
+    generated: dict[str, str]
+    labels: dict[str, dict[str, FactorGroup]]
+    named_labels: dict[str, FactorGroup]
+    all_labels: dict[str, FactorGroup]
+
+
+def _extract_env_list_labels(env_list_raw: TomlTypes) -> _EnvListLabels:
+    generated: dict[str, dict[str, FactorGroup]] = {}
+    excluded: dict[str, dict[str, FactorGroup]] = {}
+    by_label: dict[str, list[tuple[FactorGroup, set[str]]]] = {}
+    named: set[str] = set()
+    for built, exclude in _env_list_entries(env_list_raw):
+        for combo in product(*(group.values for group in built.groups)):
+            name = _record_combo(built.groups, combo, prefix=None)
+            (excluded if name in exclude else generated)[name] = built.labels
+        named.update(built.named)
+        for label, group in built.labels.items():
+            by_label.setdefault(label, []).append((group, exclude))
+    all_labels = {label: _merge_groups(groups, generated.keys()) for label, groups in by_label.items()}
+    # Explicit selection can still use an excluded combination when no other entry generated it.
+    return _EnvListLabels(
+        generated=excluded | generated,
+        named_labels={label: all_labels[label] for label in named},
+        all_labels=all_labels,
+    )
+
+
+def _env_list_entries(env_list_raw: TomlTypes) -> Iterator[tuple[_FactorGroups, set[str]]]:
+    for item in env_list_raw if isinstance(env_list_raw, list) else ():
         if not isinstance(item, dict):
             continue
         if "product" in item:
             raw_groups = item["product"]
-            if not isinstance(raw_groups, list):
+            if not isinstance(raw_groups, list) or not raw_groups:
                 continue
-            groups: list[FactorGroup] = []
-            for idx, raw_group in enumerate(raw_groups):
-                values = expand_factor_group(raw_group)
-                group = FactorGroup(values=values, default=extract_default(raw_group, values))
-                groups.append(group)
-                labels[str(idx)] = group
-                if (label := extract_label(raw_group)) is not None:
-                    labels[label] = group
-            for combo in product(*(group.values for group in groups)):
-                _record_combo(groups, combo, prefix=None)
+            # Exclusions can be references. The loader validates them after substitution.
+            raw_exclude = item.get("exclude")
+            exclude = (
+                {entry for entry in raw_exclude if isinstance(entry, str)} if isinstance(raw_exclude, list) else set()
+            )
+            yield _build_factor_groups(raw_groups), exclude
         elif (label := extract_label(item)) is not None:
             values = expand_factor_group(item)
-            labels[label] = FactorGroup(values=values, default=extract_default(item, values))
-    return labels
+            group = FactorGroup(values=values, default=extract_default(item, values))
+            labels = {label: group}
+            yield _FactorGroups(groups=[group], labels=labels, named=labels), set()
+
+
+def _merge_groups(groups: list[tuple[FactorGroup, set[str]]], generated: KeysView[str]) -> FactorGroup:
+    if len(groups) == 1 and generated.isdisjoint(groups[0][1]):
+        return groups[0][0]
+    values: dict[str, None] = {}
+    env_values: dict[str, str] = {}
+    default = None
+    for group, exclude in groups:
+        values.update(dict.fromkeys(group.values))
+        env_values.update(
+            (name, value) for name, value in group.env_values.items() if name not in exclude or name not in generated
+        )
+        if group.default is not None:
+            default = group.default
+    return FactorGroup(values=list(values), default=default, env_values=env_values)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _EnvListLabels:
+    generated: dict[str, dict[str, FactorGroup]]
+    named_labels: dict[str, FactorGroup]
+    all_labels: dict[str, FactorGroup]
 
 
 __all__ = [
