@@ -137,6 +137,10 @@ def test_redact_argv_does_not_mask_space_separated_value() -> None:
         pytest.param("badoverride;--password=hunter2", "badoverride;--password=*******", id="semicolon-delimiter"),
         pytest.param("--password=hun;ter2", "--password=********", id="semicolon-value"),
         pytest.param("--password;extra=foo", "--password;extra=***", id="semicolon-flag-name"),
+        pytest.param("--qa 2-token=abc", "--qa 2-token=***", id="space-in-name"),
+        pytest.param("--it's-token=abc", "--it's-token=***", id="apostrophe-in-name"),
+        pytest.param('--qa"2-token=abc', '--qa"2-token=***', id="quote-in-name"),
+        pytest.param("--key\tname=abc", "--key\tname=***", id="tab-in-name"),
         pytest.param(
             "--args=--stage=prod,--api-token=abc", "--args=--stage=prod,--api-token=***", id="comma-after-flag"
         ),

@@ -43,9 +43,9 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
 # Compile once for command logging; broken quotes, list separators, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
-    (?<! [^\s'"=] | [\r\n] )          # the start of a run of flag name characters, so each run is scanned once
-    (?= (?: [^\s'"=] | [\r\n] )* = )  # that ends in an equals sign, or holds no flag
-    (?: [^\s'"=] | [\r\n] )*?         # the part of the run before the flag
+    (?<! [^=] )                   # scan each span between equals signs once
+    (?= [^=]* = )                 # avoid retrying every dash when there is no equals sign
+    [^=]*?                        # the part before the first flag
     (?P<flag>
         (?:
             (?<! [\w\-/] )        # not inside a word, after a dash, or in a URL path segment
@@ -56,7 +56,7 @@ _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
             | (?<= \\u (?: 1680 | 200[0-9a] | 202[89f] | 205f | 3000 ) )
         )
         -                         # the dash that starts the flag
-        (?: [^\s'"=] | [\r\n] )*  # the flag name, which may span line breaks in a fused token
+        [^=]*                     # a single argument can contain quotes and spaces
         =                         # the equals sign that ends the flag
     )
     """,
