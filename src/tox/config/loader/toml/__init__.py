@@ -133,7 +133,7 @@ class TomlLoader(Loader[TomlTypes]):
             if isinstance(current, dict):
                 current = current[key]
             else:
-                msg = f"Failed to load key {key} as not dictionary {current!r}"
+                msg = f"Cannot load key {key} from {type(current).__name__} (expected a table)"
                 logging.warning(msg)
                 raise KeyError(msg)
         return current
