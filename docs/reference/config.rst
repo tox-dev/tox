@@ -281,6 +281,10 @@ For ``task-oci-pw``, the description resolves to ``Run oci on pw``. Labeled dict
     [env_run_base]
     description = "Sync {factor:ecosystem} to {factor:target}"
 
+Each ``product`` numbers its own groups from zero. If several products use the same label, tox takes its value from the
+product that generated the environment. An excluded combination only supplies values when you select it explicitly and
+no other product generated that environment.
+
 **Defaults** -- ``{factor:label:fallback}`` uses ``fallback`` when the label is unknown, following the same convention
 as ``{env:VAR:default}``.
 

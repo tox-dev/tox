@@ -358,17 +358,16 @@ def test_config_in_toml_env_list_multiple_products_named_labels(tox_project: Tox
             description = "{factor:0:none} ({factor:py}) on {factor:1:none} ({factor:django})"
         """),
     })
-    outcome: Final[ToxRunOutcome] = project.run("c", "-e", "py311-django42,py313-django52", "-k", "description")
+    outcome: Final[ToxRunOutcome] = project.run(
+        "c", "-e", "py311-django42,py313-django52,py311-django52", "-k", "description"
+    )
     outcome.assert_success()
     outcome.assert_out_err(
         "[testenv:py311-django42]\ndescription = py311 (py311) on django42 (django42)\n\n"
-        "[testenv:py313-django52]\ndescription = py313 (py313) on django52 (django52)\n",
+        "[testenv:py313-django52]\ndescription = py313 (py313) on django52 (django52)\n\n"
+        "[testenv:py311-django52]\ndescription = py311 (py311) on django52 (django52)\n",
         "",
     )
-
-    adhoc: Final[ToxRunOutcome] = project.run("c", "-e", "py311-django52", "-k", "description")
-    adhoc.assert_success()
-    adhoc.assert_out_err("[testenv:py311-django52]\ndescription = py311 (py311) on django52 (django52)\n", "")
 
 
 def test_config_in_toml_env_list_outside_env_positional_default_and_override(
@@ -402,24 +401,22 @@ def test_config_in_toml_env_list_outside_env_positional_default_and_override(
 
 
 @pytest.mark.parametrize(
-    ("env_list", "expected_lint"),
+    "env_list",
     [
         pytest.param(
             '{ product = [{ py = { values = ["py311", "py312"], default = "py312" } }, ["django42"]] },'
             ' { py = ["py313"] }',
-            "py312",
             id="product-then-bare",
         ),
         pytest.param(
             '{ py = ["py313"] },'
             ' { product = [{ py = { values = ["py311", "py312"], default = "py312" } }, ["django42"]] }',
-            "py312",
             id="bare-then-product",
         ),
     ],
 )
 def test_config_in_toml_env_list_product_and_bare_labeled_dict_share_label(
-    tox_project: ToxProjectCreator, env_list: str, expected_lint: str
+    tox_project: ToxProjectCreator, env_list: str
 ) -> None:
     project: Final[ToxProject] = tox_project({
         "tox.toml": textwrap.dedent(f"""\
@@ -436,7 +433,7 @@ def test_config_in_toml_env_list_product_and_bare_labeled_dict_share_label(
     outcome.assert_out_err(
         "[testenv:py311-django42]\ndescription = Python py311\n\n"
         "[testenv:py313]\ndescription = Python py313\n\n"
-        f"[testenv:lint]\ndescription = Python {expected_lint}\n",
+        "[testenv:lint]\ndescription = Python py312\n",
         "",
     )
 
@@ -463,21 +460,27 @@ def test_config_in_toml_env_list_duplicate_precedence_last_wins(tox_project: Tox
         "",
     )
 
+
+@pytest.mark.parametrize(
+    ("exclude", "expected"),
+    [pytest.param("[]", "a-b", id="included"), pytest.param('["a-b-c"]', "a", id="excluded")],
+)
+def test_env_list_repeated_label_outside_product(tox_project: ToxProjectCreator, exclude: str, expected: str) -> None:
     merged_env_values: Final[ToxProject] = tox_project({
         "tox.toml": textwrap.dedent("""\
             env_list = [
                 { product = [{ first = ["a"] }, { second = ["b-c"] }] },
-                { product = [{ first = ["a-b"] }, { third = ["c"] }] },
+                { product = [{ first = ["a-b"] }, { third = ["c"] }], exclude = EXCLUDE },
                 { product = [["a-b"], ["c"]] },
             ]
 
             [env_run_base]
             description = "0={factor:0} 1={factor:1} first={factor:first}"
-        """),
+        """).replace("EXCLUDE", exclude),
     })
     merged_outcome: Final[ToxRunOutcome] = merged_env_values.run("c", "-e", "a-b-c", "-k", "description")
     merged_outcome.assert_success()
-    merged_outcome.assert_out_err("[testenv:a-b-c]\ndescription = 0=a-b 1=c first=a-b\n", "")
+    merged_outcome.assert_out_err(f"[testenv:a-b-c]\ndescription = 0=a-b 1=c first={expected}\n", "")
 
 
 @pytest.mark.parametrize(
@@ -522,6 +525,8 @@ def test_config_in_toml_env_list_product_excluded_env_preserves_factors_when_sel
         "tox.toml": textwrap.dedent("""\
             env_list = [
                 { product = [{ source = ["a", "b"] }, { target = ["a", "b"] }], exclude = ["b-a"] },
+                { product = [["b"], ["a"]], exclude = ["b-a"] },
+                { source = ["c"] },
             ]
 
             [env_run_base]
@@ -534,21 +539,6 @@ def test_config_in_toml_env_list_product_excluded_env_preserves_factors_when_sel
 
 
 def test_config_in_toml_env_list_product_exclude_ref_substitution(tox_project: ToxProjectCreator) -> None:
-    basic: Final[ToxProject] = tox_project({
-        "tox.toml": textwrap.dedent("""\
-            env_list = [
-                { product = [["a", "b"], ["1", "2"]], exclude = { replace = "ref", of = ["vars", "skip"] } },
-            ]
-
-            [vars]
-            skip = ["b-2"]
-        """),
-    })
-    basic_outcome: Final[ToxRunOutcome] = basic.run("l")
-    basic_outcome.assert_success()
-    assert "a-1" in basic_outcome.out
-    assert "b-2" not in basic_outcome.out
-
     skip_ref = '{ replace = "ref", of = ["vars", "skip"] }'
     overlapping: Final[ToxProject] = tox_project({
         "tox.toml": textwrap.dedent(f"""\
@@ -626,7 +616,7 @@ def test_config_in_toml_env_list_multiple_products_shared_values_by_position(tox
     )
 
 
-def test_config_in_toml_env_base_does_not_leak_env_list_positional_labels(tox_project: ToxProjectCreator) -> None:
+def test_env_list_and_env_base_share_named_labels(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({
         "tox.toml": textwrap.dedent("""\
             env_list = [
@@ -649,6 +639,8 @@ def test_config_in_toml_env_base_does_not_leak_env_list_positional_labels(tox_pr
         "",
     )
 
+
+def test_env_list_positions_stay_out_of_shorter_base(tox_project: ToxProjectCreator) -> None:
     narrow: Final[ToxProject] = tox_project({
         "tox.toml": textwrap.dedent("""\
             env_list = [
@@ -663,3 +655,19 @@ def test_config_in_toml_env_base_does_not_leak_env_list_positional_labels(tox_pr
     narrow_outcome: Final[ToxRunOutcome] = narrow.run("c", "-e", "task-oci", "-k", "description")
     narrow_outcome.assert_success()
     narrow_outcome.assert_out_err("[testenv:task-oci]\ndescription = 0=oci 1=none stack=oci\n", "")
+
+
+def test_envlist_alias_resolves_product_reference(tox_project: ToxProjectCreator) -> None:
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": """
+            envlist = [{ product = [{ replace = "ref", of = ["vars", "group"] }, ["ci"]] }]
+
+            [vars]
+            group = ["py311", "py312"]
+
+            [env_run_base]
+            description = "{factor:0} {factor:1}"
+        """,
+    }).run("c", "-e", "py311-ci", "-k", "description")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py311-ci]\ndescription = py311 ci\n", "")
