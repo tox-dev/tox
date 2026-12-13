@@ -19,7 +19,7 @@ from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
 
 class StdinSource(Enum):
@@ -84,6 +84,7 @@ class ExecuteRequest:
         allow: list[str] | None = None,
         *,
         capture: bool = False,
+        redactors: Sequence[Callable[[str], str]] = (),
     ) -> None:
         """Create a new execution request.
 
@@ -94,6 +95,7 @@ class ExecuteRequest:
         :param run_id: an id to identify this run
         :param allow: executable allowlist, or ``None`` to allow any command
         :param capture: capture output even when no-capture mode is enabled
+        :param redactors: additional length-preserving masks for displayed arguments
 
         :raises ValueError: if the command is empty
 
@@ -107,14 +109,32 @@ class ExecuteRequest:
         self.stdin = stdin  #: the type of standard input interaction allowed
         self.run_id = run_id  #: an id to identify this run
         self.capture = capture
+        self._redactors = redactors
         if allow is not None and "*" in allow:
             allow = None  # if we allow everything we can just disable the check
         self.allow = allow
 
     @override
     def __repr__(self) -> str:
-        cmd: Final[list[str]] = redact_argv(self.cmd)
+        cmd: Final[list[str]] = self.redact_command(self.cmd)
         return f"{self.__class__.__name__}(cmd={cmd!r}, cwd={self.cwd!r}, env=..., stdin={self.stdin!r})"
+
+    def redact_command(self, cmd: Sequence[str]) -> list[str]:
+        """Mask the requested or resolved command for display.
+
+        :param cmd: the command and its arguments
+
+        :returns: the arguments with secrets masked
+
+        """
+        masked = redact_argv(cmd)
+        for redact in self._redactors:
+            for index, arg in enumerate(cmd):
+                # Apply masks independently so a partial match cannot hide a longer one.
+                if (display := redact(arg)) != arg:
+                    pairs = zip(masked[index], display, strict=True)
+                    masked[index] = "".join(left if left == right else "*" for left, right in pairs)
+        return masked
 
     @property
     def shell_cmd(self) -> str:
@@ -130,7 +150,7 @@ class ExecuteRequest:
             exe = program
         cmd = [exe, *self.cmd[1:]]
         if redact:
-            cmd = redact_argv(cmd)
+            cmd = self.redact_command(cmd)
         return shell_cmd(cmd)
 
     @property

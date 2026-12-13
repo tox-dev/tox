@@ -539,6 +539,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         executor: Execute | None = None,
         *,
         capture: bool = False,
+        redactors: Sequence[Callable[[str], str]] = (),
     ) -> Outcome:
         """Execute a command and wait for its outcome.
 
@@ -549,6 +550,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         :param run_id: label for command logs
         :param executor: executor override, or ``None`` for this environment's executor
         :param capture: capture output even in no-capture mode
+        :param redactors: additional length-preserving masks for displayed arguments
 
         :returns: completed command outcome
 
@@ -557,7 +559,9 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         :raises RuntimeError: when the execution produced no outcome
 
         """
-        with self.execute_async(cmd, stdin, show, cwd, run_id, executor, capture=capture) as status:
+        with self.execute_async(
+            cmd, stdin, show, cwd, run_id, executor, capture=capture, redactors=redactors
+        ) as status:
             while status.wait() is None:
                 pass  # pragma: no cover  # untested error path
         if status.outcome is None:  # pragma: no cover # this should not happen
@@ -575,6 +579,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         executor: Execute | None = None,
         *,
         capture: bool = False,
+        redactors: Sequence[Callable[[str], str]] = (),
     ) -> Generator[ExecuteStatus, None, None]:
         """Run a command while exposing its execution status.
 
@@ -585,6 +590,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         :param run_id: label for command logs
         :param executor: executor override, or ``None`` for this environment's executor
         :param capture: capture output even in no-capture mode
+        :param redactors: additional length-preserving masks for displayed arguments
 
         :raises SystemExit: if execution was interrupted
         :raises ValueError: if the command is empty
@@ -600,7 +606,14 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         if show is None:
             show = self.options.verbosity > 3  # ruff:ignore[magic-value-comparison]  # fixed protocol value
         request = ExecuteRequest(
-            cmd, cwd, self.environment_variables, stdin, run_id, allow=self._allow_externals, capture=capture
+            cmd,
+            cwd,
+            self.environment_variables,
+            stdin,
+            run_id,
+            allow=self._allow_externals,
+            capture=capture,
+            redactors=redactors,
         )
         if request.cwd == _CWD:
             repr_cwd = ""

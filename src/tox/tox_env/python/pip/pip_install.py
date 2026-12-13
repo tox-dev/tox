@@ -288,7 +288,7 @@ class Pip(PythonInstallerListDependencies):
                     self._recreate_if_pip_pre_changed(old)
                 if args := arguments.as_root_args:  # pragma: no branch  # other outcome untested
                     args.extend(self.constraints.as_root_args)
-                    self._execute_installer(args, of_type)
+                    self._execute_installer(args, of_type, redactors=(arguments.redact, self.constraints.redact))
                     self._write_combined_constraints(arguments)
 
     @property
@@ -380,14 +380,18 @@ class Pip(PythonInstallerListDependencies):
             msg = "pip_pre changed"
             raise Recreate(msg)
 
-    def _execute_installer(self, deps: Sequence[str], of_type: str) -> None:
+    def _execute_installer(
+        self, deps: Sequence[str], of_type: str, *, redactors: Sequence[Callable[[str], str]] = ()
+    ) -> None:
         if of_type == "package_deps" and self.constrain_package_deps and not self._has_constraints:
             constraints_file = self.constraints_file()
             if constraints_file.exists():
                 self._reject_pip_expansion(constraints_file)
                 deps = [*deps, f"-c{constraints_file}"]
 
-        outcome = self._env.execute(self.build_install_cmd(deps), stdin=StdinSource.OFF, run_id=f"install_{of_type}")
+        outcome = self._env.execute(
+            self.build_install_cmd(deps), stdin=StdinSource.OFF, run_id=f"install_{of_type}", redactors=redactors
+        )
         outcome.assert_success()
 
         if (
@@ -579,7 +583,7 @@ class Pip(PythonInstallerListDependencies):
         # other outcome untested
         if new_deps := sorted(set(req) - set(old_req)) or list(req):  # pragma: no branch
             new_deps.extend(self.constraints.as_root_args)
-            self._execute_installer(new_deps, req_of_type)
+            self._execute_installer(new_deps, req_of_type, redactors=(self.constraints.redact,))
 
     def _install_packages(self, groups: dict[str, list[str]], config_settings: dict[str, str], of_type: str) -> None:
         cs_args = [f"--config-settings={k}={v}" for k, v in config_settings.items()]
