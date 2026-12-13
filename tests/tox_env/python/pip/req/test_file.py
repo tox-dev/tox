@@ -1145,6 +1145,12 @@ def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: di
     assert list(parsed.as_args())[-1].replace(" ", "") == req.replace(" ", "")
 
 
+@pytest.mark.parametrize("prefix", ["demo @ ", "demo[extra]@"])
+def test_malformed_direct_reference_rejected(tmp_path: Path, prefix: str) -> None:
+    with pytest.raises(ValueError, match=r"^invalid direct reference$"):
+        ParsedRequirement(f"{prefix}https://ci:demo@example.invalid/pkg ;", {}, str(tmp_path / "tox.ini"), 1)
+
+
 def test_requirement_to_path_one_level_up(tmp_path: Path) -> None:
     other_req = tmp_path / "other.txt"
     other_req.write_text("-e ..")
