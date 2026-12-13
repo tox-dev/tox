@@ -7,6 +7,7 @@ __lazy_modules__ = [
     "packaging.version",
     "pathlib",
     "tarfile",
+    "tempfile",
     "tox.execute",
     "tox.session.cmd.run.single",
     "tox.tox_env.errors",
@@ -23,6 +24,7 @@ from abc import ABC
 from functools import cached_property, partial
 from io import TextIOWrapper
 from pathlib import Path
+from tempfile import mkdtemp
 from typing import TYPE_CHECKING, Final, cast
 from zipfile import BadZipFile, ZipFile
 
@@ -149,10 +151,8 @@ class VenvCmdBuilder(PythonPackageToxEnv, ABC):
             except (BadZipFile, InvalidRequirement, OSError, UnicodeDecodeError) as exc:
                 wheel_error: Final[str] = f"could not read the metadata of {path}: {exc}"
                 raise Fail(wheel_error) from exc
-        work_dir = self.env_tmp_dir / "sdist-extract"
-        if not work_dir.exists():  # pragma: no branch  # other outcome untested
-            work_dir.mkdir()
         try:
+            work_dir = Path(mkdtemp(prefix="sdist-extract-", dir=self.env_tmp_dir))
             with tarfile.open(str(path), "r:gz") as tar:
                 safe_extractall(tar, work_dir)
         except (EOFError, OSError, tarfile.TarError) as exc:
