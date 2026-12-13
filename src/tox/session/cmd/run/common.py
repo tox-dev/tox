@@ -102,7 +102,7 @@ def env_run_create_flags(
         )
         parser.add_argument(
             "--installpkg",
-            help="use specified package for installation into venv, instead of packaging the project",
+            help="install a package from a local path or file: URI instead of packaging the project",
             default=None,
             of_type=str | None,
             action=InstallPackageAction,
@@ -209,6 +209,9 @@ class InstallPackageAction(Action):
 def _install_package_path(value: str) -> Path:
     if not value:
         msg = "cannot be empty"
+        raise ArgumentTypeError(msg)
+    if "://" in value and not value.startswith("file:") and not Path(value).drive:
+        msg = "expected a local path or file: URI"
         raise ArgumentTypeError(msg)
     try:
         return Path(url_to_path(value) if value.startswith("file:") else value).absolute()

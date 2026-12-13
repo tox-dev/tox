@@ -307,6 +307,25 @@ def test_install_pkg_remote_file_uri(
     assert "non-local file URIs are not supported" in err
 
 
+@pytest.mark.parametrize(
+    ("args", "default"),
+    [
+        pytest.param(("--installpkg", "https://ci:demo@example.invalid/pkg.whl"), "", id="option"),
+        pytest.param((), "https://ci:demo@example.invalid/pkg.whl", id="environment"),
+    ],
+)
+def test_install_pkg_rejects_url(
+    monkeypatch: MonkeyPatch, capsys: CaptureFixture, args: tuple[str, ...], default: str
+) -> None:
+    monkeypatch.setenv("TOX_INSTALL_PKG", default)
+    with pytest.raises(SystemExit) as exc:
+        get_options("r", *args)
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "expected a local path or file: URI" in err
+    assert "ci:demo" not in err
+
+
 def test_install_pkg_option_overrides_remote_default(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     (wheel := tmp_path / "package.whl").touch()
     monkeypatch.setenv("TOX_INSTALL_PKG", "file://build.example/package.whl")
