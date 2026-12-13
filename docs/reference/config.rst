@@ -1527,6 +1527,7 @@ Run
 
     For a run with ``3.12``, ``3.13``, ``3.14``, and ``coverage``, all three Python environments run before ``coverage``.
     Adding ``3.15`` to the run includes it in the dependency. An environment never depends on itself.
+    If the selected environments form a dependency cycle, tox reports the environments in the cycle and stops.
 
     .. warning::
 
