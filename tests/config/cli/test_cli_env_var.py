@@ -166,6 +166,14 @@ def test_ini_help(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
     assert "from env var TOX_QUIET" in out
 
 
+def test_bad_env_var_masks_by_name(monkeypatch: MonkeyPatch, caplog: LogCaptureFixture) -> None:
+    monkeypatch.setenv("TOX_REGISTRY_AUTH", "sample")
+    assert get_env_var("registry_auth", int) is None
+    assert caplog.messages == [
+        "env var TOX_REGISTRY_AUTH='******' cannot be transformed to <class 'int'> because ValueError"
+    ]
+
+
 def test_bad_env_var(
     monkeypatch: MonkeyPatch,
     capsys: CaptureFixture,

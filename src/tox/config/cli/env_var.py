@@ -12,7 +12,7 @@ import os
 from typing import TYPE_CHECKING, Any, Final
 
 from tox.config.loader.str_convert import StrConvert
-from tox.util.redact import redact_argv
+from tox.util.redact import redact_argv, redact_value
 
 if TYPE_CHECKING:
     from types import UnionType
@@ -49,7 +49,7 @@ def get_env_var(
                 if (environ_key, value) in WARNED_ENV_VARS:
                     continue
                 WARNED_ENV_VARS.add((environ_key, value))
-                redacted_value = redact_argv([value])[0]
+                redacted_value = redact_value(environ_key, redact_argv([value])[0])
                 logging.warning(
                     "env var %s=%r cannot be transformed to %r because %s",
                     environ_key,
