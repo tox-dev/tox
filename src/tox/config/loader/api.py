@@ -31,13 +31,13 @@ from .convert import Convert, Factory
 from .str_convert import StrConvert
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
     from types import UnionType
     from typing import Final, Literal
 
     from tox.config.cli.parser import ToxParser
     from tox.config.main import Config
-    from tox.config.set_env import SetEnvRaw, SetEnvReference
+    from tox.config.set_env import SetEnv, SetEnvRaw, SetEnvReference
 
     from .section import Section
 
@@ -120,6 +120,7 @@ class ConfigLoadArgs:
     """Arguments that help loading a configuration value.
 
     :var glob_pattern: whether path references expand inside a glob pattern
+    :var file_variable: look up a variable used to name an environment file in the sections preceding that file
     :var posargs_target: the setting consuming the positional arguments
     :var deps_env: environment values shared by substitutions in one dependency list
 
@@ -135,6 +136,7 @@ class ConfigLoadArgs:
         self.name = name
         self.env_name = env_name
         self.glob_pattern = False
+        self.file_variable: Callable[[SetEnv, str, ConfigLoadArgs], str | None] | None = None
         self.posargs_target: Literal["command", "deps", "env_file"] = "command"
         self.deps_env: dict[str, str] | None = None
 
@@ -146,6 +148,7 @@ class ConfigLoadArgs:
         """
         result = ConfigLoadArgs(self.chain.copy(), self.name, self.env_name)
         result.glob_pattern = self.glob_pattern if glob_pattern is None else glob_pattern
+        result.file_variable = self.file_variable
         result.posargs_target = self.posargs_target
         result.deps_env = self.deps_env
         return result

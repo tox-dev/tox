@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import locale
 import os
 from hashlib import sha256
 from textwrap import dedent
@@ -16,7 +17,7 @@ from tox.tox_env.errors import Fail
 from tox.tox_env.python.pip.pip_install import Pip
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from pytest_mock import MockerFixture, MockType
@@ -200,6 +201,18 @@ def test_pip_install_command_env_literals(
     installer = outcome.state.envs["py"].installer
     assert isinstance(installer, Pip)
     assert installer.build_install_cmd(["packaging"]) == ["echo", "{opts}", "{packages}", "packaging", "tail"]
+
+
+def test_pip_install_command_substituted_dash(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PROGRAM", "-")
+    outcome = tox_project({
+        "tox.ini": '[base]\ntemplate="{env:PROGRAM}" {opts} {packages} tail\n'
+        "[testenv]\npip_pre=true\ninstall_command={[base]template}"
+    }).run("l")
+    outcome.assert_success()
+    installer = outcome.state.envs["py"].installer
+    assert isinstance(installer, Pip)
+    assert installer.build_install_cmd(["packaging"]) == ["-", "--pre", "packaging", "tail"]
 
 
 def test_pip_install_command_toml_template_reference_keeps_slots(tox_project: ToxProjectCreator) -> None:
@@ -2683,6 +2696,17 @@ def test_constrain_package_deps_rejects_pip_expansion(
     assert "install_package_deps" not in {call[0][3].run_id for call in execute_calls.call_args_list}
 
 
+@pytest.fixture
+def non_utf8_locale() -> Iterator[None]:
+    previous: Final[str] = locale.setlocale(locale.LC_CTYPE)
+    locale.setlocale(locale.LC_CTYPE, "C")
+    try:
+        yield
+    finally:
+        locale.setlocale(locale.LC_CTYPE, previous)
+
+
+@pytest.mark.usefixtures("non_utf8_locale")
 def test_constrain_package_deps_passes_unset_variable_to_pip(
     tox_project: ToxProjectCreator, demo_pkg_with_deps: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -2692,7 +2716,7 @@ def test_constrain_package_deps_passes_unset_variable_to_pip(
         **demo_pkg_with_deps,
         "tox.ini": (
             "[testenv]\npackage = wheel\nconstrain_package_deps = true\npass_env = API_TOKEN\n"
-            f"deps = {_PIP_EXPANDED_URL.format('{env:BRANCH}')}"
+            f"deps = {_PIP_EXPANDED_URL.format('Łódź/{env:BRANCH}')}"
         ),
     })
     execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
@@ -2700,7 +2724,7 @@ def test_constrain_package_deps_passes_unset_variable_to_pip(
     project.run("r").assert_success()
 
     constraints_file: Final[Path] = project.path / ".tox" / "py" / "constraints.txt"
-    assert constraints_file.read_text() == _PIP_EXPANDED_URL.format("${API_TOKEN}")
+    assert constraints_file.read_text(encoding="utf-8") == _PIP_EXPANDED_URL.format("Łódź/${API_TOKEN}")
     package_deps_cmd: Final[list[str]] = next(
         call[0][3].cmd for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
     )
@@ -2863,3 +2887,54 @@ def test_pip_pylock_reinstalls_when_referenced_environment_changes(tox_project: 
     project.run("r", "-e", "py").assert_success()
 
     assert len(execute_calls.call_args_list) == 1
+
+
+@pytest.mark.parametrize("initial", [pytest.param(False, id="enable"), pytest.param(True, id="disable")])
+@pytest.mark.parametrize(
+    "dependencies",
+    [pytest.param("deps = wheel", id="deps"), pytest.param("dependency_groups = test", id="group")],
+)
+def test_change_pip_pre_recreates(tox_project: ToxProjectCreator, initial: bool, dependencies: str) -> None:
+    config = f"[testenv]\npackage = skip\n{dependencies}\npip_pre = "
+    project = tox_project({
+        "tox.ini": f"{config}{initial}",
+        "pyproject.toml": '[dependency-groups]\ntest = ["wheel"]',
+    })
+    project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "tox.ini").write_text(f"{config}{not initial}", encoding="utf-8")
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out
+
+
+def test_unchanged_pip_pre_keeps_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ndeps = wheel\npackage = skip\npip_pre = true"})
+    execute = project.patch_execute()
+    project.run("r").assert_success()
+    assert "--pre" in execute.call_args.args[3].cmd
+    execute.reset_mock()
+
+    result = project.run("r")
+    result.assert_success()
+    assert "recreate" not in result.out
+    execute.assert_not_called()
+
+
+def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    project = tox_project({
+        # A lock bypasses the deps cache, which would otherwise trigger recreation first.
+        "tox.ini": (config := "[testenv]\npackage = wheel\npylock = pylock.toml"),
+        "pylock.toml": 'lock-version = "1.0"\ncreated-by = "test-tool"\npackages = []',
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+        "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: wheel\n"),
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r").assert_success()
+
+    (project.path / "tox.ini").write_text(f"{config}\npip_pre = true", encoding="utf-8")
+    result = project.run("r")
+    result.assert_success()
+    assert "py: recreate env because pip_pre changed" in result.out

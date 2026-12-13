@@ -2625,7 +2625,8 @@ Pip installer
 
     If ``true``, adds ``--pre`` to the ``opts`` passed to :ref:`install_command`. This will cause it to install the
     latest available pre-release of any dependencies without a specified version. If ``false``, pip will only install
-    final releases of unpinned dependencies.
+    final releases of unpinned dependencies. Turning this setting on or off recreates the environment so pip can
+    select versions again.
 
 .. conf::
     :keys: constrain_package_deps
