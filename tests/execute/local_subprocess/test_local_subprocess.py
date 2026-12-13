@@ -846,7 +846,7 @@ def test_windows_batch_file_args_are_literal(
 def test_shebang_resolved_from_request_cwd(
     tmp_path: Path, monkeypatch: MonkeyPatch, cmd: str, path: str, mocker: MockerFixture
 ) -> None:
-    for folder, interpreter in (("project", "/bin/sh"), ("invoked_from", "/bin/other")):
+    for folder, interpreter in (("project:checkout", "/bin/sh"), ("invoked_from", "/bin/other")):
         script = tmp_path / folder / "scripts" / "s"
         script.parent.mkdir(parents=True)
         script.write_text(f"#!{interpreter}")
@@ -854,7 +854,7 @@ def test_shebang_resolved_from_request_cwd(
     monkeypatch.chdir(tmp_path / "invoked_from")
     request: Final[ExecuteRequest] = ExecuteRequest(
         cmd=[cmd, "--magic"],
-        cwd=tmp_path / "project",
+        cwd=tmp_path / "project:checkout",
         env={"PATH": path, "TOX_LIMITED_SHEBANG": "1"},
         stdin=StdinSource.OFF,
         run_id="run-id",
@@ -865,7 +865,7 @@ def test_shebang_resolved_from_request_cwd(
         request, mocker.create_autospec(ExecuteOptions), writer, writer
     )
 
-    assert instance.cmd == ["/bin/sh", str(tmp_path / "project" / "scripts" / "s"), "--magic"]
+    assert instance.cmd == ["/bin/sh", str(tmp_path / "project:checkout" / "scripts" / "s"), "--magic"]
 
 
 @pytest.mark.parametrize(
