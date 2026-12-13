@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "bisect",
     "itertools",
+    "operator",
     "python_discovery",
     "sysconfig",
 ]
@@ -11,7 +13,9 @@ __lazy_modules__ = [
 import re
 import sys
 import sysconfig
+from bisect import bisect_left
 from itertools import chain, groupby, product
+from operator import itemgetter
 from typing import TYPE_CHECKING, Final
 
 from python_discovery import KNOWN_ARCHITECTURES, normalize_isa
@@ -186,6 +190,25 @@ def expand_factors(value: str) -> Iterator[tuple[list[list[tuple[str, bool]]] | 
         yield factors, content
 
 
+def check_range_substitutions(value: str, inline: list[tuple[int, int]]) -> None:
+    """Reject ranges that would add entries through an inline substitution.
+
+    :param value: the environment expression
+    :param inline: ordered spans of substitutions within entries
+
+    :raises ValueError: if an inline substitution forms a numeric range
+
+    """
+    for match in _EXPAND_RANGES_PATTERN.finditer(value):
+        if "-" not in match["src"]:
+            continue
+        # An empty replacement at either boundary can expose an open range.
+        index = bisect_left(inline, match.start(), key=itemgetter(1))
+        if index < len(inline) and inline[index][0] <= match.end("src"):
+            msg = "a substitution within an entry cannot form a numeric range"
+            raise ValueError(msg)
+
+
 _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
         (?P<src>                # outer capture group
@@ -285,6 +308,7 @@ __all__ = [
     "LATEST_PYTHON_MINOR_MAX",
     "LATEST_PYTHON_MINOR_MIN",
     "active_factors",
+    "check_range_substitutions",
     "expand_factors",
     "expand_ranges",
     "extend_factors",

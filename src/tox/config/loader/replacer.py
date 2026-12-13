@@ -1541,18 +1541,34 @@ class _EntriesReplacer(Replacer):
         return self._unresolved(value, flattened_args), False
 
     def _check_separators(self, value: MatchArg, replaced: Sequence[tuple[str, bool]]) -> None:
+        inline: Final[list[tuple[int, int]]] = []
+        end = 0
         for at, (text, resolved) in enumerate(replaced):
+            start, end = end, end + len(text)
             if not resolved:
                 continue
             if self._shares_entry(value, at, self.separators):
                 separators = self.separators
-            elif self._within_group(value, at):
-                separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
+                if _REPLACE_START in separators:
+                    inline.append((start, end))
             else:
-                continue
+                # A reference or fallback can supply a whole entry with a substitution inside it.
+                if _REPLACE_START in self.separators and isinstance(text, HostText):
+                    inline.extend(
+                        (start + left, start + right)
+                        for left, right in text.spans
+                        if self._shares_entry((text[:left], "", text[right:]), 1, self.separators)
+                    )
+                if not self._within_group(value, at):
+                    continue
+                separators = self.separators.replace(",", "")  # a whole member of a group may add members to it
             if any(char in text for char in separators):
                 msg = "a substitution within an entry cannot add an entry separator"
                 raise ValueError(msg)
+        if inline:
+            from .ini.factor import check_range_substitutions  # ruff:ignore[import-outside-top-level]  # import cycle
+
+            check_range_substitutions("".join(text for text, _ in replaced), inline)
 
     def _shares_entry(self, value: MatchArg, at: int, separators: str) -> bool:
         return self._has_text(reversed(value[:at]), -1, separators) or self._has_text(value[at + 1 :], 0, separators)
