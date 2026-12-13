@@ -863,6 +863,9 @@ Base options
     any directory leading to one of them: below :ref:`work_dir` for a directory inside the work directory, below
     :ref:`tox_root` for one elsewhere in the project. The work directory itself may be a link.
 
+    In these three directory settings, an environment variable cannot supply a ``..`` path component. Write a parent
+    directory directly in the configuration if needed, for example ``../logs/{env:SUITE}``.
+
     On POSIX, tox fails the environment before emptying this directory, :ref:`env_tmp_dir` or :ref:`env_log_dir` when
     resolving the path meets a symlink another account can retarget: one inside a directory that account owns, or one
     that account owns inside a directory others can write, such as a link under ``/tmp``. That account could point the
