@@ -1953,7 +1953,10 @@ def test_pip_install_masks_expanded_token_in_command(
     result.assert_success()
     expected = f"{masked}/demo.whl"
     assert expected in result.out
-    assert expected in (project.path / ".tox" / "py" / "log" / "1-install_deps.log").read_text()
+    assert token not in result.out
+    log = (project.path / ".tox" / "py" / "log" / "1-install_deps.log").read_text()
+    assert expected in log
+    assert token not in log
     assert json.loads(journal.read_text())["testenvs"]["py"]["setup"][0]["command"][-1] == expected
 
 
