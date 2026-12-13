@@ -131,12 +131,15 @@ def _redact_url_userinfo(token: str) -> str:
 # joins a URL to the next words of a script or message.
 _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
-        (?<! [a-zA-Z0-9+.-] )                                 # the start of a run of scheme characters
-        (?P<scheme> [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* :// )  # the URL scheme, after digits or + . - that open the run
+        (?P<scheme>
+            (?<! [a-zA-Z0-9+.-] ) [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* ://
+            | (?P<relative> (?<! [^\s'"=] ) // )
+        )
         (?P<userinfo>
             (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main
             (?:
-                [^:\s]* : [^@\s]*                    # the user and password, either may hold / ? #
+                (?(relative) [^:/\s]* : [^@/\s]*     # stop at / to avoid rescanning runs of // pairs
+                  | [^:\s]* : [^@\s]* )              # either may hold / ? #
                 | [^:/]* : [^@/\s]*                  # whitespace in the user, with no /
                 | [^:/\s]* : [^@/]*                  # whitespace in the password, with no /
             )
