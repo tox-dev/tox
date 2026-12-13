@@ -2684,30 +2684,6 @@ def test_constrain_package_deps_rejects_pip_expansion(
     assert "install_package_deps" not in {call[0][3].run_id for call in execute_calls.call_args_list}
 
 
-def test_constrain_package_deps_passes_unset_variable_to_pip(
-    tox_project: ToxProjectCreator, demo_pkg_with_deps: dict[str, str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("BRANCH", "${API_TOKEN}")
-    monkeypatch.delenv("API_TOKEN", raising=False)
-    project: Final[ToxProject] = tox_project({
-        **demo_pkg_with_deps,
-        "tox.ini": (
-            "[testenv]\npackage = wheel\nconstrain_package_deps = true\npass_env = API_TOKEN\n"
-            f"deps = {_PIP_EXPANDED_URL.format('{env:BRANCH}')}"
-        ),
-    })
-    execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
-
-    project.run("r").assert_success()
-
-    constraints_file: Final[Path] = project.path / ".tox" / "py" / "constraints.txt"
-    assert constraints_file.read_text() == _PIP_EXPANDED_URL.format("${API_TOKEN}")
-    package_deps_cmd: Final[list[str]] = next(
-        call[0][3].cmd for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
-    )
-    assert f"-c{constraints_file}" in package_deps_cmd
-
-
 @pytest.fixture
 def non_utf8_locale() -> Iterator[None]:
     previous: Final[str] = locale.setlocale(locale.LC_CTYPE)
@@ -2719,13 +2695,16 @@ def non_utf8_locale() -> Iterator[None]:
 
 
 @pytest.mark.usefixtures("non_utf8_locale")
-def test_constrain_package_deps_reads_utf8_constraints(
-    tox_project: ToxProjectCreator, demo_pkg_with_deps: dict[str, str]
+def test_constrain_package_deps_passes_unset_variable_to_pip(
+    tox_project: ToxProjectCreator, demo_pkg_with_deps: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("BRANCH", "${API_TOKEN}")
+    monkeypatch.delenv("API_TOKEN", raising=False)
     project: Final[ToxProject] = tox_project({
         **demo_pkg_with_deps,
         "tox.ini": (
-            f"[testenv]\npackage = wheel\nconstrain_package_deps = true\ndeps = {_PIP_EXPANDED_URL.format('Łódź')}"
+            "[testenv]\npackage = wheel\nconstrain_package_deps = true\npass_env = API_TOKEN\n"
+            f"deps = {_PIP_EXPANDED_URL.format('Łódź/{env:BRANCH}')}"
         ),
     })
     execute_calls: Final[MockType] = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
@@ -2733,6 +2712,7 @@ def test_constrain_package_deps_reads_utf8_constraints(
     project.run("r").assert_success()
 
     constraints_file: Final[Path] = project.path / ".tox" / "py" / "constraints.txt"
+    assert constraints_file.read_text(encoding="utf-8") == _PIP_EXPANDED_URL.format("Łódź/${API_TOKEN}")
     package_deps_cmd: Final[list[str]] = next(
         call[0][3].cmd for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
     )
