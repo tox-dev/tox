@@ -1,1 +1,0 @@
-Rebuild a pinned virtualenv bootstrap whose cache entry resolves outside the cache before running its interpreter.

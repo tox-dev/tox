@@ -6,6 +6,254 @@
 
 .. towncrier release notes start
 
+.. _release-4-68-4:
+
+*********************
+ 4.68.4 (2026-12-13)
+*********************
+
+.. _release-4-68-4-changes:
+
+Changes
+-------
+
+- Append the project directory to the import path while loading an inline plugin. Existing import paths take precedence
+  over sibling helpers. Keep changes the plugin makes to the import path (:pr:`4687`) by :user:`harshdubey1234` and
+  :user:`gaborbernat`. (:issue:`4637`)
+- tox now rejects ASCII whitespace in ``disallow_pass_env`` patterns. In INI files, separate patterns with commas or put
+  each on its own line (:pr:`4718`) by :user:`qianeric-backup` and :user:`gaborbernat`.
+
+.. _release-4-68-4-fixed:
+
+Fixed
+-----
+
+- Reject ``#`` in environment variable values used in pip requirements from ``pylock.toml``. The error names the
+  variable and omits its value (:pr:`4691`) by :user:`gaborbernat`. (:issue:`4619`)
+- tox stops when a nonempty environment directory has no usable ``.tox-info.json`` record. Inspect the directory and use
+  ``--recreate`` to replace its contents (:pr:`4710`) by :user:`gaborbernat`. (:issue:`4623`)
+- INI labels reject a line break supplied by a substitution inside a label's environment list (:pr:`4695`) by
+  :user:`gaborbernat`. (:issue:`4625`)
+- Reject a direct URL dependency when pip would interpret its name and URL as a local directory (:pr:`4705`) by
+  :user:`gaborbernat`. (:issue:`4626`)
+- The PEP 723 runner rejects a script dependency that contains a line break or ends with a backslash before installation
+  (:pr:`4688`) by :user:`gaborbernat`. (:issue:`4630`)
+- Reject a remote host in a ``file:`` URI passed to ``--installpkg`` or set in ``TOX_INSTALL_PKG`` (:pr:`4693`) by
+  :user:`gaborbernat`. (:issue:`4633`)
+- An INI command keeps a leading dash supplied by an environment variable or positional argument as part of its program
+  name. A dash written in the command still tells tox to ignore the exit code (:pr:`4714`) by :user:`gaborbernat`.
+  (:issue:`4635`)
+- Preserve grouping and operator precedence when selecting package dependencies whose markers combine extras with
+  conditions on the target environment (:pr:`4702`) by :user:`gaborbernat`. (:issue:`4641`)
+- Resolve relative ``PYTHONPATH`` entries against :ref:`tox_root` during interpreter discovery and virtual environment
+  creation, including when tox starts from another directory with ``-c`` (:pr:`4707`) by :user:`gaborbernat`.
+  (:issue:`4649`)
+- Requirement file includes keep quotes, backslashes and literal variable names in the substituted project path
+  (:pr:`4711`) by :user:`gaborbernat`. (:issue:`4651`)
+- INI dictionary settings reject an equals sign supplied by a substitution in a key (:pr:`4695`) by :user:`gaborbernat`.
+  (:issue:`4652`)
+- Check the directory containing a command before automatically allowing it as an environment executable. Explicit
+  :ref:`allowlist_externals` patterns still match command names and paths (:pr:`4712`) by :user:`gaborbernat`.
+  (:issue:`4654`)
+- Build projects with an in-tree backend when a backend path contains the path-list separator (``:`` on POSIX, ``;`` on
+  Windows). This requires pyproject-api 1.13 or later. With older versions, tox reports the path and the required
+  version (:pr:`4700`) by :user:`gaborbernat`. (:issue:`4657`)
+- Comma-separated INI lists keep their entries when a substitution spans several lines (:pr:`4692`) by
+  :user:`gaborbernat`. (:issue:`4658`)
+- Recreate virtual environments moved or copied to another directory so their console scripts use the new interpreter
+  path. tox recreates existing virtual environments once after this upgrade (:pr:`4686`) by :user:`ducnt3` and
+  :user:`gaborbernat`. (:issue:`4661`)
+- tox writes the ``.venv`` redirect only after the selected environment completes setup in the current run. Other
+  environments leave an existing redirect in place (:pr:`4704`) by :user:`gaborbernat`. (:issue:`4662`)
+- Keep positional paths relative to the project root in dependencies and environment file names. The default PEP 723
+  script command and external package build commands now rewrite positional paths for their working directory
+  (:pr:`4699`) by :user:`gaborbernat`. (:issue:`4663`)
+- Provisioning keeps environment-variable references literal when a substitution supplies them in ``requires``
+  (:pr:`4715`) by :user:`gaborbernat`. (:issue:`4669`)
+- A ``dependency_groups`` requirement on the project itself that carries a version or a URL, such as ``demo-pkg==1.0``
+  or ``demo-pkg @ https://example.com/demo_pkg-1.0-py3-none-any.whl#sha256=...``, now reaches the installer. tox used to
+  drop it as a self-reference, so its version, URL and hash were lost and any other requirement depending on the project
+  could pull in a different release. A requirement such as ``demo-pkg[extra]>=1`` is now installed from the index
+  instead of expanding the project's ``optional-dependencies``; write ``demo-pkg[extra]`` to keep the expansion
+  (:pr:`4597`) by :user:`gaborbernat`.
+- A direct assignment after several ``set_env`` files now overrides that key in every earlier file, in both INI and TOML
+  (:pr:`4696`) by :user:`gaborbernat`.
+- A shell completion request no longer runs the default environments when ``argcomplete`` is missing (:pr:`4676`) by
+  :user:`FullStraing` and :user:`gaborbernat`.
+- An INI ``set_env`` file name can now use a variable from a preceding included section, directly or through another
+  variable. Included keys whose names depend on the file contents still resolve after the file has loaded (:pr:`4706`)
+  by :user:`gaborbernat`.
+- An explicit ``-e`` now overrides ``TOX_LABELS``, ``TOX_FACTORS`` and the ``labels`` and ``factors`` defaults in the
+  user configuration file (:pr:`4593`) by :user:`cansentay` and :user:`gaborbernat`.
+- An explicit ``-m`` or ``-f`` overrides ``TOX_LABELS``, ``TOX_FACTORS`` and the ``labels`` and ``factors`` defaults in
+  the user configuration file (:pr:`4609`) by :user:`abdulbaset-ks` and :user:`gaborbernat`.
+- Apply a generative INI section such as ``[testenv:{.tox,unit}]`` to the provision environment, and to an environment a
+  core setting refers to with ``{[tox:<env>]<key>}``; tox used to configure these with ``[testenv]`` alone (:pr:`4600`)
+  by :user:`gaborbernat`.
+- Create missing parents of :ref:`meta_dir` when preparing package metadata. If a file blocks the path, tox reports the
+  configured directory and exits with code 1 (:pr:`4612`) by :user:`qianeric-backup` and :user:`gaborbernat`.
+- Enforce ``allowlist_externals`` for relative program paths on POSIX even when joining the path with the working
+  directory exceeds ``PATH_MAX`` (:issue:`4665`) (:pr:`4685`) by :user:`TranHoaiPhu` and :user:`gaborbernat`.
+- Honor :ref:`recreate` on the provisioning environment (``[testenv:.tox]`` or ``env.".tox"``). Only ``--recreate``
+  recreated it before, so ``recreate = true`` reused an existing provisioning environment. ``--no-recreate-provision``
+  still keeps it. An explicit ``recreate = false`` on the provisioning environment now wins over ``--recreate``, as it
+  does for other environments (:pr:`4598`) by :user:`gaborbernat`.
+- Honor ``skip_missing_interpreters = false`` when resolving virtual environment paths in ``set_env`` (:pr:`4673`) by
+  :user:`praffulomg` and :user:`gaborbernat`.
+- Ignore metadata from earlier runs when a wheel build can use static dependency declarations (:pr:`4675`) by
+  :user:`praffulomg` and :user:`gaborbernat`.
+- Install the checkout itself when its directory name ends in brackets and ``deps`` includes ``-e {tox_root}`` or the
+  environment uses ``package = editable-legacy``. Extras after ``{tox_root}`` still select optional dependencies
+  (:pr:`4703`) by :user:`gaborbernat`.
+- Keep :ref:`packaging environments <packaging-env-config>` on their package base when :ref:`env_list` references them
+  (:pr:`4681`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Keep ``VIRTUAL_ENV`` and ``PIP_USER=0`` when an environment substitution selects the virtualenv :ref:`runner`
+  (:pr:`4683`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Keep a plugin's list of environment names independent of the :class:`~tox.session.env_select.CliEnv` it creates
+  (:pr:`4725`) by :user:`abhi06032005` and :user:`gaborbernat`.
+- Keep a positional argument that starts with ``-`` or contains ``://`` as typed under :ref:`args_are_paths`. An entry
+  of the same name in the directory tox was started from turned the ``-m`` of ``python -m pip``, or a URL passed to
+  ``pip install``, into a path to that entry (:pr:`4605`) by :user:`gaborbernat`.
+- Keep literal arguments in ``install_command`` when their values spell ``{opts}`` or ``{packages}``. Installer plugins
+  can use ``Pip.install_slot(command, "{opts}")`` to find the placeholder and skip literal arguments (:pr:`4713`) by
+  :user:`gaborbernat`.
+- Keep quoted pip options and literal environment variable references when an environment inherits dependencies
+  (:pr:`4701`) by :user:`gaborbernat`.
+- Keep the program name bare when positional arguments supplying a whole command start with the ``-`` or ``!`` exit code
+  prefix, as in ``tox exec -- - python``; a file of that name in the directory tox was started from replaced it
+  (:pr:`4605`) by :user:`gaborbernat`.
+- Make ``tox exec`` rewrite relative path arguments after environment setup, as ``tox run`` does for ``{posargs}``, so a
+  symlink that setup replaces at :ref:`change_dir` no longer sends the command to a different file (:pr:`4599`) by
+  :user:`gaborbernat`.
+- Make ``{config_file_path}`` absolute. After a relative ``-c``, ``TOX_CONFIG_FILE`` or ``--root``, such as ``tox -c
+  demo/tox.ini`` from the parent directory, it held the path as typed, which commands running in :ref:`change_dir` could
+  not find (:pr:`4603`) by :user:`gaborbernat`.
+- Mask secrets in a long command argument in time proportional to its length: an argument holding many ``;-`` pairs,
+  line breaks before dashes, or a long run of letters before an ``@`` made tox spend seconds to minutes masking it when
+  logging the command (:pr:`4604`) by :user:`gaborbernat`.
+- Match exact environment names in ``depends`` before interpreting bracket characters as glob syntax (:pr:`4670`) by
+  :user:`praffulomg` and :user:`gaborbernat`.
+- On POSIX, :ref:`args_are_paths` now follows a directory link before applying a ``..`` after it, so ``current/../a.py``
+  names the file next to the link's target, as it does without tox, not the one next to the link (:pr:`4605`) by
+  :user:`gaborbernat`.
+- On Unix, sending ``SIGTERM`` to tox now stops running commands and writes the report, including ``--result-json`` if
+  requested. As with Ctrl-C, set :ref:`interrupt_post_commands` to run :ref:`commands_post` during cleanup. A second
+  interrupt stops cleanup too (:pr:`4721`) by :user:`abdulbaset-ks` and :user:`gaborbernat`.
+- On Windows, :ref:`set_env` now keeps the virtual environment's binary directory first on ``PATH`` for any spelling of
+  the variable name. With ``Path`` or ``path``, a script could pick up ``python`` or ``pip`` from outside the
+  environment. Setting ``PATH`` to an empty string now leaves only the environment directory on the search path on every
+  platform (:pr:`4617`) by :user:`serdarucel` and :user:`gaborbernat`.
+- Rebuild a cached ``virtualenv_spec`` bootstrap when its package metadata remains but the virtualenv module is missing
+  (:pr:`4678`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Recreate the environment when a version pin changes in a requirements or constraints file, even if tox masks the
+  version in its install cache (:pr:`4694`) by :user:`gaborbernat`.
+- Recreate the environment when the last PEP 723 script dependency or the last selected dependency group is removed
+  (:pr:`4674`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Reject a ``pylock.toml`` file when the target interpreter does not satisfy its top-level ``requires-python`` or
+  ``environments`` constraints (:pr:`4720`) by :user:`githubber-me` and :user:`gaborbernat`.
+- Report a configuration error when ``base_python`` or ``default_base_python`` contains a malformed version constraint
+  such as ``cpython==x`` (:pr:`4672`) by :user:`qianeric-backup` and :user:`gaborbernat`.
+- Report the configuration key when a TOML substitution fails, including in :ref:`set_env` values (:pr:`4611`) by
+  :user:`abdulbaset-ks` and :user:`gaborbernat`.
+- Resolve a relative ``--find-links`` path in ``deps`` from :ref:`tox_root` when the same line includes a requirements
+  or constraints file (:pr:`4679`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Resolve named and positional ``{factor:...}`` labels from the ``env_list`` entry that generated the environment. A
+  later ``product`` could leave labels in earlier environments empty or supply a value for a missing position
+  (:pr:`4727`) by :user:`cosmoh8sgrass` and :user:`gaborbernat`.
+- Restore source order between ``file|`` entries and included ``set_env`` sections when both define the same variable
+  (:pr:`4671`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Running ``tox -c sub`` from a tox command now uses the subproject's work directory. Previously, if both projects used
+  the same environment name, the nested run could delete the environment that launched it (:pr:`4722`) by
+  :user:`abdulbaset-ks` and :user:`gaborbernat`.
+- Shell completion reads project options on either side of the cursor and expands home directories and environment
+  variables in configuration paths (:pr:`4697`) by :user:`gaborbernat`.
+- Shell completion skips project discovery while you edit ``-c``, ``--conf`` or ``--root``. A ``--`` under the cursor
+  still separates the arguments passed to commands from tox options (:pr:`4719`) by :user:`gaborbernat`.
+- Stop following a self-referencing extra when it repeats on the current path, avoiding redundant dependencies and work
+  (:pr:`4680`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Stop importing the current directory's ``toxfile.py`` when ``-c`` follows an unknown short option in the same word, as
+  in ``tox run -lc ../project/tox.ini``; tox now rejects the command line without loading any inline plugin. Other text
+  after the unknown option, such as ``-zcache`` or ``-zsrc/c/file``, still reaches the inline plugin's option. A plugin
+  option value that reads as a ``-c`` selector, such as ``-zc.`` or ``-zc`` followed by a positional argument, is now
+  rejected; pass it as ``-z c`` or ``-z=c`` (:pr:`4602`) by :user:`gaborbernat`.
+- Treat glob metacharacters in paths like ``{tox_root}`` and ``{change_dir}`` as literal characters when they are
+  substituted into a glob pattern, including ``package_glob`` (:pr:`4698`) by :user:`gaborbernat`.
+- Try each executable passed to ``--discover`` separately with virtualenv 21.17.4 and later, including paths containing
+  commas or path separators (:pr:`4618`) by :user:`gaborbernat`.
+- Turning :ref:`pip_pre` on or off now recreates the environment so pip can select dependency versions again
+  (:pr:`4723`) by :user:`abdulbaset-ks` and :user:`gaborbernat`.
+- Use the referenced environment's ``set_env`` when resolving a setting inherited by multiple environments (:pr:`4689`)
+  by :user:`gaborbernat`.
+- Wait for pending pipe reads to finish during Windows subprocess cleanup to prevent unraisable exceptions (:pr:`4615`)
+  by :user:`gaborbernat`.
+- When a dependency group references a missing extra of the project itself, tox names the
+  ``[project.optional-dependencies]`` table and the file it checked. If the build backend supplies extras dynamically,
+  the error explains why the group cannot expand them (:pr:`4614`) by :user:`luffyxak` and :user:`gaborbernat`.
+- With :ref:`constrain_package_deps`, tox reads generated constraints as UTF-8 so non-ASCII paths work in ASCII locales
+  (:pr:`4728`) by :user:`ynaamane` and :user:`gaborbernat`.
+- With :ref:`interrupt_post_commands` enabled, tox now waits for :ref:`commands_post` to finish after Ctrl-C.
+  Previously, tox could stop cleanup after a second, mark the environment as skipped and omit its result from
+  ``--result-json`` (:pr:`4721`) by :user:`abdulbaset-ks` and :user:`gaborbernat`.
+- With :ref:`use_frozen_constraints`, tox omits editable installs such as ``-e ../lib`` from the generated constraints
+  file. pip can now install package dependencies without raising ``Editable requirements are not allowed as
+  constraints`` (:pr:`4610`) by :user:`abdulbaset-ks` and :user:`gaborbernat`.
+- With :ref:`virtualenv_spec` set, ``tox config`` and ``tox list`` can inspect environments offline. tox prepares the
+  bootstrap when it creates the target environment (:pr:`4682`) by :user:`praffulomg` and :user:`gaborbernat`.
+- Write an absolute path in the :PEP:`832` ``.venv`` redirect when ``..`` leads outside the project, and recognize the
+  redirect on later runs. For example, ``tox devenv ../venv`` now records the full path to the sibling environment
+  (:pr:`4613`) by :user:`TranHoaiPhu` and :user:`gaborbernat`.
+- Write generated ``pylock.txt`` requirements in UTF-8 so non-ASCII lock entries work with other locale encodings
+  (:pr:`4677`) by :user:`praffulomg` and :user:`gaborbernat`.
+- ``--force-dep`` no longer overwrites the value of an option in ``deps`` that matches the forced project name, such as
+  ``--only-binary helper`` or ``--trusted-host helper``. The option lost its value and pip never received the forced
+  requirement, so neither setting took effect. When ``deps`` lists the forced project on more than one line, every line
+  is now replaced instead of only the first (:pr:`4606`) by :user:`gaborbernat`.
+- ``base_python_file`` now refuses a version line that only starts like a version, such as ``python3-config``,
+  ``3.12-dev`` or a long number. tox used to start a program of that name during interpreter discovery, or print the
+  line in its error. A suffix after the version must name a common CPU architecture or the machine tox runs on. A line
+  that looks like a broken version specifier, such as ``cpython==x``, now gets the same error instead of an internal
+  error traceback that prints the line (:pr:`4601`) by :user:`gaborbernat`.
+- tox now checks a version constraint on the local project when installing it. A project at version 1.0 that requires
+  ``demo>=2`` and is itself named ``demo`` fails installation. A compatible self-reference still resolves offline
+  (:pr:`4616`) by :user:`gaborbernat`.
+- tox now resolves a relative :ref:`base_python` path with a directory part, such as ``tools/python``, against
+  :ref:`tox_root`. With ``tox -c path/to/tox.toml`` started elsewhere, it no longer fails to find the interpreter or
+  runs a file of the same name in the start directory (:pr:`4684`) by :user:`imeerkhurram` and :user:`gaborbernat`.
+
+.. _release-4-68-4-documentation:
+
+Documentation
+-------------
+
+- Document the ``tool.tox.`` prefix for command-line overrides in native ``pyproject.toml`` configurations (:pr:`4608`)
+  by :user:`Avi974` and :user:`gaborbernat`.
+
+.. _release-4-68-4-security:
+
+Security
+--------
+
+- Handle Windows junctions like symlinks when preparing temporary and package staging directories, emptying directories,
+  and locking a packaging environment (:pr:`4708`) by :user:`gaborbernat`. (:issue:`4644`)
+- Rebuild a pinned virtualenv bootstrap whose cache entry resolves outside the cache before running its interpreter
+  (:pr:`4709`) by :user:`gaborbernat`. (:issue:`4646`)
+- Keep the leading ``./`` (``.\`` on Windows) on a local ``deps`` path whose normalized form does not start with a plain
+  folder name, such as one that ends in an environment marker or a ``name @ url`` reference. pip then reads it as a path
+  instead of looking the name up on the package index (:pr:`4594`) by :user:`gaborbernat`.
+- Keep the value of a TOML ``{ replace = "ref", env = ..., key = ... }`` table in :ref:`set_env` as tox resolved it in
+  the referenced environment, so a file name, positional argument or factor override in it is not substituted a second
+  time, and a line break in it does not add variables to an environment that includes this ``set_env``. A table that
+  refers to a list setting such as :ref:`deps` or :ref:`commands` now sets the variable to its entries joined by line
+  breaks, as the ``{[env.NAME]key}`` string does, instead of failing to load (:pr:`4596`) by :user:`gaborbernat`.
+- Pass each value of another environment's ``set_env`` to an environment that includes it as the other environment holds
+  it, so a value read from an environment file stays one variable even when it contains a Unicode line separator or
+  another control separator. ``set_env`` lines now end only at LF, CRLF or CR, so a Unicode line separator or another
+  control separator inside a line is part of the value (:pr:`4595`) by :user:`gaborbernat`.
+- tox ignores the project directory and ``PYTHONPATH`` when listing installed packages with the default
+  :ref:`list_dependencies_command`, probing an interpreter for :ref:`virtualenv_spec`, or running its virtualenv. The
+  bootstrap installs virtualenv through its own Python, so long work directory paths work with shell metacharacters
+  (:pr:`4690`) by :user:`gaborbernat`.
+
 .. _release-4-68-3:
 
 *********************

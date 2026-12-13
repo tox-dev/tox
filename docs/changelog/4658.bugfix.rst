@@ -1,1 +1,0 @@
-Comma-separated INI lists keep their entries when a substitution spans several lines.

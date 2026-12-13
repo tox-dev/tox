@@ -1,2 +1,0 @@
-Reject ``#`` in environment variable values used in pip requirements from ``pylock.toml``. The error names the variable
-and omits its value.

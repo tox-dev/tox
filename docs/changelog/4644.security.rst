@@ -1,2 +1,0 @@
-Handle Windows junctions like symlinks when preparing temporary and package staging directories, emptying directories,
-and locking a packaging environment.
