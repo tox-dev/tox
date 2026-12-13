@@ -69,12 +69,17 @@ class StrConvert(Convert[str]):
         value: str,
         of_type: type[Any],  # simplint: ignore[imprecise-annotation]  # converts strings into any configured type
     ) -> Iterator[str]:
-        splitter = "\n" if (isclass(of_type) and issubclass(of_type, Command)) or "\n" in value else ","
+        command = isclass(of_type) and issubclass(of_type, Command)
+        splitter = "\n" if command or "\n" in value else ","
         splitter = splitter.replace("\r", "")
         start = 0
         for token in value.split(splitter):
             end = start + len(token)
-            entry = value.fragment(start, end) if of_type is Requirement and isinstance(value, HostText) else token
+            entry = (
+                value.fragment(start, end)
+                if (command or of_type is Requirement) and isinstance(value, HostText)
+                else token
+            )
             start = end + len(splitter)
             if stripped := entry.strip():
                 yield stripped
@@ -105,6 +110,7 @@ class StrConvert(Convert[str]):
 
         """
         install_template = isinstance(value, InstallCommandText)
+        parse_dash = not isinstance(value, HostText) or not value.is_host_at(value.find("-"))
         if sys.platform == "win32":  # pragma: win32 cover
             value = StrConvert.protect_windows_path_backslashes(value)
         splitter = shlex.shlex(value, posix=True)
@@ -118,13 +124,13 @@ class StrConvert(Convert[str]):
                 pos = cast("StringIO", splitter.instream).tell()
         except ValueError:
             args.append(value[pos:])
-        if args and args[0] != "-" and args[0].startswith("-"):
+        if parse_dash and args and args[0] != "-" and args[0].startswith("-"):
             args[0] = args[0][1:]
             args = ["-", *args]
         if install_template:
             args = [InstallCommandText.decode_argument(arg) for arg in args]
         command_type = InstallCommand if install_template else Command
-        if not args or not (command := command_type(args)).args:
+        if not args or not (command := command_type(args, parse_dash=parse_dash)).args:
             msg = f"attempting to parse {value!r} into a command failed"
             raise ValueError(msg)
         return command
