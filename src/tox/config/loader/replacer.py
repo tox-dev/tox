@@ -1384,10 +1384,21 @@ class _RequirementLinesReplacer(Replacer):
         self, of_type: str, args: list[str], flattened_args: list[str], conf_args: ConfigLoadArgs
     ) -> str | ConfigDefault | None:
         value: Final[str | ConfigDefault | None] = super()._resolve_replace(of_type, args, flattened_args, conf_args)
+        if conf_args.glob_pattern:
+            return value
         if isinstance(value, RequirementLines):
             return value.requirement_text
-        # pip's ${NAME} syntax belongs to the configuration, a host variable's value reaches pip as written
-        return value.protect(self._callbacks.protect_host_value) if isinstance(value, HostText) else value
+        if isinstance(value, HostText):
+            return value.protect(self._callbacks.protect_host_value)
+        if isinstance(value, Arguments):
+            return Arguments(
+                [self._callbacks.protect_host_value(entry) for entry in value.entries], is_path=value.is_path
+            )
+
+        # A configured set_env value can mix pip syntax with literal host text.
+        if isinstance(value, str) and not isinstance(value, RawText) and of_type != "env":
+            return self._callbacks.protect_host_value(value)
+        return value
 
     @override
     def join_value(self, value: MatchArg) -> str:
@@ -1398,13 +1409,12 @@ class _RequirementLinesReplacer(Replacer):
                 and part.is_path
                 and (match := _INCLUDE_PATH_START.fullmatch("".join(parts[:at]).rpartition("\n")[2]))
             ):
-                path = self._callbacks.protect_host_value(part)
                 if quote := match["quote"]:
-                    parts[at] = _escape_within_quote(quote, path)
+                    parts[at] = _escape_within_quote(quote, part)
                 elif sys.platform == "win32":  # pragma: win32 cover
-                    parts[at] = shlex.quote(path) if _QUOTE_ARGS_PATTERN.search(path) else path
+                    parts[at] = shlex.quote(part) if _QUOTE_ARGS_PATTERN.search(part) else part
                 else:
-                    parts[at] = _PATH_ESCAPE.sub(r"\\\g<0>", path)
+                    parts[at] = _PATH_ESCAPE.sub(r"\\\g<0>", part)
         return self._flatten_arg(value, parts)
 
     @override

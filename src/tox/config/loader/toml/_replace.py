@@ -202,6 +202,8 @@ class Unroll:
             return [self(v, depth, skip_str=skip_str) for v in cast("list[str]", value.get("default", []))]
         if validate(value.get("substitute", False), bool):
             return [self(arg, depth, skip_str=skip_str) for arg in got_posargs]
+        if self.requirement_type is not None:
+            return [protect_env_variables(arg) for arg in got_posargs]
         return [*got_posargs]
 
     def _replace_env(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
@@ -228,7 +230,9 @@ class Unroll:
             resolved["default"] = self(value["default"], depth, skip_str=skip_str)
         if skip_str:  # set_env resolves it when read, seeing the keys next to it
             return MatchExpression([["glob"], *(_parse_arg(resolved.get(key, "")) for key in ("pattern", "default"))])
-        result: Final[list[TomlTypes] | str] = _replace_glob_toml(self.conf, {**value, **resolved})
+        result: Final[list[TomlTypes] | str] = _replace_glob_toml(
+            self.conf, {**value, **resolved}, requirement=self.requirement_type is not None
+        )
         if self.requirement_type is not None:
             for entry in result if isinstance(result, list) else [result]:
                 if isinstance(entry, str) and spans_lines(entry):
@@ -265,6 +269,8 @@ class Unroll:
                 raise ValueError(msg)
             if self.args.glob_pattern and isinstance(referenced, Path):
                 return glob.escape(str(referenced))
+            if self.requirement_type is not None and isinstance(referenced, (str, Path)):
+                referenced = protect_env_variables(str(referenced))
             return self._to_raw(referenced)
         if of := value.get("of"):
             return self._replace_ref_of(validate(of, list[str]), depth, skip_str=skip_str)
@@ -418,7 +424,7 @@ def _parse_arg(value: TomlTypes) -> MatchArg:
     return find_replace_expr(value if isinstance(value, MatchExpression) else validate(value, str))
 
 
-def _replace_glob_toml(conf: Config | None, value: dict[str, TomlTypes]) -> list[TomlTypes] | str:
+def _replace_glob_toml(conf: Config | None, value: dict[str, TomlTypes], *, requirement: bool) -> list[TomlTypes] | str:
     pattern = validate(value.get("pattern"), str)
     if not pattern:
         msg = "No pattern was supplied in glob replacement"
@@ -427,6 +433,8 @@ def _replace_glob_toml(conf: Config | None, value: dict[str, TomlTypes]) -> list
         pattern = str(Path(glob.escape(str(conf.core["tox_root"]))) / pattern)
     extending = value.get("extend", False)
     if matches := sorted(glob.glob(pattern, recursive=True)):  # ruff:ignore[glob]  # matches user pattern
+        if requirement:
+            matches = [protect_env_variables(match) for match in matches]
         extended: list[TomlTypes] = list(matches)
         return extended if extending else " ".join(matches)
     default = value.get("default")

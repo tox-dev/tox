@@ -1404,6 +1404,54 @@ def test_pip_install_reference_keeps_literal_variables(
     ]
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param('"{change_dir}"', id="path"),
+        pytest.param('{replace="ref",env="py",key="change_dir"}', id="ref"),
+        pytest.param('"{glob:dist/*}"', id="glob"),
+        pytest.param('{replace="glob",pattern="dist/*",extend=true}', id="glob-table"),
+        pytest.param('"{glob:{change_dir}*}"', id="glob-path"),
+    ],
+)
+def test_pip_install_resolved_path_keeps_variable_literal(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    monkeypatch.setenv("LABEL", "stable")
+    monkeypatch.setenv("BUILD", "${LABEL}")
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": f"""
+        [env.py]
+        package = "skip"
+        pass_env = ["LABEL"]
+        change_dir = "{{tox_root}}/dist/{{env:BUILD}}"
+        deps = [{entry}]
+        """,
+        "dist": {"${LABEL}": {"pyproject.toml": ""}},
+    })
+    result: Final[ToxRunOutcome] = project.run("c", "-e", "py", "-k", "deps")
+    result.assert_success()
+    assert result.env_conf("py")["deps"].as_root_args == [f"dist{os.sep}${{LABEL}}"]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        pytest.param('"--find-links {posargs}"', id="posargs"),
+        pytest.param('{replace="posargs",extend=true}', id="posargs-table"),
+    ],
+)
+def test_pip_install_posargs_keep_variable_literal(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, entry: str
+) -> None:
+    monkeypatch.setenv("LABEL", "stable")
+    result: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": f'[env.py]\npackage="skip"\npass_env=["LABEL"]\ndeps=[{entry}]',
+    }).run("c", "-e", "py", "-k", "deps", "--", "sample==${LABEL}")
+    result.assert_success()
+    assert "sample==${LABEL}" in result.env_conf("py")["deps"].as_root_args
+
+
 def test_pip_install_path(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": "[testenv:py]\ndeps=.{/}a\nskip_install=true"})
     execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
