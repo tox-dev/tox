@@ -837,24 +837,26 @@ def test_windows_batch_file_args_are_literal(
 
 @pytest.mark.skipif(sys.platform == "win32", reason="only POSIX resolves relative commands from the child's cwd")
 @pytest.mark.parametrize(
-    ("cmd", "path"),
+    ("cmd", "path", "subdir"),
     [
-        pytest.param("scripts/s", os.defpath, id="relative-command"),
-        pytest.param("s", "scripts", id="relative-path-entry"),
+        pytest.param("scripts/s", os.defpath, "scripts", id="relative-command"),
+        pytest.param("s", "scripts", "scripts", id="relative-path-entry"),
+        pytest.param("s", "", "", id="empty-path-entry"),
     ],
 )
 def test_shebang_resolved_from_request_cwd(
-    tmp_path: Path, monkeypatch: MonkeyPatch, cmd: str, path: str, mocker: MockerFixture
+    tmp_path: Path, monkeypatch: MonkeyPatch, cmd: str, path: str, subdir: str, mocker: MockerFixture
 ) -> None:
-    for folder, interpreter in (("project:checkout", "/bin/sh"), ("invoked_from", "/bin/other")):
-        script = tmp_path / folder / "scripts" / "s"
+    cwd = tmp_path / "project:checkout"
+    for folder, interpreter in ((cwd, "/bin/sh"), (tmp_path / "invoked_from", "/bin/other")):
+        script = folder / subdir / "s"
         script.parent.mkdir(parents=True)
         script.write_text(f"#!{interpreter}")
         script.chmod(script.stat().st_mode | stat.S_IEXEC)
     monkeypatch.chdir(tmp_path / "invoked_from")
     request: Final[ExecuteRequest] = ExecuteRequest(
         cmd=[cmd, "--magic"],
-        cwd=tmp_path / "project:checkout",
+        cwd=cwd,
         env={"PATH": path, "TOX_LIMITED_SHEBANG": "1"},
         stdin=StdinSource.OFF,
         run_id="run-id",
@@ -865,7 +867,7 @@ def test_shebang_resolved_from_request_cwd(
         request, mocker.create_autospec(ExecuteOptions), writer, writer
     )
 
-    assert instance.cmd == ["/bin/sh", str(tmp_path / "project:checkout" / "scripts" / "s"), "--magic"]
+    assert instance.cmd == ["/bin/sh", str(cwd / subdir / "s"), "--magic"]
 
 
 @pytest.mark.parametrize(
