@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "ast",
+    "copy",
     "glob",
     "pathlib",
     "tox.config.loader.api",
@@ -20,6 +21,7 @@ import ast
 import glob
 import os
 import re
+from copy import copy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Protocol, cast
 
@@ -217,9 +219,13 @@ class Unroll:
 
     def _replace_glob(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
         # substitute the pattern and the fallback like the INI ``{glob:PATTERN:DEFAULT}`` form does
-        resolved: dict[str, TomlTypes] = {
-            key: self(value[key], depth, skip_str=skip_str) for key in ("pattern", "default") if key in value
-        }
+        resolved: dict[str, TomlTypes] = {}
+        if "pattern" in value:
+            pattern_unroll = copy(self)
+            pattern_unroll.args = self.args.copy(glob_pattern=True)
+            resolved["pattern"] = pattern_unroll(value["pattern"], depth, skip_str=skip_str)
+        if "default" in value:
+            resolved["default"] = self(value["default"], depth, skip_str=skip_str)
         if skip_str:  # set_env resolves it when read, seeing the keys next to it
             return MatchExpression([["glob"], *(_parse_arg(resolved.get(key, "")) for key in ("pattern", "default"))])
         result: Final[list[TomlTypes] | str] = _replace_glob_toml(self.conf, {**value, **resolved})
@@ -257,6 +263,8 @@ class Unroll:
             ):
                 msg = "a substitution within a requirement cannot add a line break"
                 raise ValueError(msg)
+            if self.args.glob_pattern and isinstance(referenced, Path):
+                return glob.escape(str(referenced))
             return self._to_raw(referenced)
         if of := value.get("of"):
             return self._replace_ref_of(validate(of, list[str]), depth, skip_str=skip_str)
@@ -389,6 +397,7 @@ class TomlReplaceLoader(ReplaceReference):
             if isinstance(src, EnvConfigSet) and key in {"set_env", "setenv"}
             else src.load(key, conf_args.chain),
             constant=src.is_constant(key),
+            glob_pattern=conf_args.glob_pattern,
         )
 
 

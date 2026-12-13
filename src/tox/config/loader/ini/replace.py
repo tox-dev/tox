@@ -84,7 +84,9 @@ class ReplaceReferenceIni(ReplaceReference):
                     return self._section_proxy_value(src, key, conf_args)
                 if isinstance(src, EnvConfigSet) and key in {"set_env", "setenv"}:
                     return src.set_env_lines(conf_args.chain)
-                return stringify_reference(src.load(key, conf_args.chain), constant=src.is_constant(key))
+                return stringify_reference(
+                    src.load(key, conf_args.chain), constant=src.is_constant(key), glob_pattern=conf_args.glob_pattern
+                )
             except KeyError:  # if fails, keep trying maybe another source can satisfy
                 pass
         raise KeyError(key)
