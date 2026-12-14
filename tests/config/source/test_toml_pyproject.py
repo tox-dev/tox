@@ -98,7 +98,7 @@ def test_config_in_toml_replace_from_section_absolute_nok(tox_project: ToxProjec
     project = tox_project({
         "pyproject.toml": """
         [tool.tox]
-        extra = []
+        extra = ["https://user:demo@example.invalid"]
         [tool.tox.env.B]
         description = "{[tool.tox.extra.more]ok:failed}"
         """
@@ -106,7 +106,7 @@ def test_config_in_toml_replace_from_section_absolute_nok(tox_project: ToxProjec
     outcome = project.run("c", "-e", "B", "-k", "description")
     outcome.assert_success()
     outcome.assert_out_err(
-        "[testenv:B]\nROOT: Failed to load key more as not dictionary []\ndescription = failed\n", ""
+        "[testenv:B]\nROOT: Cannot load key more from list (expected a table)\ndescription = failed\n", ""
     )
 
 
