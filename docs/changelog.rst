@@ -6,6 +6,76 @@
 
 .. towncrier release notes start
 
+.. _release-4-69-0:
+
+*********************
+ 4.69.0 (2026-12-14)
+*********************
+
+.. _release-4-69-0-added:
+
+Added
+-----
+
+- Allow environment names such as ``c++`` in INI and TOML files (:pr:`4751`) by :user:`akashdeep62992-star` and
+  :user:`gaborbernat`.
+
+.. _release-4-69-0-fixed:
+
+Fixed
+-----
+
+- Fix duplicate keys in the INI output of ``tox config -k`` when a key is repeated or requested alongside its alias
+  (:pr:`4750`) by :user:`lvuping` and :user:`gaborbernat`.
+- Install matching packages from ``pylock.toml`` when the target Python version ends in ``+``. If ``Pylock`` receives no
+  Python version, it checks each package's ``requires-python`` against the running interpreter (:pr:`4747`) by
+  :user:`yxshee` and :user:`gaborbernat`.
+- Pin an older :pypi:`virtualenv` automatically for Python 3.9 environments when the installed virtualenv is 21.16.0 or
+  later, instead of failing with ``could not find python interpreter`` (:pr:`4752`) by :user:`godlygeek`.
+- Report the environments in a dependency cycle even when the chain leading to it exceeds Python's recursion limit
+  (:pr:`4746`) by :user:`ChinesePrince07`.
+- tox now recreates the environment when you turn :ref:`always_copy` or :ref:`download` on or off. If you turn either
+  setting off when upgrading from a version that did not record it, run ``tox run -r`` once (:pr:`4749`) by
+  :user:`ynaamane` and :user:`gaborbernat`.
+
+.. _release-4-69-0-security:
+
+Security
+--------
+
+- Keep ``${NAME}`` literal in paths, positional arguments and file names matched by globs in :ref:`deps` and
+  :ref:`constraints`. A path such as ``{work_dir}`` could otherwise cause tox to print the value of an installer
+  environment variable in the install command (:pr:`4739`) by :user:`gaborbernat`.
+- Keep credentials out of warnings when a TOML reference tries to read a key from a list or a scalar (:pr:`4732`) by
+  :user:`gaborbernat`.
+- Keep line breaks and semicolons in a substituted ``set_env`` value when the assignment comes from a substitution
+  default. A line break in the value could otherwise set another variable (:pr:`4736`) by :user:`gaborbernat`.
+- Mask URL credentials in errors about invalid ``pylock.toml`` entries (:pr:`4740`) by :user:`gaborbernat`.
+- Mask URL credentials in the default shown for ``--force-dep`` in legacy help (:pr:`4735`) by :user:`gaborbernat`.
+- Mask URL credentials when tox rejects a dependency, a constraint or a package's ``Requires-Dist`` entry (:pr:`4741`)
+  by :user:`gaborbernat`.
+- Mask credentials in proxy URLs without a scheme, such as ``--proxy=//user:pass@host:3128``, in logged commands
+  (:pr:`4734`) by :user:`gaborbernat`.
+- Mask inline secret flag values in the console, command logs and ``--result-json`` when the flag name contains quotes
+  or whitespace (:pr:`4730`) by :user:`gaborbernat`.
+- Mask secrets expanded from ``${VAR}`` in dependency URLs when tox displays the install command in the console, command
+  log and ``--result-json`` (:pr:`4737`) by :user:`gaborbernat`.
+- Mask values of secret-named environment variables when tox warns that it cannot convert an option (:pr:`4733`) by
+  :user:`gaborbernat`.
+- Omit the rejected ``set_env`` line from parse errors because it can contain part of a multiline secret (:pr:`4731`) by
+  :user:`gaborbernat`.
+- On POSIX, keep a colon in the command's working directory intact when searching relative or empty ``PATH`` entries.
+  Previously, tox could run a program from a directory outside the search path (:pr:`4729`) by :user:`gaborbernat`.
+- Refuse ``..`` path components from environment variables in :ref:`env_dir`, :ref:`env_tmp_dir` and :ref:`env_log_dir`
+  before tox clears the directory (:pr:`4745`) by :user:`gaborbernat`.
+- Reject malformed ``name @ URL`` dependencies with credentials before tox can expose them in the install log
+  (:pr:`4744`) by :user:`gaborbernat`.
+- Reject remote URLs passed to ``--installpkg`` without printing their credentials (:pr:`4743`) by :user:`gaborbernat`.
+- Reject substitutions within INI environment names that form numeric ranges. A number supplied through an environment
+  variable could make tox run extra environments (:pr:`4738`) by :user:`gaborbernat`.
+- Unpack external source distributions in a fresh directory so tox leaves files from the build command alone
+  (:pr:`4742`) by :user:`gaborbernat`.
+
 .. _release-4-68-4:
 
 *********************
