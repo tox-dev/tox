@@ -1693,6 +1693,9 @@ When an environment fails, use these techniques to investigate:
        # Show specific keys
        tox config -e 3.13 -k deps commands pass_env set_env
 
+   The INI output lists each selected key once per section, in the order requested. For example, ``-k envdir env_name
+   env_dir`` shows ``env_dir`` followed by ``env_name`` because ``envdir`` is an alias for ``env_dir``.
+
 3. **Check log files** in ``.tox/<env_name>/log/`` for full command output with timestamps.
 4. **Run a command interactively** inside the environment:
 

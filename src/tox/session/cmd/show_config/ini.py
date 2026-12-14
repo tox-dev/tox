@@ -88,10 +88,7 @@ def _key_value(key: str, value: str, *, is_colored: bool, multi_line: bool = Fal
 
 def _emit_conf(emit: Callable[[str], None], conf: ConfigSet, keys: Sequence[str], *, is_colored: bool) -> bool:
     has_exception = False
-    for key in keys or conf:
-        if key not in conf:
-            continue
-        key = conf.primary_key(key)  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
+    for key in dict.fromkeys(conf.primary_key(key) for key in keys if key in conf) if keys else conf:
         try:
             as_str, multi_line = stringify(conf[key])
         except Exception as exception:  # because e.g. the interpreter cannot be found
