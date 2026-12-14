@@ -129,6 +129,22 @@ def test_constraints_with_editable_requirement(tmp_path: Path) -> None:
         _ = python_constraints.requirements
 
 
+@pytest.mark.parametrize(
+    ("setting", "entry"),
+    [
+        pytest.param(PythonDeps, "https://ci:demo@example.invalid/pkg --config-settings mode=test", id="deps"),
+        pytest.param(PythonConstraints, "constraints.txt -e https://ci:demo@example.invalid/pkg", id="constraints"),
+    ],
+)
+def test_rejected_requirement_masks_url(
+    tmp_path: Path, setting: type[PythonDeps | PythonConstraints], entry: str
+) -> None:
+    (tmp_path / "constraints.txt").write_text("")
+    with pytest.raises(ValueError, match="Cannot") as caught:
+        _ = setting(entry, tmp_path).requirements
+    assert "https://*******@example.invalid/pkg" in str(caught.value)
+
+
 def test_constraints_keep_static_same_line_option(tmp_path: Path) -> None:
     (tmp_path / "constraints.txt").write_text("")
     assert PythonConstraints("constraints.txt --pre", tmp_path).as_root_args == ["-c", "constraints.txt", "--pre"]

@@ -678,6 +678,16 @@ def test_pyproject_deps_static_with_dynamic(
     assert args == ["python", "-I", "-m", "pip", "install", *deps]
 
 
+def test_invalid_metadata_requirement_masks_url(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    ini = "[testenv:.pkg]\nset_env = METADATA_EXTRA=Requires-Dist: demo @ https://ci:demo@example.invalid/pkg invalid"
+    project = tox_project({"tox.ini": ini}, base=demo_pkg_inline)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    result = project.run("r", "--notest")
+    result.assert_failed()
+    assert "invalid Requires-Dist" in result.out
+    assert "ci:demo" not in result.out
+
+
 @pytest.mark.parametrize("package", ["wheel", "sdist", "sdist-wheel", "editable", "editable-legacy"])
 def test_install_rejects_incompatible_self_requirement(
     tox_project: ToxProjectCreator, demo_pkg_inline: Path, package: str

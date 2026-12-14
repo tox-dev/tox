@@ -18,6 +18,7 @@ __lazy_modules__ = [
     "tox.tox_env.python.extras",
     "tox.util.file_view",
     "tox.util.path",
+    "tox.util.redact",
     f"{__spec__.parent}.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -36,7 +37,7 @@ from threading import RLock
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, SupportsIndex, cast
 
 from cachetools import cached
-from packaging.requirements import Requirement
+from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import InvalidSdistFilename, parse_sdist_filename, parse_wheel_filename
 from packaging.version import Version
 from pyproject_api import (
@@ -64,6 +65,7 @@ from tox.tox_env.python.package import (
 from tox.tox_env.python.virtual_env.api import VirtualEnv
 from tox.util.file_view import PACKAGE_STAGING_DIR, create_session_view
 from tox.util.path import is_junction
+from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
 from .util import dependencies_with_extras, safe_extractall
@@ -423,13 +425,18 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
 
         :returns: the dependencies
 
+        :raises Fail: when the package metadata contains an invalid requirement
+
         """
         with self._pkg_lock:
             if self._package_dependencies is None:  # pragma: no branch  # other outcome untested
                 self._ensure_meta_present(for_env)
                 requires: list[str] = cast("PathDistribution", self._distribution_meta).requires or []
-                # comprehension branch untested
-                self._package_dependencies = [Requirement(i) for i in requires]  # pragma: no branch
+                try:
+                    self._package_dependencies = [Requirement(i) for i in requires]
+                except InvalidRequirement as exc:
+                    msg = f"invalid Requires-Dist in package metadata: {redact_argv([str(exc)])[0]}"
+                    raise Fail(msg) from None
         return self._package_dependencies
 
     def _ensure_meta_present(self, for_env: EnvConfigSet) -> None:
