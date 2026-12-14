@@ -631,6 +631,10 @@ class ParsedRequirement:
             versioned = False
             if is_url(req) or any(req.startswith(f"{v}+") and is_url(req[len(v) + 1 :]) for v in VCS):
                 self._requirement = req
+            elif "://" in req and redact_argv([req])[0] != req:
+                # Resolving a URL as a path drops a slash and defeats credential masking.
+                msg = "invalid direct reference"
+                raise ValueError(msg) from None
             elif _VERSION_SPECIFIER.search(req):
                 versioned = True
                 self._requirement = req  # invalid requirement with version specifier — let pip report the error
