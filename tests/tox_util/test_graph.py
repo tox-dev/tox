@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from collections import OrderedDict
 
 import pytest
@@ -40,6 +41,17 @@ def test_topological_order() -> None:
 )
 def test_topological_order_cycle(graph: dict[str, set[str]], expected: str) -> None:
     with pytest.raises(ValueError, match=expected):
+        stable_topological_sort(graph)
+
+
+def test_cycle_after_long_dependency_chain() -> None:
+    length = sys.getrecursionlimit()
+    graph = {str(index): {str(index + 1)} for index in range(length)}
+    graph[str(length)] = {"a"}
+    graph["a"] = {"b"}
+    graph["b"] = {"a"}
+
+    with pytest.raises(ValueError, match=r"^a \| b$"):
         stable_topological_sort(graph)
 
 

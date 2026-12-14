@@ -8,7 +8,7 @@ from collections import OrderedDict, defaultdict
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable
 
 
 def stable_topological_sort(graph: dict[str, set[str]]) -> list[str]:
@@ -48,13 +48,11 @@ def stable_topological_sort(graph: dict[str, set[str]]) -> list[str]:
             if not degree[to_node]:  # if a node has no more incoming node it's ready to visit
                 ready_to_visit.add(to_node)
 
-    result = [n for n in topology if n in to_order]  # filter out missing nodes we extended
+    if need_to_visit:
+        msg = _identify_cycle(graph, need_to_visit)
+        raise ValueError(msg)
 
-    if len(result) < len(to_order):
-        _identify_cycle(graph)
-        msg = "could not order tox environments and failed to detect circle"  # pragma: no cover  # untested error path
-        raise ValueError(msg)  # pragma: no cover  # untested error path
-    return result
+    return [n for n in topology if n in to_order]
 
 
 def _fill_missing_nodes(graph: dict[str, set[str]]) -> None:
@@ -69,28 +67,15 @@ def _next_ready(need_to_visit: Iterable[str], ready_to_visit: set[str]) -> str |
     return next((node for node in need_to_visit if node in ready_to_visit), None)
 
 
-def _identify_cycle(graph: dict[str, set[str]]) -> None:
-    path: dict[str, None] = OrderedDict()
-    visited = set()
-
-    def visit(vertex: str) -> list[str] | None:
-        if vertex in visited:
-            return None
-        visited.add(vertex)
-        path[vertex] = None
-        for neighbor in graph.get(vertex, ()):
-            if neighbor in path:
-                nodes = list(path)
-                return nodes[nodes.index(neighbor) :]  # the path may lead into the cycle from outside of it
-            if (cycle := visit(neighbor)) is not None:
-                return cycle
-        del path[vertex]
-        return None
-
-    for node in graph:  # pragma: no branch # we never get here if the graph is empty
-        if (result := visit(node)) is not None:
-            msg = " | ".join(result)
-            raise ValueError(msg)
+def _identify_cycle(graph: dict[str, set[str]], remaining: Collection[str]) -> str:
+    # When the sort stalls, every remaining node has a remaining dependency.
+    # Following any such edge must revisit a node. Only the repeated part of the path is a cycle.
+    path: dict[str, int] = {}
+    node = next(iter(remaining))
+    while node not in path:
+        path[node] = len(path)
+        node = next(dep for dep in graph[node] if dep in remaining)
+    return " | ".join(list(path)[path[node] :])
 
 
 __all__ = [
