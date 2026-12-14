@@ -158,8 +158,7 @@ class VirtualEnv(Python, ABC):
         base["executable"] = str(self.base_python.extra["executable"])
         # Console scripts embed the resolved path to the environment's interpreter.
         base["env_dir"] = str(self.env_dir.resolve())
-        # virtualenv applies these only while creating the environment, so a change must recreate it; each is left out
-        # when off, so environments cached before the key existed with the setting off still match
+        # Older caches omit these settings, so treat a missing key as disabled.
         for key in ("system_site_packages", "always_copy", "download"):
             if self.conf[key]:
                 base[key] = True
