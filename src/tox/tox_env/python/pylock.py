@@ -5,6 +5,7 @@ __lazy_modules__ = [
     "packaging.pylock",
     "tomllib",
     "tox.tox_env.errors",
+    "tox.util.redact",
 ]
 
 import tomllib
@@ -16,6 +17,7 @@ from packaging.pylock import Package, PylockValidationError
 from packaging.pylock import Pylock as PackagingPylock
 
 from tox.tox_env.errors import Fail
+from tox.util.redact import redact_argv
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -53,7 +55,7 @@ class Pylock:
                 tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
             )
         except (UnicodeDecodeError, tomllib.TOMLDecodeError, PylockValidationError) as exc:
-            msg = f"invalid pylock file {self.path}: {exc}"
+            msg = f"invalid pylock file {self.path}: {redact_argv([str(exc)])[0]}"
             raise Fail(msg) from exc
         self._check_target(parsed)
         # PEP 751: when no dependency groups are selected, the lock's default-groups apply
@@ -127,7 +129,7 @@ class Pylock:
         for name, value in fields.items():
             if value is not None and (not value or any(char.isspace() or not char.isprintable() for char in value)):
                 msg = (
-                    f"invalid pylock file {self.path}: package {pkg.name!r} {name} {value!r}"
+                    f"invalid pylock file {self.path}: package {pkg.name!r} {name} {redact_argv([value])[0]!r}"
                     " must be non-empty and contain no whitespace or control characters"
                 )
                 raise Fail(msg)

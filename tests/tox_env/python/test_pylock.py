@@ -841,6 +841,25 @@ def test_pylock_rejects_field_injecting_requirements_syntax(
         Pylock(path=lock_file).install_lines()
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param('[packages.archive]\nhashes = { sha256 = "abc" }', id="archive"),
+        pytest.param('[packages.vcs]\ntype = "git"\ncommit-id = "abc"', id="vcs"),
+    ],
+)
+def test_pylock_masks_rejected_url(tmp_path: Path, source: str) -> None:
+    lock_file = tmp_path / "pylock.toml"
+    lock_file.write_text(
+        'lock-version = "1.0"\ncreated-by = "test"\n[[packages]]\nname = "demo"\n'
+        f'{source}\nurl = "https://ci:demo@example.invalid/bad path"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(Fail, match="no whitespace or control characters") as caught:
+        Pylock(path=lock_file).install_lines()
+    assert "https://*******@example.invalid/bad path" in str(caught.value)
+
+
 def test_pylock_uses_complete_target_marker_environment(
     tox_project: ToxProjectCreator, pylock_run_base: str, mocker: MockerFixture
 ) -> None:
