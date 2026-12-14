@@ -236,7 +236,7 @@ class SetEnv:
             if "{" in key and (
                 not substituted or any(isinstance(expr, MatchExpression) for expr in find_replace_expr(line))
             ):
-                msg = f"invalid line {line!r} in set_env"
+                msg = "invalid key in set_env, unexpected opening brace"
                 raise ValueError(msg)  # ruff:ignore[raise-within-try]  # maps error in try
         except ValueError:
             if any(isinstance(expr, MatchExpression) for expr in find_replace_expr(line)):

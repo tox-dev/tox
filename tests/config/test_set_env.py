@@ -221,7 +221,15 @@ def test_set_env_circular_use_os_environ(tox_project: ToxProjectCreator) -> None
 def test_set_env_invalid_lines(tox_project: ToxProjectCreator) -> None:
     outcome = tox_project({"tox.ini": "[testenv]\npackage=skip\nset_env=a\n b"}).run("c", "-k", "set_env", "-e", "py")
     outcome.assert_failed(code=-2)
-    assert "failed to load py.set_env: invalid line 'a' in set_env" in outcome.out
+    assert "failed to load py.set_env: invalid line in set_env, expected KEY=VALUE" in outcome.out
+
+
+def test_set_env_override_hides_invalid_line(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    result = project.run("c", "-e", "py", "-k", "set_env", "-x", "testenv.set_env=NAME=first\nsecond")
+    result.assert_failed(code=-2)
+    assert "invalid line in set_env, expected KEY=VALUE" in result.out
+    assert "second" not in result.out + result.err
 
 
 def test_set_env_replacer(eval_set_env: EvalSetEnv, monkeypatch: MonkeyPatch, mocker: MockerFixture) -> None:
@@ -1982,7 +1990,7 @@ def test_set_env_toml_ref_env_included_as_written(
 
 
 def test_set_env_unresolved_include_line(eval_set_env: EvalSetEnv) -> None:
-    with pytest.raises(ValueError, match=r"invalid line '\{\[missing\]set_env\}' in set_env"):
+    with pytest.raises(ValueError, match="invalid line in set_env, expected KEY=VALUE"):
         eval_set_env("[testenv]\npackage=skip\nset_env={[missing]set_env}")
 
 

@@ -554,7 +554,7 @@ def test_env_bin_dir_reports_invalid_set_env(tox_project: ToxProjectCreator) -> 
         "c", "-e", "py", "-k", "env_bin_dir", raise_on_config_fail=False
     )
     result.assert_failed()
-    assert "failed to load py.set_env: invalid line 'INVALID' in set_env" in result.out
+    assert "failed to load py.set_env: invalid line in set_env, expected KEY=VALUE" in result.out
 
 
 @pytest.mark.slow
