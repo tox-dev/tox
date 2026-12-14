@@ -1,2 +1,2 @@
-Normalize untagged Python build versions (ending in ``+``) and fall back to the default marker environment when
-evaluating package-level ``requires-python`` specifiers in ``pylock.toml`` files.
+Install matching packages from ``pylock.toml`` when the target Python version ends in ``+``.
+If ``Pylock`` receives no Python version, it checks each package's ``requires-python`` against the running interpreter.

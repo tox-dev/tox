@@ -51,6 +51,34 @@ _PYLOCK_TOML: Final[str] = dedent("""\
     sha256 = "def456"
 """)
 
+_PYLOCK_REQUIRES_PYTHON: Final[str] = dedent("""\
+    lock-version = "1.0"
+    created-by = "test-tool"
+    requires-python = ">=3.10"
+
+    [[packages]]
+    name = "example-pkg"
+    version = "1.0"
+    requires-python = "<3.11"
+
+    [[packages.wheels]]
+    url = "https://files.example.com/example_pkg-1.0-py3-none-any.whl"
+
+    [packages.wheels.hashes]
+    sha256 = "aaa111"
+
+    [[packages]]
+    name = "example-pkg"
+    version = "2.0"
+    requires-python = ">=3.11"
+
+    [[packages.wheels]]
+    url = "https://files.example.com/example_pkg-2.0-py3-none-any.whl"
+
+    [packages.wheels.hashes]
+    sha256 = "bbb222"
+""")
+
 
 @pytest.mark.parametrize(
     "files",
@@ -466,78 +494,21 @@ environments = ["sys_platform == 'linux'", "sys_platform == 'win32'"]
     ]
 
 
-@pytest.mark.parametrize("version", ["3.10.2", "3.10.2+", "3.10.2rc1", "3.10.2rc1+"])
-def test_pylock_package_requires_python_untagged_version(tmp_path: Path, version: str) -> None:
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        pytest.param({"python_full_version": "3.10.2"}, "example-pkg==1.0 --hash=sha256:aaa111", id="release"),
+        pytest.param({"python_full_version": "3.10.2+"}, "example-pkg==1.0 --hash=sha256:aaa111", id="untagged"),
+        pytest.param({"python_full_version": "3.10.2rc1"}, "example-pkg==1.0 --hash=sha256:aaa111", id="prerelease"),
+        pytest.param({"python_full_version": "3.10.2rc1+"}, "example-pkg==1.0 --hash=sha256:aaa111", id="untagged-rc"),
+        pytest.param({}, "example-pkg==2.0 --hash=sha256:bbb222", id="current-interpreter"),
+    ],
+)
+def test_pylock_package_requires_python(tmp_path: Path, target: dict[str, str], expected: str) -> None:
     lock_file: Final[Path] = tmp_path / "pylock.toml"
-    lock_file.write_text(
-        dedent("""\
-            lock-version = "1.0"
-            created-by = "test-tool"
-            requires-python = ">=3.10,<3.11"
+    lock_file.write_text(_PYLOCK_REQUIRES_PYTHON, encoding="utf-8")
 
-            [[packages]]
-            name = "old-pkg"
-            version = "1.0.0"
-            requires-python = "<3.10"
-
-            [[packages.wheels]]
-            url = "https://files.example.com/old_pkg-1.0.0-py3-none-any.whl"
-
-            [packages.wheels.hashes]
-            sha256 = "aaa"
-
-            [[packages]]
-            name = "active-pkg"
-            version = "2.0.0"
-            requires-python = ">=3.10,<3.11"
-
-            [[packages.wheels]]
-            url = "https://files.example.com/active_pkg-2.0.0-py3-none-any.whl"
-
-            [packages.wheels.hashes]
-            sha256 = "bbb"
-        """),
-        encoding="utf-8",
-    )
-
-    lines: Final[list[str]] = Pylock(path=lock_file, marker_env={"python_full_version": version}).install_lines()
-
-    assert lines == ["active-pkg==2.0.0 --hash=sha256:bbb"]
-
-
-def test_pylock_package_requires_python_defaults_to_current_env(tmp_path: Path) -> None:
-    lock_file: Final[Path] = tmp_path / "pylock.toml"
-    lock_file.write_text(
-        dedent("""\
-            lock-version = "1.0"
-            created-by = "test-tool"
-
-            [[packages]]
-            name = "example-pkg"
-            version = "1.0"
-            requires-python = "<3.9"
-
-            [[packages.wheels]]
-            url = "https://files.example.com/example_pkg-1.0-py3-none-any.whl"
-
-            [packages.wheels.hashes]
-            sha256 = "aaa111"
-
-            [[packages]]
-            name = "example-pkg"
-            version = "2.0"
-            requires-python = ">=3.9"
-
-            [[packages.wheels]]
-            url = "https://files.example.com/example_pkg-2.0-py3-none-any.whl"
-
-            [packages.wheels.hashes]
-            sha256 = "bbb222"
-        """),
-        encoding="utf-8",
-    )
-
-    assert Pylock(path=lock_file).install_lines() == ["example-pkg==2.0 --hash=sha256:bbb222"]
+    assert Pylock(path=lock_file, marker_env=target).install_lines() == [expected]
 
 
 def test_pylock_requirements_filters_extras(tmp_path: Path) -> None:
@@ -672,32 +643,7 @@ def pylock_run_base() -> str:
     ("lock", "expected"),
     [
         pytest.param(
-            dedent("""\
-                lock-version = "1.0"
-                created-by = "test-tool"
-
-                [[packages]]
-                name = "example-pkg"
-                version = "1.0"
-                requires-python = "<3.9"
-
-                [[packages.wheels]]
-                url = "https://files.example.com/example_pkg-1.0-py3-none-any.whl"
-
-                [packages.wheels.hashes]
-                sha256 = "aaa111"
-
-                [[packages]]
-                name = "example-pkg"
-                version = "2.0"
-                requires-python = ">=3.9"
-
-                [[packages.wheels]]
-                url = "https://files.example.com/example_pkg-2.0-py3-none-any.whl"
-
-                [packages.wheels.hashes]
-                sha256 = "bbb222"
-            """),
+            _PYLOCK_REQUIRES_PYTHON,
             "example-pkg==2.0 --hash=sha256:bbb222",
             id="requires-python selects the matching entry",
         ),
@@ -1210,37 +1156,8 @@ def test_pylock_package_requires_python_untagged_target_interpreter(
         new_callable=mocker.PropertyMock,
         return_value={**default_environment(), "python_full_version": "3.10.2+"},
     )
-    project: Final[ToxProject] = tox_project({
-        "tox.toml": pylock_run_base,
-        "pylock.toml": dedent("""\
-            lock-version = "1.0"
-            created-by = "test-tool"
-            requires-python = ">=3.10"
-
-            [[packages]]
-            name = "example-pkg"
-            version = "1.0"
-            requires-python = "<3.10"
-
-            [[packages.wheels]]
-            url = "https://files.example.com/example_pkg-1.0-py3-none-any.whl"
-
-            [packages.wheels.hashes]
-            sha256 = "aaa111"
-
-            [[packages]]
-            name = "example-pkg"
-            version = "2.0"
-            requires-python = ">=3.10"
-
-            [[packages.wheels]]
-            url = "https://files.example.com/example_pkg-2.0-py3-none-any.whl"
-
-            [packages.wheels.hashes]
-            sha256 = "bbb222"
-        """),
-    })
+    project: Final[ToxProject] = tox_project({"tox.toml": pylock_run_base, "pylock.toml": _PYLOCK_REQUIRES_PYTHON})
     project.patch_execute()
 
     project.run("r", "-e", "py").assert_success()
-    assert _pylock_txt(project) == "example-pkg==2.0 --hash=sha256:bbb222"
+    assert _pylock_txt(project) == "example-pkg==1.0 --hash=sha256:aaa111"
