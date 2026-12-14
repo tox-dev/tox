@@ -7,6 +7,9 @@ from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Final
 
+from docutils import nodes
+from sphinx import addnodes
+from sphinxcontrib.mermaid import mermaid
 from truststore import inject_into_ssl
 
 from tox import __version__
@@ -132,6 +135,7 @@ towncrier_draft_working_directory = Path(__file__).parent.parent
 
 def setup(app: Sphinx) -> None:
     app.connect("autodoc-process-signature", process_signature, priority=400)
+    app.connect("doctree-resolved", _render_markdown_nodes)
     # Rewrite aliases before intersphinx tries to resolve them.
     app.connect("missing-reference", rewrite_missing_reference, priority=400)
     tox_conf_loader = SourceFileLoader("tox_conf", str(Path(__file__).parent / "tox_conf.py"))
@@ -158,6 +162,20 @@ def process_signature(  # ruff:ignore[too-many-arguments]  # public signature
     return None
 
 
+def _render_markdown_nodes(app: Sphinx, tree: nodes.document, _docname: str) -> None:
+    if app.builder.format != "markdown":
+        return
+    for diagram in tree.findall(mermaid):
+        diagram.replace_self(nodes.literal_block("", diagram["code"], language="mermaid"))
+    for label in tree.findall(nodes.label):
+        if isinstance(label.parent, nodes.container) and label.parent.get("type") == "tab":
+            label.replace_self(nodes.paragraph("", "", nodes.strong("", "", *label.children)))
+    for separator in tree.findall(nodes.abbreviation):
+        separator.replace_self(nodes.literal("", separator.astext()))
+    for parameters in tree.findall(addnodes.desc_type_parameter_list):
+        parameters.replace_self(nodes.literal("", parameters.astext()))
+
+
 def rewrite_missing_reference(_app: Sphinx, _env: BuildEnvironment, node: pending_xref, _contnode: Element) -> None:
     mapping = {
         "tox.config.of_type.T": "typing.TypeVar",
@@ -173,5 +191,4 @@ def rewrite_missing_reference(_app: Sphinx, _env: BuildEnvironment, node: pendin
         node["reftarget"] = target
 
 
-llms_txt_suppress_unknown_node_warnings = ["abbreviation", "desc_type_parameter_list", "label", "mermaid"]
 markdown_http_base = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
