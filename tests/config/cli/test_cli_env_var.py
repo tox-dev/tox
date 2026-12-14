@@ -351,6 +351,29 @@ def test_install_pkg_option_overrides_remote_default(tmp_path: Path, monkeypatch
     assert get_options("r", "--installpkg", wheel.as_uri()).parsed.install_pkg == wheel
 
 
+def test_no_list_dependencies_help_shows_no_default(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
+    monkeypatch.delenv("TOX_LIST_DEPENDENCIES", raising=False)
+    assert "default" not in _no_list_dependencies_help(capsys)
+    assert get_options("r", "--no-list-dependencies").parsed.list_dependencies is False
+
+
+def _no_list_dependencies_help(capsys: CaptureFixture) -> str:
+    with pytest.raises(SystemExit):
+        get_options("r", "--help")
+    lines = capsys.readouterr().out.splitlines()
+    return next(line for line in lines if line.lstrip().startswith("--no-list-dependencies"))
+
+
+@pytest.mark.parametrize("env_value", ["true", "false"])
+def test_no_list_dependencies_help_shows_no_default_from_env(
+    monkeypatch: MonkeyPatch, capsys: CaptureFixture, env_value: str
+) -> None:
+    monkeypatch.setenv("TOX_LIST_DEPENDENCIES", env_value)
+    assert "default" not in _no_list_dependencies_help(capsys)
+    assert get_options("r", "--no-list-dependencies").parsed.list_dependencies is False
+    assert get_options("r", "--list-dependencies").parsed.list_dependencies is True
+
+
 def test_work_dir_env_var(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.delenv("TOX_ENV_NAME", raising=False)
     monkeypatch.setenv("TOX_WORK_DIR", str(tmp_path))

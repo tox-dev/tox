@@ -466,6 +466,7 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
             "--no-list-dependencies",
             action="store_false",
             dest="list_dependencies",
+            default=SUPPRESS,  # the default belongs to --list-dependencies, do not show True in the help
             help="never list the dependencies installed during environment setup",
         )
 
