@@ -209,6 +209,37 @@ def test_virtualenv_system_site_packages_change_recreates(
     assert f"include-system-site-packages = {second.lower()}" in cfg
 
 
+@pytest.mark.parametrize(
+    ("setting", "key"),
+    [
+        pytest.param("always_copy", "always_copy", id="always-copy"),
+        pytest.param("download", "download", id="download"),
+        pytest.param("set_env=VIRTUALENV_COPIES", "always_copy", id="copies-env"),
+        pytest.param("set_env=VIRTUALENV_ALWAYS_COPY", "always_copy", id="always-copy-env"),
+        pytest.param("set_env=VIRTUALENV_DOWNLOAD", "download", id="download-env"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("first", "second", "change"),
+    [pytest.param("False", "True", "added", id="enable"), pytest.param("True", "False", "removed", id="disable")],
+)
+def test_virtualenv_creation_setting_change_recreates(
+    tox_project: ToxProjectCreator, setting: str, key: str, first: str, second: str, change: str
+) -> None:
+    config = f"[testenv]\npackage=skip\ndisallow_pass_env=VIRTUALENV_COPIES\n{setting}="
+    proj = tox_project({"tox.ini": config + first})
+    proj.run("r", "-e", "py").assert_success()
+    marker = proj.path / ".tox" / "py" / "marker"
+    marker.touch()
+
+    (proj.path / "tox.ini").write_text(config + second)
+    result = proj.run("r", "-e", "py")
+
+    result.assert_success()
+    assert f"recreate env because python {change} {key}=True" in result.out
+    assert not marker.exists()
+
+
 def test_virtualenv_moved_env_dir_recreates(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     proj.run("r", "-e", "py").assert_success()
@@ -256,18 +287,18 @@ def test_virtualenv_system_site_packages_env_change_recreates(
     assert f"include-system-site-packages = {str(second == '1').lower()}" in cfg_path.read_text()
 
 
-def test_virtualenv_cached_before_system_site_packages_reused(tox_project: ToxProjectCreator) -> None:
-    proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+def test_virtualenv_reuses_cache_without_creation_settings(tox_project: ToxProjectCreator) -> None:
+    config = "[testenv]\npackage=skip\nsystem_site_packages=False\nalways_copy=False\ndownload=False"
+    proj = tox_project({"tox.ini": config})
     proj.run("r", "-e", "py").assert_success()
-    info: Final[Path] = proj.path / ".tox" / "py" / ".tox-info.json"
-    cached = json.loads(info.read_text())
-    cached["Python"].pop("system_site_packages", None)
-    info.write_text(json.dumps(cached))
+    env = proj.path / ".tox" / "py"
+    cached = json.loads((env / ".tox-info.json").read_text())
+    assert {"system_site_packages", "always_copy", "download"}.isdisjoint(cached["Python"])
+    marker = env / "marker"
+    marker.touch()
 
-    result = proj.run("r", "-e", "py")
-
-    result.assert_success()
-    assert "recreate env" not in result.out
+    proj.run("r", "-e", "py").assert_success()
+    assert marker.is_file()
 
 
 def test_virtualenv_base_python_entries_whole_and_in_order(
