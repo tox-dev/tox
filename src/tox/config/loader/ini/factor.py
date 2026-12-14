@@ -14,7 +14,7 @@ import re
 import sys
 import sysconfig
 from bisect import bisect_left
-from itertools import chain, groupby, product
+from itertools import groupby, product
 from operator import itemgetter
 from typing import TYPE_CHECKING, Final
 
@@ -75,11 +75,7 @@ def active_factors(env_name: str | None) -> set[str]:
     :returns: the factors that hold for the environment
 
     """
-    env_factors = (
-        set(chain.from_iterable([(i for i, _ in a) for a in _find_factor_groups(env_name)]))
-        if env_name is not None
-        else set()
-    )
+    env_factors = set(env_name.split("-")) if env_name is not None else set()
     current = set(env_factors)
     current.add(sys.platform)
     parts = sysconfig.get_platform().rsplit("-", 1)
@@ -93,13 +89,36 @@ def active_factors(env_name: str | None) -> set[str]:
     return current
 
 
-def _find_factor_groups(
-    value: str,
-) -> Iterator[list[tuple[str, bool]]]:
+def expand_factors(value: str) -> Iterator[tuple[list[list[tuple[str, bool]]] | None, str]]:
+    """Split a value into its lines, each with the factor groups in front of its content.
+
+    :param value: the value to split
+
+    :yields: for each line, its factor groups (``None`` when the line has no factor prefix) and its content
+
+    """
+    for line in value.split("\n"):
+        factors: list[list[tuple[str, bool]]] | None = None
+        marker_search = _MARKER_SEARCH_PATTERN.search(line)
+        marker_at, content = marker_search.start() if marker_search else -1, line
+        if marker_at != -1:
+            try:
+                factors = list(_find_factor_groups(line[:marker_at].strip(), condition=True))
+            except ValueError:
+                pass  # when cannot extract factors keep the entire line
+            else:
+                content = line[marker_at + 1 :].strip()
+        yield factors, content
+
+
+def _find_factor_groups(value: str, *, condition: bool = False) -> Iterator[list[tuple[str, bool]]]:
     # Transform '{py,!pi}-{a,b},c' to [{'py', 'a'}, {'py', 'b'}, {'pi', 'a'}, {'pi', 'b'}, {'c'}].
     value = expand_ranges(value)
     for env in _expand_env_with_negation(value):
-        yield [_name_with_negate(f) for f in env.split("-")]
+        factors = env.split("-")
+        if condition and not all(_FACTOR_RE.fullmatch(factor) for factor in factors):
+            raise ValueError(env)
+        yield [_name_with_negate(factor) for factor in factors]
 
 
 def expand_ranges(value: str) -> str:
@@ -127,7 +146,7 @@ def expand_ranges(value: str) -> str:
             expansion = ",".join(map(str, open_minor_range(stop=int(open_end))))
         else:  # a single number, leave untouched
             return match.group()
-        return f"{expansion}{delimiter}"
+        return f"{match['space']}{expansion}{delimiter}"
 
     return _EXPAND_RANGES_PATTERN.sub(_expand, value)
 
@@ -158,7 +177,7 @@ def _expand_env_with_negation(value: str) -> Iterator[str]:
             elements = _ELEMENTS_PATTERN.split(joined)
             for variant in product(*[[i.strip() for i in elem.split(",")] for elem in elements]):
                 variant_str = "".join(variant)
-                if not all(_FACTOR_RE.fullmatch(i) for i in variant_str.split("-")):
+                if "{" in variant_str or "}" in variant_str:
                     raise ValueError(variant_str)
                 yield variant_str
 
@@ -166,28 +185,6 @@ def _expand_env_with_negation(value: str) -> Iterator[str]:
 def _name_with_negate(factor: str) -> tuple[str, bool]:
     negated = factor.startswith("!")
     return (factor[1:] if negated else factor), negated
-
-
-def expand_factors(value: str) -> Iterator[tuple[list[list[tuple[str, bool]]] | None, str]]:
-    """Split a value into its lines, each with the factor groups in front of its content.
-
-    :param value: the value to split
-
-    :yields: for each line, its factor groups (``None`` when the line has no factor prefix) and its content
-
-    """
-    for line in value.split("\n"):
-        factors: list[list[tuple[str, bool]]] | None = None
-        marker_search = _MARKER_SEARCH_PATTERN.search(line)
-        marker_at, content = marker_search.start() if marker_search else -1, line
-        if marker_at != -1:
-            try:
-                factors = list(_find_factor_groups(line[:marker_at].strip()))
-            except ValueError:
-                pass  # when cannot extract factors keep the entire line
-            else:
-                content = line[marker_at + 1 :].strip()
-        yield factors, content
 
 
 def check_range_substitutions(value: str, inline: list[tuple[int, int]]) -> None:
@@ -203,7 +200,7 @@ def check_range_substitutions(value: str, inline: list[tuple[int, int]]) -> None
         if "-" not in match["src"]:
             continue
         # An empty replacement at either boundary can expose an open range.
-        index = bisect_left(inline, match.start(), key=itemgetter(1))
+        index = bisect_left(inline, match.start("src"), key=itemgetter(1))
         if index < len(inline) and inline[index][0] <= match.end("src"):
             msg = "a substitution within an entry cannot form a numeric range"
             raise ValueError(msg)
@@ -211,8 +208,8 @@ def check_range_substitutions(value: str, inline: list[tuple[int, int]]) -> None
 
 _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
+        (?<! [^,{}\n] ) (?P<space> \s* )  # a range starts an entry or follows a brace group
         (?P<src>                # outer capture group
-            (?<! [\w.-] )       # only an env or brace item opens a range, so py-django-4-2 stays one name
             (?:
                 (?P<start> \d+ ) - (?P<end> \d+ ) # closed range: start-end
                 |

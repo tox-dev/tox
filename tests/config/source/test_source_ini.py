@@ -211,3 +211,7 @@ def test_source_ini_provision_env_reads_generative_section(
     project = tox_project({"tox.ini": dedent(ini)})
     project.run("l").assert_success()
     assert env_dirs == [project.path / "provision"]
+
+
+def test_source_ini_literal_brace(tox_ini_conf: ToxIniCreator) -> None:
+    assert list(tox_ini_conf("[testenv:build{]")) == ["build{"]

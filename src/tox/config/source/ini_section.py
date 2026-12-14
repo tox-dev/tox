@@ -33,7 +33,10 @@ class IniSection(Section):
     @property
     def names(self) -> list[str]:
         """The environment names the section declares, expanded from its factors."""
-        return list(extend_factors(self.name))
+        try:
+            return list(extend_factors(self.name))
+        except ValueError:
+            return [self.name]
 
 
 TEST_ENV_PREFIX: Final[str] = "testenv"
