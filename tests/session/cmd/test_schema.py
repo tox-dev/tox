@@ -160,10 +160,11 @@ def replace_form_content() -> dict[str, str]:
             default = { replace = "if", condition = "env.CI", then = "ci.env" }
         """),
         "if": dedent("""\
+            env_list = ["py-pre", "py"]
             labels = { ci = { replace = "if", condition = "env.CI", then = ["py"], else = [] } }
 
             [env_run_base]
-            runner = { replace = "if", condition = "factor.pre", then = "uv-venv-runner", else = "uv-venv-lock-runner" }
+            runner = { replace = "if", condition = "factor.pre", then = "virtualenv", else = "virtualenv-pep-723" }
             pip_pre = { replace = "if", condition = "factor.pre", then = true }
             set_env = { replace = "if", condition = "env.CI", then = "CI=1", else = [{ A = "1" }] }
             commands_retry = { replace = "if", condition = "env.CI", then = 2, else = 0 }
@@ -498,6 +499,12 @@ def test_schema_tombi_lint_replace_forms(
     lint_workspace: LintWorkspace, replace_form_content: dict[str, str], replace_form: str
 ) -> None:
     lint_workspace("tox.toml", replace_form_content[replace_form])
+
+
+def test_conditional_runner(tox_project: ToxProjectCreator, replace_form_content: dict[str, str]) -> None:
+    result = tox_project({"tox.toml": replace_form_content["if"]}).run("c", "-k", "runner", "--format", "json")
+    result.assert_success()
+    assert json.loads(result.out)["env"] == {"py-pre": {"runner": "virtualenv"}, "py": {"runner": "virtualenv-pep-723"}}
 
 
 @pytest.mark.parametrize(
