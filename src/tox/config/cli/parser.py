@@ -703,7 +703,8 @@ class HelpFormatter(ArgumentDefaultsHelpFormatter):
             default = " (default: %(default)s)"
             if text.endswith(default):  # pragma: no branch  # other outcome untested
                 # escape % as the result goes through one more %-formatting pass with the action variables
-                text = f"{text[: -len(default)]} (default: %(default)s -> from {source.replace('%', '%%')})"
+                detail = f" (default: {redact_argv([str(action.default)])[0]} -> from {source})"
+                text = text[: -len(default)] + detail.replace("%", "%%")
         return text
 
     def add_raw_text(self, text: str | None) -> None:

@@ -154,6 +154,17 @@ def test_env_var_exhaustive_parallel_values(
     assert options.cmd_handlers == core_handlers
 
 
+def test_legacy_help_masks_force_dep(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
+    monkeypatch.setenv("TOX_FORCE_DEP", "demo @ https://user:sample@example.invalid/demo%20file")
+    with pytest.raises(SystemExit) as context:
+        get_options("le", "-h")
+    assert context.value.code == 0
+    out, err = capsys.readouterr()
+    assert "user:sample" not in out + err
+    assert "https://***********@example.invalid/demo%20file" in out
+    assert "from env var TOX_FORCE_DEP" in out
+
+
 def test_ini_help(monkeypatch: MonkeyPatch, capsys: CaptureFixture) -> None:
     monkeypatch.setenv("TOX_VERBOSE", "5")
     monkeypatch.setenv("TOX_QUIET", "1")
