@@ -3169,7 +3169,7 @@ sha256 = "2d7e7219bcae18c388afa7dd8eb674029239bba74b7e5254543c1f6095596483"
 
 [[packages]]
 name = "release-creator"
-version = "4.4.0"
+version = "4.4.1"
 marker = "\"dev\" in dependency_groups or \"docs\" in dependency_groups or \"release\" in dependency_groups or \"release-news\" in dependency_groups or \"release-notes\" in dependency_groups or \"release-prepare\" in dependency_groups or \"type\" in dependency_groups"
 requires-python = ">=3.15"
 dependencies = [
@@ -3183,22 +3183,22 @@ dependencies = [
 index = "https://pypi.org/simple/"
 
 [packages.sdist]
-name = "release_creator-4.4.0.tar.gz"
-upload-time = 2026-11-02T21:44:48.475063+00:00
-url = "https://files.pythonhosted.org/packages/d8/cf/8f376cc925c26fa5434d327ba03f4ed709b80d2077edda865fc3b2fe1940/release_creator-4.4.0.tar.gz"
-size = 171450
+name = "release_creator-4.4.1.tar.gz"
+upload-time = 2026-12-14T03:32:40.426359+00:00
+url = "https://files.pythonhosted.org/packages/05/7e/98525ede3921ee8e97b9f458c446350ac2e48b618b52713fce357e9d24c5/release_creator-4.4.1.tar.gz"
+size = 171879
 
 [packages.sdist.hashes]
-sha256 = "263d518ddee6371fa13d25bd07f7b5af0fa7a6e421b16f1e8143b0a9443bc84d"
+sha256 = "6a58437cf2a452c8ef6bf8d795195f9b87ece2a07eb4bc57fc33a6d4381dfd19"
 
 [[packages.wheels]]
-name = "release_creator-4.4.0-py3-none-any.whl"
-upload-time = 2026-11-02T21:44:47.195366+00:00
-url = "https://files.pythonhosted.org/packages/7b/29/6f2a3158b082b3bf8a94eb93662d80b4db4212abea0fc1fae07ac9a043da/release_creator-4.4.0-py3-none-any.whl"
-size = 54784
+name = "release_creator-4.4.1-py3-none-any.whl"
+upload-time = 2026-12-14T03:32:39.031084+00:00
+url = "https://files.pythonhosted.org/packages/ad/38/e6260b501314adf8d7ea3890aa3afaec042dbdd8eee0ded55cfc227f66cd/release_creator-4.4.1-py3-none-any.whl"
+size = 54788
 
 [packages.wheels.hashes]
-sha256 = "560ed208cca0dc53bc227878e5596e3e26e44fa277658c5d0dc662901d95f8cb"
+sha256 = "b318faa4d44dda519b410b55f264efb2184132a07a0db4f8c74532b214531f22"
 
 [[packages]]
 name = "repoze-lru"
@@ -4844,6 +4844,6 @@ platforms = [
 
 [tool.nab.validation]
 version = 1
-all-inputs-sha256 = "08adc9cc205bb9f3b1ba16f92ca455d9803ae2ab9671579b75f7f9940bd5832a"
-selection-inputs-sha256 = "c6bfbd1b55fb00b01ad1929893bb6beda8bf9820ededadec3c5c6fa7fa97cf6b"
-contents-sha256 = "2dbcf7a454cf60371252ffc131ac751e0733b097fa92d5056f5569fc90e185d5"
+all-inputs-sha256 = "a7d0c63fa22648bdf3940dcbd920d88c47456185a021b8f3a34dfe769dc54fbe"
+selection-inputs-sha256 = "647cf2653e7668c4a5e99afb67a56a6a26a4e3956bd032d26a5b5167ea94c593"
+contents-sha256 = "05e7d38427d41d3e1dd9ad203e51a878abd0c9099410553de1810522441a0b54"
