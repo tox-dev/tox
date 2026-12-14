@@ -2004,6 +2004,8 @@ older Python interpreters:
   earlier
 - `virtualenv 21.5.0 <https://virtualenv.pypa.io/en/latest/changelog.html#v21-5-0-2026-06-13>`_ dropped Python 3.8 and
   earlier
+- `virtualenv 21.16.0 <https://virtualenv.pypa.io/en/latest/changelog.html#release-21-16-0>`_ dropped Python 3.9 and
+  earlier
 
 You do not need to configure anything for this: tox inspects the :ref:`base_python` of each environment and, when the
 installed virtualenv can no longer create that interpreter, automatically pins a compatible older virtualenv for that
