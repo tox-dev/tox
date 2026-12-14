@@ -1927,6 +1927,39 @@ def test_pip_install_env_secret_recreate_warning(
     assert "magic-two" not in result.out
 
 
+@pytest.mark.parametrize(
+    ("token", "url", "masked"),
+    [
+        pytest.param("sample", "https://host/${INDEX_TOKEN}", "https://host/******", id="path"),
+        pytest.param("https://ci:word@host/sample", "${INDEX_TOKEN}", "*" * 27, id="url-with-userinfo"),
+    ],
+)
+def test_pip_install_masks_expanded_token_in_command(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, token: str, url: str, masked: str
+) -> None:
+    monkeypatch.setenv("INDEX_TOKEN", token)
+    config = dedent(f"""\
+        [testenv]
+        package = skip
+        pass_env = INDEX_TOKEN
+        deps = {url}/demo.whl
+        install_command = python -c "import os, sys; assert os.environ['INDEX_TOKEN'] in sys.argv[-1]" {{packages}}
+    """)
+    project = tox_project({"tox.ini": config})
+    journal: Final[Path] = project.path / "result.json"
+
+    result = project.run("r", "--result-json", str(journal))
+
+    result.assert_success()
+    expected = f"{masked}/demo.whl"
+    assert expected in result.out
+    assert token not in result.out
+    log = (project.path / ".tox" / "py" / "log" / "1-install_deps.log").read_text()
+    assert expected in log
+    assert token not in log
+    assert json.loads(journal.read_text())["testenvs"]["py"]["setup"][0]["command"][-1] == expected
+
+
 def test_constrain_package_deps_keeps_secret_env_var(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
