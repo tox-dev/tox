@@ -709,7 +709,11 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
     ) -> str:
         if isinstance(replace_value, ConfigDefault):
             # A default holding the delimiter arrives as several arguments, yet it stands for one text.
-            self._flatten_arg(*self._default_span(replace_value, value.expr, replaced))
+            parts, texts = self._default_span(replace_value, value.expr, replaced)
+            # set_env must split the assignment before expanding its value, just as for a direct assignment.
+            if not self.recursive and any(isinstance(part, str) and "=" in part for part in parts):
+                return "".join(self._literal_match(p) if isinstance(p, MatchExpression) else p for p in parts)
+            self._flatten_arg(parts, texts)
             return replace_value.text
         return replace_value
 

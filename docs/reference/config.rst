@@ -1244,6 +1244,8 @@ Base options
     1. ``{env:KEY}`` in a value sees every key the environment's ``set_env`` ends up with, whether the key comes from the
        same table, an included section, or an environment file. It falls back to the host variable only when no
        ``set_env`` key matches, see :ref:`environment variable substitutions`.
+       If a substitution defaults to an assignment, as in ``{env:LINES:TITLE={env:NOTES}}``, line breaks and
+       semicolons in ``NOTES`` stay in ``TITLE``.
     2. A value that refers to its own key, ``PATH = {env:PATH}{:}/extra``, reads the host variable.
     3. Including another section's ``set_env`` behaves as if you wrote its lines in place. In INI that is
        ``{[section]set_env}``; in TOML it is ``{ replace = "ref", of = [...] }``. The included values resolve in the

@@ -1196,6 +1196,27 @@ def test_set_env_spliced_marker(
         ),
         pytest.param(
             "ini",
+            "[testenv]\npackage=skip\nset_env={env:MISSING:DATA={env:NOTES}}",
+            {"NOTES": "one\nPART=two"},
+            {"DATA": "one\nPART=two", "PART": None},
+            id="ini-env-default-assignment",
+        ),
+        pytest.param(
+            "toml",
+            '[env_run_base]\npackage="skip"\nset_env="{posargs:DATA=notes:{env:NOTES}}"',
+            {"NOTES": "one; two\rPART=three"},
+            {"DATA": "notes:one; two\rPART=three", "PART": None},
+            id="toml-posargs-default-assignment",
+        ),
+        pytest.param(
+            "ini",
+            "[testenv]\npackage=skip\nset_env={env:LINES:DATA={env:NOTES}}",
+            {"LINES": "DATA=one\nPART=two", "NOTES": "unused"},
+            {"DATA": "one", "PART": "two"},
+            id="ini-env-overrides-default-assignment",
+        ),
+        pytest.param(
+            "ini",
             """
             [a]
             set_env =
