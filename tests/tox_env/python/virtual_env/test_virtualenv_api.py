@@ -209,6 +209,24 @@ def test_virtualenv_system_site_packages_change_recreates(
     assert f"include-system-site-packages = {second.lower()}" in cfg
 
 
+@pytest.mark.parametrize("key", ["always_copy", "download"])
+@pytest.mark.parametrize(
+    ("first", "second", "change"),
+    [pytest.param("False", "True", "added", id="enable"), pytest.param("True", "False", "removed", id="disable")],
+)
+def test_virtualenv_creation_setting_change_recreates(
+    tox_project: ToxProjectCreator, key: str, first: str, second: str, change: str
+) -> None:
+    proj = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{key}={first}"})
+    proj.run("r", "-e", "py").assert_success()
+
+    (proj.path / "tox.ini").write_text(f"[testenv]\npackage=skip\n{key}={second}\n")
+    result = proj.run("r", "-e", "py")
+
+    result.assert_success()
+    assert f"recreate env because python {change} {key}=True" in result.out
+
+
 def test_virtualenv_moved_env_dir_recreates(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     proj.run("r", "-e", "py").assert_success()
@@ -256,12 +274,32 @@ def test_virtualenv_system_site_packages_env_change_recreates(
     assert f"include-system-site-packages = {str(second == '1').lower()}" in cfg_path.read_text()
 
 
-def test_virtualenv_cached_before_system_site_packages_reused(tox_project: ToxProjectCreator) -> None:
+@pytest.mark.parametrize(
+    ("first", "second", "change"),
+    [pytest.param("0", "1", "added", id="enable"), pytest.param("1", "0", "removed", id="disable")],
+)
+def test_virtualenv_copies_env_change_recreates(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, first: str, second: str, change: str
+) -> None:
+    # the config key stays unset, so the value comes from VIRTUALENV_COPIES alone
+    proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    monkeypatch.setenv("VIRTUALENV_COPIES", first)
+    proj.run("r", "-e", "py").assert_success()
+
+    monkeypatch.setenv("VIRTUALENV_COPIES", second)
+    result = proj.run("r", "-e", "py")
+
+    result.assert_success()
+    assert f"recreate env because python {change} always_copy=True" in result.out
+
+
+def test_virtualenv_cached_before_creation_settings_reused(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     proj.run("r", "-e", "py").assert_success()
     info: Final[Path] = proj.path / ".tox" / "py" / ".tox-info.json"
     cached = json.loads(info.read_text())
-    cached["Python"].pop("system_site_packages", None)
+    for key in ("system_site_packages", "always_copy", "download"):
+        cached["Python"].pop(key, None)
     info.write_text(json.dumps(cached))
 
     result = proj.run("r", "-e", "py")

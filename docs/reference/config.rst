@@ -2418,6 +2418,8 @@ Python virtual environment
     Force virtualenv to always copy rather than symlink. Note the default value may be overwritten by the
     ``VIRTUALENV_COPIES`` or ``VIRTUALENV_ALWAYS_COPY`` (in that order) environment variables.  This is useful for
     situations where hardlinks don't work (e.g. running in VMS with Windows guests).
+    virtualenv applies it only when it creates the environment, so tox recreates an existing environment when the
+    value changes.
 
 .. conf::
     :keys: download
@@ -2427,6 +2429,8 @@ Python virtual environment
     True if you want virtualenv to upgrade pip/wheel/setuptools to the latest version. Note the default value may be
     overwritten by the ``VIRTUALENV_DOWNLOAD`` environment variable. If (and only if) you want to choose a specific
     version (not necessarily the latest) then you can add ``VIRTUALENV_PIP=20.3.3`` (and similar) to your :ref:`set_env`.
+    virtualenv applies it only when it creates the environment, so tox recreates an existing environment when the
+    value changes.
 
 .. conf::
     :keys: virtualenv_spec
