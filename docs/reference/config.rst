@@ -573,7 +573,9 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     environment can read an inherited run setting or use its fallback for a key the packager has yet to register.
     Use a separate configuration section for values that determine which environments run.
 
-    In INI configuration, a substitution within an environment name cannot add a comma, line break or brace group.
+    In INI configuration, a substitution within an environment name cannot add a comma, line break or brace group,
+    or form a numeric range. For example, tox rejects ``{env:DB}-16, lint`` when ``DB=17`` because ``17-16`` would
+    expand to two environments.
     Put a substitution on its own entry to supply several environments. As a whole member of a factor group, as in
     ``unit-{sqlite,{env:BACKEND}}``, it can supply several members of that group, but not a brace or line break.
 
