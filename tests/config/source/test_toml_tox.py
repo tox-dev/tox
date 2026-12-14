@@ -671,18 +671,3 @@ def test_envlist_alias_resolves_product_reference(tox_project: ToxProjectCreator
     }).run("c", "-e", "py311-ci", "-k", "description")
     outcome.assert_success()
     outcome.assert_out_err("[testenv:py311-ci]\ndescription = py311 ci\n", "")
-
-
-def test_config_in_toml_env_name_not_a_factor_expression(tox_project: ToxProjectCreator) -> None:
-    project = tox_project({
-        "tox.toml": """
-            env_list = ["ok"]
-            [env_run_base]
-            package = "skip"
-            description = "{env_name}"
-            [env."c++"]
-        """,
-    })
-    outcome = project.run("l")
-    outcome.assert_success()
-    outcome.assert_out_err("default environments:\nok  -> ok\n\nadditional environments:\nc++ -> c++\n", "")

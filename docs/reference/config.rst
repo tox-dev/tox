@@ -2965,6 +2965,9 @@ separates factors and ``,`` separates environment names, so a factor contains ne
     [tox]
     env_list = 3.14-django50, 3.14-django42, lint
 
+Environment names can also contain characters such as ``+``. Use ``[testenv:c++]`` in INI or ``[env."c++"]`` in TOML. In
+``c++-debug``, the ``debug:`` condition still applies. INI treats ``c++:`` as plain text.
+
 tox compares factors as plain text, so ``*`` and ``?`` in a name match nothing.
 
 Implicit factors

@@ -61,6 +61,7 @@ _TWO_WHEEL_ENVS_INI: Final[str] = "[tox]\nenv_list = a,b\n[testenv]\npackage = w
             False,
             id="u1-dot-dash-at-u2-comma-xxx-u1-dot-dash-at-u2-xxx-false-false",
         ),
+        pytest.param("c++17-2,lint", ("c++17-2", "lint"), False, False, id="literal-numeric-suffix"),
         #   Brace expansion produces the cartesian product of factors.
         pytest.param(
             "py{38,39}-pytest{6.x,7.x}",

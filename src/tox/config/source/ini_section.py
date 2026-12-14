@@ -35,7 +35,7 @@ class IniSection(Section):
         """The environment names the section declares, expanded from its factors."""
         try:
             return list(extend_factors(self.name))
-        except ValueError:  # a name that is not a factor expression, such as ``c++``, is taken literally
+        except ValueError:
             return [self.name]
 
 

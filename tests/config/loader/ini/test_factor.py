@@ -28,6 +28,10 @@ if TYPE_CHECKING:
 _MACHINE_ISA: Final[str] = normalize_isa(sysconfig.get_platform().rsplit("-", 1)[-1])
 
 
+def test_literal_name_does_not_introduce_a_condition() -> None:
+    assert filter_for_env("c++: compile", name="c++") == "c++: compile"
+
+
 def test_factor_env_discover_empty() -> None:
     result = list(find_envs("\n\n"))
     assert result == []
@@ -210,6 +214,8 @@ def test_factor_config_no_env_list_creates_env(tox_ini_conf: ToxIniCreator) -> N
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
+        pytest.param("c++17-2, 3-4,lint", "c++17-2, 3,4,lint", id="literal-and-range"),
+        pytest.param("test 3-4,lint", "test 3-4,lint", id="number-after-space"),
         pytest.param("x2-4y-{2-4}", "x2-4y-{2,3,4}", id="literal range text before an identical braced range"),
         pytest.param("{2-4}", "{2,3,4}", id="braced range only"),
         pytest.param("a{1-2}-b{1-2}", "a{1,2}-b{1,2}", id="two identical braced ranges"),
@@ -302,6 +308,7 @@ def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
             ["py310", "py311", "a1-b3", "a1-b4", "a2-b3", "a2-b4"],
             id="Expand ranges and parameters & factor multiple environment parts for multiple generative environments",
         ),
+        pytest.param("py{311,312},c++", ["py311", "py312", "c++"], id="literal-with-matrix"),
         pytest.param("py3{13-11}", ["py313", "py312", "py311"], id="Expand negative ranges"),
         pytest.param("3.{10-13}", ["3.10", "3.11", "3.12", "3.13"], id="Expand new-style python envs"),
         pytest.param(

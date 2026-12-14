@@ -119,3 +119,32 @@ def test_list_env_package_self(tox_project: ToxProjectCreator) -> None:
 
 def test_list_envs_help(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": ""}).run("l", "-h").assert_success()
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        pytest.param({"tox.ini": "[tox]\nenv_list=lint\n[testenv:c++-debug]\ndescription = debug: compile"}, id="ini"),
+        pytest.param(
+            {
+                "tox.toml": """
+            env_list = ["lint"]
+            [env."c++-debug"]
+            description = { replace = "if", condition = "factor.debug", then = "compile" }
+            """
+            },
+            id="toml",
+        ),
+    ],
+)
+def test_list_literal_env_name(tox_project: ToxProjectCreator, config: dict[str, str]) -> None:
+    outcome = tox_project(config).run("list")
+    outcome.assert_success()
+    expected = """
+    default environments:
+    lint      -> [no description]
+
+    additional environments:
+    c++-debug -> compile
+    """
+    outcome.assert_out_err(expected, "")
