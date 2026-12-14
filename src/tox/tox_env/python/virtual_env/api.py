@@ -437,6 +437,7 @@ class _VirtualenvDrop:
 # virtualenv releases that dropped the ability to *create* environments for a target Python, with the newest
 # (major, minor) each stopped supporting -- https://virtualenv.pypa.io/en/latest/reference/compatibility.html
 _VIRTUALENV_DROPS: Final[tuple[_VirtualenvDrop, ...]] = (
+    _VirtualenvDrop(newest_unsupported=_PyVersion(major=3, minor=9), dropped_in=Version("21.16.0")),
     _VirtualenvDrop(newest_unsupported=_PyVersion(major=3, minor=8), dropped_in=Version("21.5.0")),
     _VirtualenvDrop(newest_unsupported=_PyVersion(major=3, minor=6), dropped_in=Version("20.22.0")),
 )
