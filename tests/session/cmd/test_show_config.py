@@ -92,6 +92,15 @@ def test_show_config_filter_keys(tox_project: ToxProjectCreator) -> None:
     outcome.assert_out_err("[testenv:py]\nenv_name = py\n\n[tox]\nno_package = False\n", "")
 
 
+def test_show_config_repeated_keys_and_aliases(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ndescription = example"})
+    outcome = project.run("c", "-e", "py", "-k", "envname", "description", "env_name", "description")
+    outcome.assert_success()
+    parser = ConfigParser(interpolation=None)
+    parser.read_string(outcome.out)
+    assert list(parser.items("testenv:py")) == [("env_name", "py"), ("description", "example")]
+
+
 @pytest.mark.parametrize(
     ("runner", "settings", "pip_version_check"),
     [
