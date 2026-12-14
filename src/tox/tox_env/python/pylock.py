@@ -69,10 +69,7 @@ class Pylock:
 
     def _check_target(self, lock: PackagingPylock) -> None:
         if lock.requires_python is not None:
-            version = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
-            # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
-            if version.endswith("+"):
-                version += "local"
+            version: Final[str] = self._target_python_version()
             if not lock.requires_python.contains(version, prereleases=True):
                 msg = f"target Python {version} does not satisfy requires-python {lock.requires_python} in {self.path}"
                 raise Fail(msg)
@@ -86,6 +83,11 @@ class Pylock:
             raise Fail(msg) from exc
         msg = f"target does not match any environments in {self.path}"
         raise Fail(msg)
+
+    def _target_python_version(self) -> str:
+        version: Final[str] = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
+        # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
+        return f"{version}local" if version.endswith("+") else version
 
     def _to_entry(self, pkg: Package) -> tuple[str, list[str]]:
         if pkg.directory is not None:
@@ -156,9 +158,8 @@ class Pylock:
             env["dependency_groups"] = groups
         if pkg.marker is not None and not pkg.marker.evaluate(env, context="lock_file"):
             return False
-        full_version = self.marker_env.get("python_full_version")
-        if pkg.requires_python is not None and full_version is not None:
-            return pkg.requires_python.contains(full_version, prereleases=True)
+        if pkg.requires_python is not None:
+            return pkg.requires_python.contains(self._target_python_version(), prereleases=True)
         return True
 
 
