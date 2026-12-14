@@ -428,6 +428,24 @@ def test_run_installpkg_targz(tox_project: ToxProjectCreator, pkg_with_sdist: Pa
     ] == [("base", str(pkg_with_sdist)), ("flake8", str(pkg_with_sdist))]
 
 
+def test_external_sdist_keeps_build_directory_empty(tox_project: ToxProjectCreator, pkg_with_sdist: Path) -> None:
+    ini = """
+    [testenv]
+    package = external
+    [testenv:.pkg_external]
+    env_tmp_dir = {tox_root}/pkg-tmp
+    package_glob = *.tar.gz
+    commands = python -c "from pathlib import Path; Path('pkg-tmp/sdist-extract').mkdir()"
+    """
+    project = tox_project({"tox.ini": ini})
+    shutil.copy(pkg_with_sdist, project.path)
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r", "-e", "py").assert_success()
+
+    assert not list((project.path / "pkg-tmp" / "sdist-extract").iterdir())
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX file modes")
 @pytest.mark.usefixtures("extract_mode")
 def test_installpkg_sdist_metadata(tox_project: ToxProjectCreator, pkg_with_sdist: Path, tmp_path: Path) -> None:
@@ -452,7 +470,7 @@ def test_installpkg_sdist_metadata(tox_project: ToxProjectCreator, pkg_with_sdis
 
     project.run("--installpkg", str(archive)).assert_success()
 
-    extracted = project.path / "pkg-tmp" / "sdist-extract" / root
+    extracted = next((project.path / "pkg-tmp").glob("sdist-extract-*")) / root
     for name, mode in [("writable.txt", 0o644), ("executable", 0o755), ("data-dir", default_dir_mode)]:
         file_stat = (extracted / name).stat()
         assert oct(S_IMODE(file_stat.st_mode)) == oct(mode), name
