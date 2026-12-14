@@ -784,6 +784,36 @@ def test_env_dirs_are_relative_to_conf(tox_project: ToxProjectCreator, key: str,
     assert result.env_conf("py")[key] == project.path / path
 
 
+@pytest.mark.parametrize("suite", ["..", "../other", "unit/..", "unit/../other"])
+def test_env_log_dir_refuses_parent_in_toml(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, suite: str
+) -> None:
+    monkeypatch.setenv("SUITE", suite.replace("/", os.sep))
+    project = tox_project({"tox.toml": '[env_run_base]\nenv_log_dir = "{env:SUITE}"'})
+    result = project.run("c", "-e", "py", "-k", "env_log_dir")
+    result.assert_failed()
+    assert "substitution introduced a parent directory" in result.out
+
+
+@pytest.mark.parametrize("key", ["env_dir", "env_tmp_dir", "env_log_dir", "envdir", "envtmpdir", "envlogdir"])
+def test_env_dir_refuses_substituted_parent(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, key: str
+) -> None:
+    monkeypatch.setenv("SUITE", "unit/../other")
+    project = tox_project({"tox.ini": f"[testenv]\n{key} = {{work_dir}}/runs/{{env:SUITE}}"})
+    result = project.run("c", "-e", "py", "-k", key)
+    result.assert_failed()
+    assert "substitution introduced a parent directory" in result.out
+
+
+def test_env_log_dir_keeps_literal_parent(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUITE", "unit/py..3")
+    project = tox_project({"tox.toml": '[env_run_base]\nenv_log_dir = "../logs/{env:SUITE}"'})
+    result = project.run("c", "-e", "py", "-k", "env_log_dir")
+    result.assert_success()
+    assert result.env_conf("py")["env_log_dir"] == project.path / "../logs/unit/py..3"
+
+
 def test_relative_env_dirs_leave_start_dir_untouched(tox_project: ToxProjectCreator) -> None:
     ini: Final[str] = "[testenv]\npackage=skip\nenv_dir=e\nenv_tmp_dir=t\nenv_log_dir=l\ncommands=python --version"
     project: Final[ToxProject] = tox_project({"tox.ini": ini})

@@ -191,8 +191,18 @@ def replace(
 
     :returns: the value with every active token replaced
 
+    :raises MatchError: if an environment variable supplies a parent component in a directory tox clears
+
     """
-    return Replacer(conf, reference, conf_args=args, depth=depth).expand(value)
+    result = Replacer(conf, reference, conf_args=args, depth=depth).expand(value)
+    if args.cleanup_dir and isinstance(result, HostText):
+        offset = 0
+        for part in result.replace(os.sep, "/").split("/"):
+            if part == ".." and any(start < offset + 2 and end > offset for start, end in result.spans):
+                msg = "substitution introduced a parent directory (..) in a directory tox empties"
+                raise MatchError(msg)
+            offset += len(part) + 1
+    return result
 
 
 def replace_entries(
