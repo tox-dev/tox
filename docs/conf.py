@@ -173,4 +173,5 @@ def rewrite_missing_reference(_app: Sphinx, _env: BuildEnvironment, node: pendin
         node["reftarget"] = target
 
 
+llms_txt_suppress_unknown_node_warnings = ["abbreviation", "desc_type_parameter_list", "label", "mermaid"]
 markdown_http_base = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
