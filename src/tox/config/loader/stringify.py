@@ -71,7 +71,11 @@ def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return
     if isinstance(value, (Path, float, int, bool)):
         return str(value), False
     if isinstance(value, Mapping):
-        return "\n".join(f"{stringify(k)[0]}={stringify(v)[0]}" for k, v in value.items()), True
+        # an environment list stays on its own key=value line, as the INI form of labels reads it back
+        return "\n".join(
+            f"{stringify(k)[0]}={', '.join(v.envs) if isinstance(v, EnvList) else stringify(v)[0]}"
+            for k, v in value.items()
+        ), True
     if isinstance(value, Sequence):
         return HostText.from_parts([stringify(i)[0] for i in value], separator="\n"), True
     if isinstance(value, set):
