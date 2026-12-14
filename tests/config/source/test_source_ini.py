@@ -211,3 +211,17 @@ def test_source_ini_provision_env_reads_generative_section(
     project = tox_project({"tox.ini": dedent(ini)})
     project.run("l").assert_success()
     assert env_dirs == [project.path / "provision"]
+
+
+def test_source_ini_env_section_name_not_a_factor_expression(tox_project: ToxProjectCreator) -> None:
+    ini = """
+        [tox]
+        env_list = ok
+        [testenv]
+        package = skip
+        description = {env_name}
+        [testenv:c++]
+        """
+    outcome = tox_project({"tox.ini": dedent(ini)}).run("l")
+    outcome.assert_success()
+    outcome.assert_out_err("default environments:\nok  -> ok\n\nadditional environments:\nc++ -> c++\n", "")

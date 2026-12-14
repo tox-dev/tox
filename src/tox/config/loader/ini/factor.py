@@ -75,11 +75,12 @@ def active_factors(env_name: str | None) -> set[str]:
     :returns: the factors that hold for the environment
 
     """
-    env_factors = (
-        set(chain.from_iterable([(i for i, _ in a) for a in _find_factor_groups(env_name)]))
-        if env_name is not None
-        else set()
-    )
+    env_factors: set[str] = set()
+    if env_name is not None:
+        try:
+            env_factors = set(chain.from_iterable([(i for i, _ in a) for a in _find_factor_groups(env_name)]))
+        except ValueError:  # a name that is not a factor expression, such as ``c++``, is taken literally
+            env_factors = set(env_name.split("-"))
     current = set(env_factors)
     current.add(sys.platform)
     parts = sysconfig.get_platform().rsplit("-", 1)
