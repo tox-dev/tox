@@ -239,11 +239,16 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
             return self._which_on_windows_path(base, path) if Path(base).name == base else shutil.which(base, path=path)
         # The allowlist and shebang checks must inspect the file the child runs.
         cwd = self.request.cwd.absolute()
-        lookup = str(cwd / base) if os.sep in base else base
-        executable = shutil.which(lookup, path=os.pathsep.join(str(cwd / entry) for entry in path.split(os.pathsep)))
-        if executable is None and os.sep in base and not Path(base).is_absolute():
-            return self._which_relative(cwd, base)
-        return executable
+        if os.sep in base:
+            executable = shutil.which(str(cwd / base))
+            if executable is None and not Path(base).is_absolute():
+                return self._which_relative(cwd, base)
+            return executable
+        # Joining the absolute directories into PATH would split a colon in cwd.
+        for entry in path.split(os.pathsep):
+            if executable := shutil.which(str(cwd / entry / base)):
+                return executable
+        return None
 
     def _which_on_windows_path(self, base: str, path: str) -> str | None:
         # shutil.which searches the current directory before PATH on Windows, and Python 3.11 ignores the
