@@ -680,6 +680,23 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
         resolve(project.path, {"test"})
 
 
+def test_dependency_group_error_masks_url_credentials(tox_project: ToxProjectCreator) -> None:
+    project: Final[ToxProject] = tox_project({
+        "pyproject.toml": """
+            [project]
+            name = "demo-pkg"
+            [project.optional-dependencies]
+            Extra_1 = ["demo_pkg @ https://user:secret@example.com/demo.whl ; python_version <"]
+            [dependency-groups]
+            test = ["DEMO_PKG[extra-1]"]
+        """,
+    })
+    with pytest.raises(Fail) as context:
+        resolve(project.path, {"test"})
+    assert "secret" not in str(context.value), str(context.value)
+    assert "@example.com" in str(context.value), str(context.value)
+
+
 @pytest.mark.parametrize(
     ("dynamic", "message"),
     [

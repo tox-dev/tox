@@ -168,6 +168,16 @@ def test_invalid_dependency_fails_before_install(tox_project: ToxProjectCreator,
     assert not any("install" in call[0][3].run_id for call in execute_calls.call_args_list)
 
 
+def test_invalid_dependency_masks_url_credentials(tox_project: ToxProjectCreator) -> None:
+    dependency = "demo-pkg @ https://user:secret@example.com/demo.whl ; python_version <"
+    script: Final[str] = f"# /// script\n# dependencies = {json.dumps(['demo-pkg', dependency])}\n# ///\nprint('ok')\n"
+    result, _ = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})
+    result.assert_failed(1)
+    assert "invalid dependency" in result.out, result.out
+    assert "secret" not in result.out, result.out
+    assert "https://" in result.out, result.out
+
+
 @pytest.mark.parametrize(
     "dependencies",
     [

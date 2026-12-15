@@ -8,6 +8,7 @@ __lazy_modules__ = [
     "tomllib",
     "tox.tox_env.errors",
     f"{__spec__.parent}._pyproject",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
+    "tox.util.redact",
 ]
 
 import tomllib
@@ -19,6 +20,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
+from tox.util.redact import redact_argv
 
 from ._pyproject import mistyped_project_field
 
@@ -167,7 +169,7 @@ def _parse_requirement(requirement: str) -> Requirement:
     try:
         return Requirement(requirement)
     except InvalidRequirement as exc:
-        msg = f"{requirement!r} is not valid requirement due to {exc}"
+        msg = redact_argv([f"{requirement!r} is not valid requirement due to {exc}"])[0]
         raise Fail(msg) from exc
 
 
