@@ -166,7 +166,7 @@ class Pep723Mixin(Python, RunToxEnv):
 
     def _install_script_dependencies(self, dependencies: list[str]) -> None:
         if not isinstance(dependencies, list):
-            msg = f"invalid dependencies {dependencies!r} in {self.conf['script']}: expected a list"
+            msg = redact_argv([f"invalid dependencies {dependencies!r} in {self.conf['script']}: expected a list"])[0]
             raise Fail(msg)
         for dependency in dependencies:
             try:

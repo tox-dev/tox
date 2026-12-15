@@ -160,7 +160,7 @@ def _resolve_dependency_group(
                 )
             )
         else:
-            msg = f"invalid dependency group item: {item!r}"
+            msg = redact_argv([f"invalid dependency group item: {item!r}"])[0]
             raise Fail(msg)
     return result
 
