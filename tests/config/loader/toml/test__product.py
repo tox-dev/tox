@@ -79,6 +79,15 @@ def test_expand_factor_group_range_dict() -> None:
     assert expand_factor_group({"prefix": "py3", "start": 12, "stop": 14}) == ["py312", "py313", "py314"]
 
 
+def test_expand_factor_group_compact_open_range_dict() -> None:
+    assert expand_factor_group({"prefix": "py", "start": 310}) == [
+        f"py{v}" for v in range(310, 300 + LATEST_PYTHON_MINOR_MAX + 1)
+    ]
+    assert expand_factor_group({"prefix": "py", "stop": 312}) == [
+        f"py{v}" for v in range(300 + LATEST_PYTHON_MINOR_MIN, 313)
+    ]
+
+
 def test_expand_factor_group_bad_type() -> None:
     with pytest.raises(TypeError, match="factor group must be a list, a range dict, or a labeled dict"):
         expand_factor_group(42)
