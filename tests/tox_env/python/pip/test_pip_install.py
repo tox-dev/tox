@@ -1558,14 +1558,15 @@ def test_pkg_dep_remove_recreate(tox_project: ToxProjectCreator, demo_pkg_inline
         pytest.param("Demo_Dep>=2", "demo-dep==1", id="metadata-unnormalized"),
     ],
 )
+@pytest.mark.parametrize("package", ["wheel", "deps-only"])
 def test_force_dep_applies_to_package_deps(
-    tox_project: ToxProjectCreator, demo_pkg_inline: Path, requires: str, forced: str
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, requires: str, forced: str, package: str
 ) -> None:
     build = (demo_pkg_inline / "build.py").read_text()
     build_with_dep = build.replace("Summary: UNKNOWN\n", f"Summary: UNKNOWN\n        Requires-Dist: {requires}\n")
     proj = tox_project(
         {
-            "tox.ini": "[testenv]\npackage=wheel",
+            "tox.ini": f"[testenv]\npackage={package}",
             "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
             "build.py": build_with_dep,
         },

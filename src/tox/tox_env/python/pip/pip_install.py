@@ -524,7 +524,7 @@ class Pip(PythonInstallerListDependencies):
         section: str,
         of_type: str,
     ) -> None:
-        groups, config_settings = self._group_arguments(arguments)
+        groups, config_settings = self._group_arguments(arguments, of_type)
         req_of_type = f"{of_type}_deps" if groups["pkg"] or groups["dev_pkg"] else of_type
         for value in groups.values():
             value.sort()
@@ -537,13 +537,16 @@ class Pip(PythonInstallerListDependencies):
         self._install_packages(groups, config_settings, of_type)
 
     def _group_arguments(
-        self, arguments: Sequence[Requirement | Package]
+        self, arguments: Sequence[Requirement | Package], of_type: str
     ) -> tuple[dict[str, list[str]], dict[str, str]]:
         groups: dict[str, list[str]] = defaultdict(list)
         config_settings: dict[str, str] = {}
         for arg in arguments:
             if isinstance(arg, Requirement):
-                groups["req"].append(self._requirement_arg(arg))
+                if of_type == "package_deps":  # deps-only passes the package metadata dependencies as requirements
+                    groups["req"].extend(self._apply_force_deps([arg]))
+                else:
+                    groups["req"].append(self._requirement_arg(arg))
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
                 groups["req"].extend(self._apply_force_deps(arg.deps))
                 groups["pkg"].append(str(arg.path))
@@ -557,6 +560,12 @@ class Pip(PythonInstallerListDependencies):
                 raise SystemExit(1)
         return groups, config_settings
 
+    def _apply_force_deps(self, deps: Sequence[Requirement]) -> list[str]:
+        forced: dict[NormalizedName, Requirement] = {
+            canonicalize_name(r.name): r for r in getattr(self._env.options, "force_dep", [])
+        }
+        return [self._requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
+
     def _requirement_arg(self, requirement: Requirement) -> str:
         arg: Final[str] = str(requirement)
         if requirement.specifier and reads_as_path(arg):
@@ -567,12 +576,6 @@ class Pip(PythonInstallerListDependencies):
         except ValueError as exc:
             raise Fail(str(exc)) from exc
         return arg
-
-    def _apply_force_deps(self, deps: Sequence[Requirement]) -> list[str]:
-        forced: dict[NormalizedName, Requirement] = {
-            canonicalize_name(r.name): r for r in getattr(self._env.options, "force_dep", [])
-        }
-        return [self._requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
 
     def _install_new_deps(self, req: list[str], old_req: list[str], req_of_type: str) -> None:
         if miss := sorted(
