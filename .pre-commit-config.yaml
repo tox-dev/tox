@@ -24,7 +24,7 @@ repos:
       - id: codespell
         priority: 8
   - repo: https://github.com/tox-dev/pyproject-fmt
-    rev: "57a6a0179af6096bc1f791cf92d4b0c3aaa84c41" # frozen: v2.31.3
+    rev: "6047d757bd7d8cf96bb6abdad75b15edd93f489b" # frozen: v2.31.4
     hooks:
       - id: pyproject-fmt
         priority: 3
@@ -40,14 +40,14 @@ repos:
         priority: 5
         args: ["--fix", "--unsafe-fixes", "--exit-non-zero-on-fix"]
   - repo: https://github.com/henryiii/flake8-lazy
-    rev: 7f268b3b3aaf7feca756ca610e37971382976365 # frozen: v0.11.0
+    rev: 902f401b8bf051ff7e0acb03c4bee38005204859 # frozen: v1.0.0
     hooks:
       - id: flake8-lazy
         priority: 4
         files: ^src/tox/
         exclude: ^src/tox/util/json_types\.py$ # type-only module has no runtime import path
   - repo: https://github.com/gaborbernat/simplint-pre-commit
-    rev: "72393d51e07b61f8d0200a500b0bfee7a28a2367" # frozen: v0.14.8
+    rev: "6029b8bf79137b9b745060824ecb1ca538b86337" # frozen: v0.15.0
     hooks:
       - id: simplint
         priority: 6
@@ -62,7 +62,7 @@ repos:
       - id: blacken-docs
         priority: 4
         additional_dependencies:
-          - black==26.10.1
+          - black==26.12.0
   - repo: https://github.com/pre-commit/pygrep-hooks
     rev: 3a6eb0fadf60b3cccfd80bad9dbb6fae7e47b316 # frozen: v1.10.0
     hooks:
