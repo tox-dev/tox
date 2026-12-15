@@ -1951,7 +1951,9 @@ Instead of updating ``env_list`` every time a new Python version is released, us
 
 This expands up to the latest `supported CPython version <https://devguide.python.org/versions/>`_ known to tox. When
 you upgrade tox after a new Python release, the range automatically includes the new version. The bare range dict is the
-single-axis spelling; wrap it in ``{ product = [...] }`` only when crossing it with another factor group.
+single-axis spelling; wrap it in ``{ product = [...] }`` only when crossing it with another factor group. The compact
+spelling works too: INI ``py{310-}`` and ``py{-312}``, or a TOML range dict with ``prefix = "py"`` and ``start = 310``,
+expand within the compact ``py3xx`` names.
 
 To start from the oldest supported version:
 
