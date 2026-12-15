@@ -11,10 +11,10 @@ __lazy_modules__ = [
     "tomllib",
     "tox.config.types",
     "tox.tox_env.errors",
+    "tox.util.redact",
     f"{__spec__.parent}.pip.req.file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.pip.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.runner",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
-    "tox.util.redact",
 ]
 
 import logging

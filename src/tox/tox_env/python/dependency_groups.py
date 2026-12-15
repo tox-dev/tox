@@ -7,8 +7,8 @@ __lazy_modules__ = [
     "packaging.utils",
     "tomllib",
     "tox.tox_env.errors",
-    f"{__spec__.parent}._pyproject",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     "tox.util.redact",
+    f"{__spec__.parent}._pyproject",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
 import tomllib
