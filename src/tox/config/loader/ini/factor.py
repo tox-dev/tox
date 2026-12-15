@@ -154,8 +154,8 @@ def expand_ranges(value: str) -> str:
 def open_minor_range(start: int | None = None, stop: int | None = None) -> list[int]:
     """Expand an open Python 3 minor version range into the minor versions it covers.
 
-    A bound may use the compact spelling (310 for Python 3.10); the supported window then shifts into that space,
-    so ``start=310`` expands to 310 up to the compact form of the highest supported minor version.
+    A bound may use the compact spelling (310 for Python 3.10); the supported window then shifts into that space, so
+    ``start=310`` expands to 310 up to the compact form of the highest supported minor version.
 
     :param start: the first minor version, the lowest supported one when ``None``
     :param stop: the last minor version, the highest supported one when ``None``
