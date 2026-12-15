@@ -346,6 +346,26 @@ def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
             [f"py3{LATEST_PYTHON_MINOR_MIN - 1}"],
             id="Left-open range below LATEST_PYTHON_MINOR_MIN keeps its own end",
         ),
+        pytest.param(
+            "py{310-}",
+            [f"py{v}" for v in range(310, 300 + LATEST_PYTHON_MINOR_MAX + 1)],
+            id="Expand compact right-open range to LATEST_PYTHON_MINOR_MAX",
+        ),
+        pytest.param(
+            "py{-312}",
+            [f"py{v}" for v in range(300 + LATEST_PYTHON_MINOR_MIN, 313)],
+            id="Expand compact left-open range from LATEST_PYTHON_MINOR_MIN",
+        ),
+        pytest.param(
+            f"py{{{300 + LATEST_PYTHON_MINOR_MAX + 1}-}}",
+            [f"py{300 + LATEST_PYTHON_MINOR_MAX + 1}"],
+            id="Compact right-open range past LATEST_PYTHON_MINOR_MAX keeps its own start",
+        ),
+        pytest.param(
+            f"py{{-{300 + LATEST_PYTHON_MINOR_MIN - 1}}}",
+            [f"py{300 + LATEST_PYTHON_MINOR_MIN - 1}"],
+            id="Compact left-open range below LATEST_PYTHON_MINOR_MIN keeps its own end",
+        ),
         pytest.param("foo{a-}", ["fooa-"], id="Don't expand right-open range"),
         pytest.param("foo{-a}", ["foo-a"], id="Don't expand left-open range"),
         pytest.param("foo{a-11}", ["fooa-11"], id="Don't expand alpha-umerical range"),
@@ -604,6 +624,26 @@ def test_generative_ranges_in_deps(tox_ini_conf: ToxIniCreator) -> None:
         """,
     )
     assert list(config) == ["py310", "py311", "py312", "py313", "py314"]
+
+
+def test_generative_open_ranges_in_deps(tox_ini_conf: ToxIniCreator) -> None:
+    config = tox_ini_conf(
+        """
+        [testenv]
+        deps-x =
+            py{310-}: black
+            py{-312}: flake8
+        """,
+    )
+    assert list(config) == [f"py{v}" for v in range(310, 300 + LATEST_PYTHON_MINOR_MAX + 1)]
+
+    env_config = config.get_env("py311")
+    env_config.add_config(keys="deps-x", of_type=list[str], default=[], desc="deps")
+    assert env_config["deps-x"] == ["black", "flake8"]
+
+    env_config = config.get_env("py313")
+    env_config.add_config(keys="deps-x", of_type=list[str], default=[], desc="deps")
+    assert env_config["deps-x"] == ["black"]
 
 
 def test_generative_ranges_in_deps_with_mixed_approach(tox_ini_conf: ToxIniCreator) -> None:
