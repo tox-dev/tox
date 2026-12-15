@@ -97,7 +97,8 @@ jobs:
       tox-install: tox@.
       exclude-newer-package: |
         python-discovery=2026-10-30T23:24:25Z
-        python-sbom=2026-11-08T17:54:00Z
+        python-sbom=2026-12-14T23:04:06Z
+        python-sbom-backend=2026-12-14T23:46:04Z
   release:
     name: 🏷️ Release dry run
     uses: $/.github/workflows/prepare-release.yaml

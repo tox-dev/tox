@@ -1,11 +1,11 @@
 [build-system]
-build-backend = "hatchling.build"
+build-backend = "python_sbom_backend:hatchling"
 requires = [
   "docutils>=0.21",
   "hatch-fancy-pypi-readme>=25.1",
   "hatch-vcs>=0.5",
   "hatchling>=1.29",
-  "python-sbom[hatch]>=0.1.2",
+  "python-sbom-backend>=0.1",
 ]
 
 [project]
@@ -104,7 +104,8 @@ test = [
   "pytest-mock>=3.15.1",
   "pytest-timeout>=2.4",
   "pytest-xdist>=3.8",
-  "python-sbom[hatch]>=0.1.2",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
   "re-assert>=1.1",
   "setuptools<82,>=81",
   "time-machine>=3.2; implementation_name!='pypy'",
@@ -140,7 +141,8 @@ build = [
   "hatch-fancy-pypi-readme>=25.1",
   "hatch-vcs>=0.5",
   "hatchling>=1.29",
-  "python-sbom[hatch]>=0.1.2",
+  "python-sbom>=0.6",
+  "python-sbom-backend>=0.1",
   "setuptools>=80",
 ]
 fix = [
@@ -183,7 +185,6 @@ build.dev-mode-dirs = [
 ]
 build.hooks.custom = {}
 build.hooks.vcs.version-file = "src/tox/version.py"
-build.hooks.python-sbom = {}
 build.targets.wheel.shared-data = { "build/man" = "share/man/man1" }
 build.targets.sdist.include = [
   "/docs/man",
@@ -355,6 +356,10 @@ supplier = { name = "tox-dev", url = [ "https://github.com/tox-dev" ] }
 mode = "universal"
 base-group = "project-runtime"
 uploaded-prior-to = "P7D"
+# expires 2026-12-29
+packages.python-sbom.uploaded-prior-to = 2026-12-14T23:04:06Z
+# expires 2026-12-29
+packages.python-sbom-backend.uploaded-prior-to = 2026-12-14T23:46:04Z
 # expires 2026-12-29
 packages.release-creator.uploaded-prior-to = 2026-12-14T03:33:00Z
 decision-order = "stable"
