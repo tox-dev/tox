@@ -8,7 +8,7 @@ __lazy_modules__ = [
 ]
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
 from tox.config.types import Command, EnvList
 from tox.util.typing_compat import override
@@ -18,9 +18,15 @@ from .section import Section
 from .str_convert import StrConvert
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
+    from typing import Protocol, TypeVar
 
     from tox.config.main import Config
+
+    _Item = TypeVar("_Item")
+
+    class _Iterate(Protocol):
+        def __call__(self, values: Iterable[_Item], /) -> Iterator[_Item]: ...
 
 
 class MemoryLoader(Loader[object]):
@@ -64,7 +70,7 @@ class MemoryLoader(Loader[object]):
         value: Any,
         of_type: type[Any],  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
     ) -> Iterator[Any]:  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
-        return iter(value)
+        return _ITERATE(value)
 
     @staticmethod
     @override
@@ -72,7 +78,7 @@ class MemoryLoader(Loader[object]):
         value: Any,
         of_type: type[Any],  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
     ) -> Iterator[Any]:  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
-        return iter(value)
+        return _ITERATE(value)
 
     @staticmethod
     @override
@@ -82,7 +88,7 @@ class MemoryLoader(Loader[object]):
             type[Any], type[Any]  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
         ],
     ) -> Iterator[tuple[Any, Any]]:  # simplint: ignore[imprecise-annotation]  # callers store any value in memory
-        return iter(value.items())
+        return _ITERATE(value.items())
 
     @staticmethod
     @override
@@ -112,6 +118,10 @@ class MemoryLoader(Loader[object]):
             return StrConvert.to_env_list(value)
         msg = f"env_list expected EnvList or str, got {type(value).__name__}: {value!r}"
         raise TypeError(msg)
+
+
+# With an Any argument, mypy 2.5 infers Any from the overloaded built-in iter.
+_ITERATE: Final[_Iterate] = iter
 
 
 __all__ = [
