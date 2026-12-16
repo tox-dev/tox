@@ -2728,10 +2728,11 @@ configuration file and its access (section/table + key) are needed. Here we demo
       <pass_envs defined in configuration>
       <default pass_envs>
 
+Separate overrides with a semicolon. A space after the semicolon is optional.
+
 .. code-block:: bash
 
-    # set httpx and deps to and 3.12 as base_python
-    $ env 'TOX_OVERRIDE=testenv.deps=httpx;testenv.base_python=3.12' .tox/dev/bin/tox c \
+    $ env 'TOX_OVERRIDE=testenv.deps=httpx; testenv.base_python=3.12' .tox/dev/bin/tox c \
           -k deps base_python -e py
     [testenv:py]
     deps = httpx
@@ -2745,6 +2746,9 @@ The section name in a command-line override depends on the configuration format.
 in ``tox.toml``. For native ``pyproject.toml`` configuration, include the ``tool.tox.`` prefix, as in ``-x
 tool.tox.env_run_base.deps+=pytest-xdist``. Without the prefix, tox silently ignores this override. For INI
 configuration, use ``testenv`` or ``testenv:<name>``.
+
+Both ``-x`` and ``TOX_OVERRIDE`` ignore whitespace around the whole key, including before ``=`` or ``+=``. For example,
+``-x 'testenv.deps +=pytest'`` appends ``pytest``. Spaces inside an environment name remain significant.
 
 The following examples use this configuration:
 

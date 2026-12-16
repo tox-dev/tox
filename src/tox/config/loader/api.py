@@ -60,13 +60,12 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
             raise ArgumentTypeError(msg)
 
         self.append = False
-        key = key.rstrip()
+        key = key.strip()
         if key.endswith("+"):  # key += value appends to a list
-            key = key[:-1]
+            key = key[:-1].rstrip()
             self.append = True
 
-        # spaces around the key, such as in "key = value" or after a ";" in TOX_OVERRIDE, are not part of its name
-        parts = [part.strip() for part in self._split_on_unescaped_dot(key)]
+        parts = self._split_on_unescaped_dot(key)
         if not parts[-1]:
             msg = f"override {value} has no key in it"
             raise ArgumentTypeError(msg)
