@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, List, Optional, Set  # ruff:ignore[deprecated-import]  # tests deprecated alias
+from typing import Dict, List, Literal, Optional, Set  # ruff:ignore[deprecated-import]  # tests deprecated alias
 
 import pytest
 
@@ -85,6 +85,8 @@ def test_memory_loader(
         pytest.param(object, Path, r"str(, bytes)? or (an )?os\.PathLike object", id="path"),
         pytest.param(1, Command, "1", id="command"),
         pytest.param(1, EnvList, "1", id="env-list"),
+        pytest.param(True, Literal[1], r"True must be one of \(1,\)", id="literal-bool-for-int"),
+        pytest.param(1, Literal[True], r"1 must be one of \(True,\)", id="literal-int-for-bool"),
     ],
 )
 def test_memory_loader_fails_invalid(

@@ -89,7 +89,7 @@ class Convert(ABC, Generic[T]):
             result = self._to_union(raw, list(type_args), factory)
         elif origin in {Literal, type(Literal)}:
             choice = type_args
-            if raw not in choice:
+            if not any(isinstance(raw, type(item)) and isinstance(item, type(raw)) and raw == item for item in choice):
                 msg = f"{raw} must be one of {choice}"
                 raise ValueError(msg)
             result = raw

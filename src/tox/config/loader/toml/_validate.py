@@ -55,9 +55,11 @@ def validate(val: TomlTypes, of_type: type[T]) -> T:
     elif casting_to in {Union, UnionType}:
         msg = _validate_union(val, type_args)
     elif casting_to in {Literal, type(Literal)}:
-        if val not in type_args:
-            msg = f"{_describe(val)} is not one of literal {','.join(repr(i) for i in type_args)}"
-    elif not isinstance(val, of_type):
+        if not any(
+            isinstance(val, type(choice)) and isinstance(choice, type(val)) and val == choice for choice in type_args
+        ):
+            msg = f"{_describe(val)} is not one of literal {','.join(repr(item) for item in type_args)}"
+    elif (of_type is int and isinstance(val, bool)) or not isinstance(val, of_type):
         msg = _validate_instance(val, of_type)
     if msg:
         raise TypeError(msg)
@@ -102,8 +104,8 @@ def _describe(value: TomlTypes) -> str:
 
 
 def _validate_instance(val: TomlTypes, of_type: type[T]) -> str:
-    if issubclass(of_type, (bool, str, int)):
-        fail = True  # the enclosing branch established the value is not an instance already
+    if issubclass(of_type, (bool, str, int)) or (issubclass(of_type, float) and isinstance(val, bool)):
+        fail = True  # the enclosing branch established the value is not an instance already, or is a bool
     else:
         try:
             cast("Callable[[TomlTypes], object]", of_type)(val)
