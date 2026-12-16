@@ -99,11 +99,6 @@ def _check_man_accessible() -> bool:  # simplint: ignore[single-caller-helper]  
         return result.returncode == 0
 
 
-def _manpath_includes(man_dir: Path, manpath: str) -> bool:  # simplint: ignore[single-caller-helper]  # path check
-    target = man_dir.resolve()
-    return any(Path(entry).expanduser().resolve() == target for entry in manpath.split(os.pathsep) if entry)
-
-
 def _create_symlink(man_in_wheel: Path) -> int:
     user_man_dir = Path.home() / ".local" / "share" / "man" / "man1"
     user_man_file = user_man_dir / "tox.1"
@@ -123,6 +118,11 @@ def _create_symlink(man_in_wheel: Path) -> int:
     user_man_file.symlink_to(man_in_wheel)
     print(f"✓ Created symlink: {user_man_file} → {man_in_wheel}")  # ruff:ignore[print]  # terminal output
     return 0
+
+
+def _manpath_includes(man_dir: Path, manpath: str) -> bool:  # simplint: ignore[single-caller-helper]  # path check
+    target = man_dir.resolve()
+    return any(Path(entry).expanduser().resolve() == target for entry in manpath.split(os.pathsep) if entry)
 
 
 def _print_manpath_instructions() -> None:  # simplint: ignore[single-caller-helper]  # shell instructions
