@@ -72,7 +72,7 @@ def setup_man(state: State) -> int:  # ruff:ignore[unused-function-argument]  # 
 
     print()  # ruff:ignore[print]  # terminal output
 
-    if str(Path.home() / ".local" / "share" / "man") in os.environ.get("MANPATH", ""):
+    if _manpath_includes(Path.home() / ".local" / "share" / "man", os.environ.get("MANPATH", "")):
         print("✓ MANPATH already includes ~/.local/share/man")  # ruff:ignore[print]  # terminal output
         print("  Try running: man tox")  # ruff:ignore[print]  # terminal output
         return 0
@@ -99,6 +99,11 @@ def _check_man_accessible() -> bool:  # simplint: ignore[single-caller-helper]  
         return result.returncode == 0
 
 
+def _manpath_includes(man_dir: Path, manpath: str) -> bool:  # simplint: ignore[single-caller-helper]  # path check
+    target = man_dir.resolve()
+    return any(Path(entry).expanduser().resolve() == target for entry in manpath.split(os.pathsep) if entry)
+
+
 def _create_symlink(man_in_wheel: Path) -> int:
     user_man_dir = Path.home() / ".local" / "share" / "man" / "man1"
     user_man_file = user_man_dir / "tox.1"
@@ -106,7 +111,7 @@ def _create_symlink(man_in_wheel: Path) -> int:
     user_man_dir.mkdir(parents=True, exist_ok=True)
 
     if user_man_file.exists() or user_man_file.is_symlink():
-        if user_man_file.is_symlink() and user_man_file.resolve() == man_in_wheel:
+        if user_man_file.is_symlink() and user_man_file.resolve() == man_in_wheel.resolve():
             print(  # ruff:ignore[print]  # terminal output
                 f"✓ Symlink already exists: {user_man_file} → {man_in_wheel}"
             )

@@ -85,3 +85,80 @@ def man_project(
         return_value=subprocess.CompletedProcess(args=["man", "tox"], returncode=16),
     )
     return tox_project({"tox.toml": ""})
+
+
+@pytest.mark.parametrize(
+    ("manpath_kind", "expected_included"),
+    [
+        pytest.param("exact", True, id="exact"),
+        pytest.param("trailing-sep", True, id="trailing-sep"),
+        pytest.param("multiple", True, id="multiple-entries"),
+        pytest.param("tilde", True, id="tilde"),
+        pytest.param("sibling-prefix", False, id="sibling-prefix"),
+        pytest.param("empty", False, id="empty"),
+    ],
+)
+def test_man_manpath_matching(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    manpath_kind: str,
+    expected_included: bool,
+) -> None:
+    man_page: Final[Path] = tmp_path / "prefix" / "share" / "man" / "man1" / "tox.1"
+    man_page.parent.mkdir(parents=True)
+    man_page.touch()
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "prefix"))
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    man_dir = home / ".local" / "share" / "man"
+    manpaths = {
+        "exact": str(man_dir),
+        "trailing-sep": f"{man_dir}{os.sep}",
+        "multiple": f"{tmp_path / 'other'}{os.pathsep}{man_dir}",
+        "tilde": "~/.local/share/man",
+        "sibling-prefix": f"{man_dir}-backup",
+        "empty": "",
+    }
+    monkeypatch.setenv("MANPATH", manpaths[manpath_kind])
+    mocker.patch("tox.session.cmd.man._check_man_accessible", return_value=False)
+    mocker.patch("tox.session.cmd.man._create_symlink", return_value=0)
+
+    outcome = tox_project({"tox.toml": ""}).run("man")
+
+    outcome.assert_success()
+    if expected_included:
+        assert "✓ MANPATH already includes ~/.local/share/man" in outcome.out
+    else:
+        assert "⚠ MANPATH does not include ~/.local/share/man" in outcome.out
+
+
+def test_man_existing_symlink_through_symlinked_prefix(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+) -> None:
+    if sys.platform == "win32":
+        pytest.skip("creating symlinks needs privileges on Windows")
+    real_prefix = tmp_path / "real_prefix"
+    man_page = real_prefix / "share" / "man" / "man1" / "tox.1"
+    man_page.parent.mkdir(parents=True)
+    man_page.touch()
+    link_prefix = tmp_path / "link_prefix"
+    link_prefix.symlink_to(real_prefix, target_is_directory=True)
+    monkeypatch.setattr(sys, "prefix", str(link_prefix))
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("MANPATH", raising=False)
+    mocker.patch("tox.session.cmd.man._check_man_accessible", return_value=False)
+
+    project = tox_project({"tox.toml": ""})
+    project.run("man").assert_success()
+    second = project.run("man")
+    second.assert_success()
+    assert "✓ Symlink already exists:" in second.out
