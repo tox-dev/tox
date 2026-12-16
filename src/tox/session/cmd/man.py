@@ -67,12 +67,14 @@ def setup_man(state: State) -> int:  # ruff:ignore[unused-function-argument]  # 
         print("  No setup needed.")  # ruff:ignore[print]  # terminal output
         return 0
 
-    if (exit_code := _create_symlink(man_in_wheel)) != 0:
+    man_dir = Path.home() / ".local" / "share" / "man"
+    if (exit_code := _create_symlink(man_in_wheel, man_dir / "man1" / "tox.1")) != 0:
         return exit_code
 
     print()  # ruff:ignore[print]  # terminal output
 
-    if _manpath_includes(Path.home() / ".local" / "share" / "man", os.environ.get("MANPATH", "")):
+    entries = os.environ.get("MANPATH", "").split(os.pathsep)
+    if any(_same_file(Path(entry), man_dir) for entry in entries if entry):
         print("✓ MANPATH already includes ~/.local/share/man")  # ruff:ignore[print]  # terminal output
         print("  Try running: man tox")  # ruff:ignore[print]  # terminal output
         return 0
@@ -99,14 +101,15 @@ def _check_man_accessible() -> bool:  # simplint: ignore[single-caller-helper]  
         return result.returncode == 0
 
 
-def _create_symlink(man_in_wheel: Path) -> int:
-    user_man_dir = Path.home() / ".local" / "share" / "man" / "man1"
-    user_man_file = user_man_dir / "tox.1"
-
-    user_man_dir.mkdir(parents=True, exist_ok=True)
+def _create_symlink(man_in_wheel: Path, user_man_file: Path) -> int:
+    user_man_file.parent.mkdir(parents=True, exist_ok=True)
 
     if user_man_file.exists() or user_man_file.is_symlink():
-        if user_man_file.is_symlink() and user_man_file.resolve() == man_in_wheel.resolve():
+        if (
+            user_man_file.is_symlink()
+            and _same_file(user_man_file, man_in_wheel)
+            and user_man_file.resolve() == man_in_wheel.resolve()
+        ):
             print(  # ruff:ignore[print]  # terminal output
                 f"✓ Symlink already exists: {user_man_file} → {man_in_wheel}"
             )
@@ -120,9 +123,11 @@ def _create_symlink(man_in_wheel: Path) -> int:
     return 0
 
 
-def _manpath_includes(man_dir: Path, manpath: str) -> bool:  # simplint: ignore[single-caller-helper]  # path check
-    target = man_dir.resolve()
-    return any(Path(entry).expanduser().resolve() == target for entry in manpath.split(os.pathsep) if entry)
+def _same_file(path: Path, target: Path) -> bool:
+    try:
+        return path.samefile(target)
+    except OSError:
+        return False
 
 
 def _print_manpath_instructions() -> None:  # simplint: ignore[single-caller-helper]  # shell instructions
