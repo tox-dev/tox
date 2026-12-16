@@ -119,6 +119,40 @@ def test_override_escaped_dot(raw: str, namespace: str, key: str, value: str, ap
 
 
 @pytest.mark.parametrize(
+    ("raw", "namespace", "key", "value", "append"),
+    [
+        pytest.param("testenv.deps = foo", "testenv", "deps", " foo", False, id="around_equals"),
+        pytest.param(" testenv.deps=foo", "testenv", "deps", "foo", False, id="leading"),
+        pytest.param("testenv.deps += foo", "testenv", "deps", " foo", True, id="append"),
+        pytest.param("testenv . deps=foo", "testenv", "deps", "foo", False, id="around_dot"),
+    ],
+)
+def test_override_key_strips_spaces(raw: str, namespace: str, key: str, value: str, append: bool) -> None:
+    override = Override(raw)
+    assert (override.namespace, override.key, override.value) == (namespace, key, value)
+    assert override.append is append
+
+
+@pytest.mark.parametrize("flag", ["-x", "--override"])
+@pytest.mark.parametrize("value", ["  =1", " +=1", "magic. =1"])
+def test_override_incorrect_blank_key(flag: str, value: str, capsys: CaptureFixture) -> None:
+    with pytest.raises(SystemExit):
+        get_options(flag, value)
+    out, err = capsys.readouterr()
+    assert not out
+    assert f"override {value} has no key in it" in err
+
+
+def test_override_tox_override_space_after_separator(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TOX_OVERRIDE", "env.a.description=first; env.a.labels=second")
+    outcome = tox_project({"tox.toml": 'env_list = ["a"]\n'}).run("c", "-e", "a", "-k", "description", "labels")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:a]\ndescription = first\nlabels = second\n", "")
+
+
+@pytest.mark.parametrize(
     ("override", "raw", "expected"),
     [
         pytest.param("ns.k=blue", ["red"], ["blue"], id="list-replace"),
