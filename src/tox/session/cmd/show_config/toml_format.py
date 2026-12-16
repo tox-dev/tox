@@ -25,10 +25,10 @@ _HEADER_RE: Final[re.Pattern[str]] = re.compile(
 )
 _KEY_RE: Final[re.Pattern[str]] = re.compile(
     r"""
-    ^ ( [a-zA-Z_]       # key starts with letter or underscore
-        [a-zA-Z0-9_-]*  # followed by alphanumerics, underscores, or hyphens
+    ^ ( [a-zA-Z0-9_-]+        # bare key
+      | " (?: [^"\\] | \\. )* "  # quoted key, including escaped characters
       )
-    \s* =               # equals sign with optional whitespace
+    (?= [ ]* = )            # leave the separator unchanged
     """,
     re.MULTILINE | re.VERBOSE,
 )
@@ -57,7 +57,7 @@ def colorize(text: str) -> str:
 
     """  # simplint: ignore[function-docstring] existing formatter docs
     text = _HEADER_RE.sub(lambda match: f"{Fore.YELLOW}{match.group()}{Fore.RESET}", text)
-    return _KEY_RE.sub(rf"{Fore.GREEN}\1{Fore.RESET} =", text)
+    return _KEY_RE.sub(rf"{Fore.GREEN}\1{Fore.RESET}", text)
 
 
 __all__ = [
