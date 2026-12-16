@@ -66,6 +66,9 @@ environment. Users can then set these keys in ``tox.toml`` or ``tox.ini`` like a
 
 Access the value later via ``env_conf["my_timeout"]``.
 
+In TOML, use numbers for numeric settings, including entries in lists and tables. If a plugin specifies
+``of_type=Literal[1, 2]``, use ``1`` or ``2``. Neither ``true`` nor ``1.0`` matches the integer ``1``.
+
 ***********************************
  Run code before or after commands
 ***********************************

@@ -8,7 +8,6 @@ import pytest
 from tox.config.loader.api import ConfigLoadArgs
 from tox.config.loader.toml import HandledError as TomlHandledError
 from tox.config.loader.toml import TomlLoader
-from tox.config.loader.toml._validate import validate  # ruff:ignore[import-private-name]  # direct validation test
 from tox.config.source.toml_pyproject import TomlPyProjectSection
 from tox.config.types import Command, EnvList
 from tox.report import HandledError
@@ -57,10 +56,7 @@ _PREFIX: Final[str] = r"failed to load A\.k: "
         pytest.param("/w", Path, Path("/w"), id="path"),
         pytest.param(["a", None], list[str | None], ["a", None], id="list_optional"),
         pytest.param(["a", "b"], list[Literal["a", "b"]], ["a", "b"], id="list_literal"),
-        pytest.param(1, Literal[1, True], 1, id="literal_mixed_int"),
-        pytest.param(True, Literal[1, True], True, id="literal_mixed_bool"),
-        pytest.param([1, True], list[Literal[1, True]], [1, True], id="list_literal_mixed"),
-        pytest.param(None, int | None, None, id="optional_int_none"),
+        pytest.param([1], list[int], [1], id="list_int"),
     ],
 )
 def test_toml_loader_ok(
@@ -102,6 +98,8 @@ def factory_na(obj: object) -> TargetT:  # simplint: ignore[imprecise-annotation
         pytest.param(
             ["a", "c"], list[Literal["a", "b"]], r"value of type 'str' is not one of literal 'a','b'", id="list_literal"
         ),
+        pytest.param([True], list[int], r"True is not of type 'int'", id="list_bool_for_int"),
+        pytest.param({"a": False}, dict[str, float], r"False is not of type 'float'", id="dict_bool_for_float"),
         pytest.param([True], list[Literal[1]], r"True is not one of literal 1", id="list_literal_bool_for_int"),
         pytest.param([1], list[Literal[True]], r"1 is not one of literal True", id="list_literal_int_for_bool"),
         pytest.param(True, Literal[1], r"True must be one of \(1,\)", id="literal_bool_for_int"),
@@ -280,24 +278,24 @@ def test_toml_loader_list_of_env_list_nok() -> None:
         perform_load(["a"], list[EnvList])
 
 
+def test_toml_loader_accepts_int_for_float() -> None:
+    assert list(TomlLoader.to_list([1], float)) == [1]
+
+
+def test_toml_loader_mixed_literals() -> None:
+    result = perform_load([1, True], list[Literal[1, True]])
+    assert [(type(item), item) for item in result] == [(int, 1), (bool, True)]
+
+
 @pytest.mark.parametrize(
-    ("value", "of_type", "expected_msg"),
+    ("value", "of_type", "expected"),
     [
-        pytest.param(True, int, r"True is not of type 'int'", id="bool_for_int"),
-        pytest.param(False, int, r"False is not of type 'int'", id="false_for_int"),
-        pytest.param(True, float, r"True is not of type 'float'", id="bool_for_float"),
-        pytest.param([True], list[int], r"True is not of type 'int'", id="list_bool_for_int"),
+        pytest.param({"replace": "env", "name": "MODE"}, Literal["fast"], "fast", id="scalar"),
+        pytest.param([{"replace": "env", "name": "MODE"}], list[Literal["fast"]], ["fast"], id="list"),
     ],
 )
-def test_validate_rejects_bool_for_numeric(
-    value: TomlTypes,
-    of_type: type[object],  # simplint: ignore[imprecise-annotation]  # test values have any type
-    expected_msg: str,
+def test_toml_loader_literal_from_env(
+    monkeypatch: pytest.MonkeyPatch, value: TomlTypes, of_type: type, expected: str | list[str]
 ) -> None:
-    with pytest.raises(TypeError, match=expected_msg):
-        validate(value, of_type)
-
-
-def test_validate_accepts_int_for_float() -> None:
-    assert validate(1, float) == 1
-    assert validate(1, int) == 1
+    monkeypatch.setenv("MODE", "fast")
+    assert perform_load(value, of_type) == expected

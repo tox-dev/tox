@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "inspect",
+    "tox.config.loader.convert",
     "tox.config.types",
     "types",
 ]
@@ -18,6 +19,7 @@ from typing import (
     get_origin,
 )
 
+from tox.config.loader.convert import matches_literal
 from tox.config.types import Command, EnvList
 
 if TYPE_CHECKING:
@@ -55,9 +57,7 @@ def validate(val: TomlTypes, of_type: type[T]) -> T:
     elif casting_to in {Union, UnionType}:
         msg = _validate_union(val, type_args)
     elif casting_to in {Literal, type(Literal)}:
-        if not any(
-            isinstance(val, type(choice)) and isinstance(choice, type(val)) and val == choice for choice in type_args
-        ):
+        if not matches_literal(val, type_args):
             msg = f"{_describe(val)} is not one of literal {','.join(repr(item) for item in type_args)}"
     elif (of_type is int and isinstance(val, bool)) or not isinstance(val, of_type):
         msg = _validate_instance(val, of_type)
@@ -105,7 +105,7 @@ def _describe(value: TomlTypes) -> str:
 
 def _validate_instance(val: TomlTypes, of_type: type[T]) -> str:
     if issubclass(of_type, (bool, str, int)) or (issubclass(of_type, float) and isinstance(val, bool)):
-        fail = True  # the enclosing branch established the value is not an instance already, or is a bool
+        fail = True
     else:
         try:
             cast("Callable[[TomlTypes], object]", of_type)(val)
