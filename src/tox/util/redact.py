@@ -40,9 +40,15 @@ _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
     """.format(keywords="|".join(_SECRET_KEYWORDS)),
     re.VERBOSE | re.IGNORECASE | re.DOTALL,  # a newline before a keyword must not expose its value
 )
+# Error messages can quote input with repr, which escapes these whitespace characters.
+_ESCAPED_WHITESPACE_LOOKBEHIND: Final[str] = r"""
+      (?<= \\[tnr] )
+    | (?<= \\x (?: 0[bc] | 1[c-f] | 85 | a0 ) )
+    | (?<= \\u (?: 1680 | 200[0-9a] | 202[89f] | 205f | 3000 ) )
+"""
 # Compile once for command logging; broken quotes, list separators, and line breaks can fuse flags into one token.
 _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
-    r"""
+    rf"""
     (?<! [^=] )                   # scan each span between equals signs once
     (?= [^=]* = )                 # avoid retrying every dash when there is no equals sign
     [^=]*?                        # the part before the first flag
@@ -50,10 +56,7 @@ _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
         (?:
             (?<! [\w\-/] )        # not inside a word, after a dash, or in a URL path segment
             (?<! \w\[ )           # not in a bracketed test id such as test[--token=1]
-            # or after whitespace that repr escaped, since argparse errors quote rejected values with repr
-            | (?<= \\[tnr] )
-            | (?<= \\x (?: 0[bc] | 1[c-f] | 85 | a0 ) )
-            | (?<= \\u (?: 1680 | 200[0-9a] | 202[89f] | 205f | 3000 ) )
+            | {_ESCAPED_WHITESPACE_LOOKBEHIND}
         )
         -                         # the dash that starts the flag
         [^=]*                     # a single argument can contain quotes and spaces
@@ -130,10 +133,10 @@ def _redact_url_userinfo(token: str) -> str:
 # tells such credentials from an @ in a path or query. Whitespace on both sides of the colon, or with a /, more likely
 # joins a URL to the next words of a script or message.
 _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"""
+    rf"""
         (?P<scheme>
             (?<! [a-zA-Z0-9+.-] ) [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* ://
-            | (?P<relative> (?<! [^\s'"=@] ) // )
+            | (?P<relative> (?: (?<! [^\s'"=@] ) | {_ESCAPED_WHITESPACE_LOOKBEHIND} ) // )
         )
         (?P<userinfo>
             (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main

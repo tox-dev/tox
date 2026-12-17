@@ -681,18 +681,21 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
 
 
 @pytest.mark.parametrize(
-    "item",
+    ("item", "scheme"),
     [
-        pytest.param('"demo @ https://user:secret@example.com/demo.whl ; python_version <"', id="invalid-marker"),
-        pytest.param('{ url = "https://user:secret@example.com/demo.whl" }', id="invalid-table"),
+        pytest.param(
+            '"demo @ https://user:secret@example.com/demo.whl ; python_version <"', "https:", id="invalid-marker"
+        ),
+        pytest.param('{ url = "https://user:secret@example.com/demo.whl" }', "https:", id="invalid-table"),
+        pytest.param(r'{ url = "a\n//user:secret@example.com/demo.whl" }', "", id="relative-url-after-line-feed"),
     ],
 )
-def test_dependency_group_error_masks_url_credentials(tmp_path: Path, item: str) -> None:
+def test_dependency_group_error_masks_url_credentials(tmp_path: Path, item: str, scheme: str) -> None:
     (tmp_path / "pyproject.toml").write_text(f"[dependency-groups]\ntest = [{item}]\n", encoding="utf-8")
     with pytest.raises(Fail) as context:
         resolve(tmp_path, {"test"})
     message = str(context.value)
-    assert "https://***********@example.com/demo.whl" in message
+    assert f"{scheme}//***********@example.com/demo.whl" in message
     assert "secret" not in message
 
 

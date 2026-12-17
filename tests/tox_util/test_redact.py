@@ -70,6 +70,9 @@ def test_redact_argv_masks_short_flag() -> None:
             "https://***@one.invalid, https://***@two.invalid",
             id="multiple-urls",
         ),
+        pytest.param("'a\\n//user:demo@host'", "'a\\n//*********@host'", id="after-escaped-line-feed"),
+        pytest.param("'a\\x0b//user:demo@host'", "'a\\x0b//*********@host'", id="after-escaped-vertical-tab"),
+        pytest.param("'a\\u2028//user:demo@host'", "'a\\u2028//*********@host'", id="after-escaped-line-separator"),
         pytest.param("--proxy=//user:demo@host:1", "--proxy=//*********@host:1", id="proxy-without-scheme"),
         pytest.param("//user:demo@host:1", "//*********@host:1", id="standalone-proxy"),
         pytest.param(
