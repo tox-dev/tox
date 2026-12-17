@@ -58,10 +58,15 @@ def stringify_reference(
     return Arguments(sorted(entries) if isinstance(value, set) else entries)
 
 
-def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return-statements]  # distinct outcomes  # simplint: ignore[imprecise-annotation]  # stringifies any configuration value
+def stringify(  # ruff:ignore[too-many-return-statements]  # distinct outcomes
+    value: object,  # simplint: ignore[imprecise-annotation]  # stringifies any configuration value
+    *,
+    env_separator: str = "\n",
+) -> tuple[str, bool]:
     """Convert a value to text.
 
     :param value: the value to convert
+    :param env_separator: separator between environment names
 
     :returns: the text of the value, and whether it is built from several entries
 
@@ -71,13 +76,13 @@ def stringify(value: object) -> tuple[str, bool]:  # ruff:ignore[too-many-return
     if isinstance(value, (Path, float, int, bool)):
         return str(value), False
     if isinstance(value, Mapping):
-        return "\n".join(f"{stringify(k)[0]}={stringify(v)[0]}" for k, v in value.items()), True
+        return "\n".join(f"{stringify(k)[0]}={stringify(v, env_separator=', ')[0]}" for k, v in value.items()), True
     if isinstance(value, Sequence):
         return HostText.from_parts([stringify(i)[0] for i in value], separator="\n"), True
     if isinstance(value, set):
         return "\n".join(sorted(stringify(i)[0] for i in value)), True
     if isinstance(value, EnvList):
-        return "\n".join(value.envs), True
+        return env_separator.join(value.envs), True
     if isinstance(value, Command):
         return HostText.from_parts(
             [
