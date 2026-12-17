@@ -16,7 +16,7 @@ from tox.report import HandledError
 from tox.util.redact import redact_exception
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from tox.config.sets import ConfigSet
     from tox.session.state import State
@@ -39,27 +39,30 @@ def build_structured_result(state: State) -> tuple[dict[str, JsonValue], bool]:
     envs: dict[str, JsonValue] = {}
     for name in state.envs.iter(package=True):
         tox_env = state.envs[name]
-        env_data, exc = _collect_conf(tox_env.conf, keys)
+        runner_type = type(tox_env).__name__
+        env_data, exc = _collect_conf(tox_env.conf, keys, {"type": runner_type})
         if not keys:
-            env_data = {"type": type(tox_env).__name__, **env_data}
+            env_data = {"type": runner_type, **env_data}
         if exc:
             has_exception = True
         envs[tox_env.conf.name] = env_data
     result["env"] = envs
 
     if show_everything or state.conf.options.show_core:
-        tox_data, exc = _collect_conf(state.conf.core, keys)
+        tox_data, exc = _collect_conf(state.conf.core, keys, {})
         has_exception = has_exception or exc
         result["tox"] = tox_data
 
     return result, has_exception
 
 
-def _collect_conf(conf: ConfigSet, keys: list[str]) -> tuple[dict[str, JsonValue], bool]:
+def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) -> tuple[dict[str, JsonValue], bool]:
     data: dict[str, JsonValue] = {}
     has_exception = False
     for key in keys or conf:
         if key not in conf:
+            if key in extra:  # a field the output adds, such as the runner type
+                data[key] = extra[key]
             continue
         key = conf.primary_key(key)  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
         try:
