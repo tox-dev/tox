@@ -681,25 +681,26 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
 
 
 @pytest.mark.parametrize(
-    ("item", "scheme"),
+    ("item", "prefix"),
     [
         pytest.param(
             '"demo @ https://user:secret@example.com/demo.whl ; python_version <"', "https:", id="invalid-marker"
         ),
         pytest.param('{ url = "https://user:secret@example.com/demo.whl" }', "https:", id="invalid-table"),
-        pytest.param('"-i//user:secret@example.com/demo.whl"', "", id="attached-index-url"),
-        pytest.param('"-f//user:secret@example.com/demo.whl"', "", id="attached-find-links"),
-        pytest.param('"-r//user:secret@example.com/demo.whl"', "", id="attached-requirement"),
-        pytest.param('"-c//user:secret@example.com/demo.whl"', "", id="attached-constraint"),
+        pytest.param('"-i//user:secret@example.com/demo.whl"', "-i", id="attached-index-url"),
+        pytest.param('"-f//user:secret@example.com/demo.whl"', "-f", id="attached-find-links"),
+        pytest.param('"-qf//user:secret@example.com/demo.whl"', "-qf", id="grouped-find-links"),
+        pytest.param('"-r//user:secret@example.com/demo.whl"', "-r", id="attached-requirement"),
+        pytest.param('"-c//user:secret@example.com/demo.whl"', "-c", id="attached-constraint"),
         pytest.param(r'{ url = "a\n//user:secret@example.com/demo.whl" }', "", id="relative-url-after-line-feed"),
     ],
 )
-def test_dependency_group_error_masks_url_credentials(tmp_path: Path, item: str, scheme: str) -> None:
+def test_dependency_group_error_masks_url_credentials(tmp_path: Path, item: str, prefix: str) -> None:
     (tmp_path / "pyproject.toml").write_text(f"[dependency-groups]\ntest = [{item}]\n", encoding="utf-8")
     with pytest.raises(Fail) as context:
         resolve(tmp_path, {"test"})
     message = str(context.value)
-    assert f"{scheme}//***********@example.com/demo.whl" in message
+    assert f"{prefix}//***********@example.com/demo.whl" in message
     assert "secret" not in message
 
 

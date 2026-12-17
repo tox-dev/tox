@@ -75,6 +75,8 @@ def test_redact_argv_masks_short_flag() -> None:
         pytest.param("'a\\u2028//user:demo@host'", "'a\\u2028//*********@host'", id="after-escaped-line-separator"),
         pytest.param("--proxy=//user:demo@host:1", "--proxy=//*********@host:1", id="proxy-without-scheme"),
         pytest.param("//user:demo@host:1", "//*********@host:1", id="standalone-proxy"),
+        pytest.param("-vi//user:pass@host/simple", "-vi//*********@host/simple", id="grouped-short-options"),
+        pytest.param(r"a\n-vi//user:pass@host", r"a\n-vi//*********@host", id="grouped-after-escaped-line-feed"),
         pytest.param(
             "--proxy=http://CORP/jane:hunter2@host:1",
             "--proxy=http://*****************@host:1",
@@ -180,6 +182,7 @@ def test_redact_argv_masks_secret_flag_inside_token(token: str, expected: str) -
         pytest.param("--ref=u:token=abc@host", id="keyword-inside-value"),
         pytest.param("https://example.invalid/path@version", id="at-in-path"),
         pytest.param("//server/share@version", id="at-in-share-path"),
+        pytest.param("git+https://example.org/my-project//test.git@main", id="dash-in-project-path"),
         pytest.param("https://example.invalid?email=user@example.org", id="at-in-query"),
         pytest.param("git+file:///C:/repo@main", id="drive-path"),
         pytest.param("curl https://example.org/health && echo ok: done && git log --format=%an@%h", id="script-path"),

@@ -136,9 +136,9 @@ _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"""
         (?P<scheme>
             (?<! [a-zA-Z0-9+.-] ) [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* ://
-            # Short pip options can take a URL without an intervening space.
+            # Pip accepts grouped options such as -vi directly before a URL.
             | (?P<relative>
-                (?: (?<! [^\s'"=@] ) | (?<= -[a-zA-Z] ) | {_ESCAPED_WHITESPACE_LOOKBEHIND} ) //
+                (?: (?<! [^\s'"=@] ) | {_ESCAPED_WHITESPACE_LOOKBEHIND} ) (?: -[a-zA-Z]+ )? //
               )
         )
         (?P<userinfo>
