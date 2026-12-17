@@ -56,6 +56,7 @@ _PREFIX: Final[str] = r"failed to load A\.k: "
         pytest.param("/w", Path, Path("/w"), id="path"),
         pytest.param(["a", None], list[str | None], ["a", None], id="list_optional"),
         pytest.param(["a", "b"], list[Literal["a", "b"]], ["a", "b"], id="list_literal"),
+        pytest.param([1], list[int], [1], id="list_int"),
     ],
 )
 def test_toml_loader_ok(
@@ -96,6 +97,16 @@ def factory_na(obj: object) -> TargetT:  # simplint: ignore[imprecise-annotation
         pytest.param(["a", None, 1], list[str | None], r"1 is not union of str, NoneType", id="list_optional"),
         pytest.param(
             ["a", "c"], list[Literal["a", "b"]], r"value of type 'str' is not one of literal 'a','b'", id="list_literal"
+        ),
+        pytest.param([True], list[int], r"True is not of type 'int'", id="list_bool_for_int"),
+        pytest.param({"a": False}, dict[str, float], r"False is not of type 'float'", id="dict_bool_for_float"),
+        pytest.param([True], list[Literal[1]], r"True is not one of literal 1", id="list_literal_bool_for_int"),
+        pytest.param([1], list[Literal[True]], r"1 is not one of literal True", id="list_literal_int_for_bool"),
+        pytest.param(True, Literal[1], r"True must be one of \(1,\)", id="literal_bool_for_int"),
+        pytest.param(1, Literal[True], r"1 must be one of \(True,\)", id="literal_int_for_bool"),
+        pytest.param(1.0, Literal[1], r"1\.0 must be one of \(1,\)", id="literal_float_for_int"),
+        pytest.param(
+            [True], list[Literal["auto"] | int], r"True is not union of Literal, int", id="list_union_literal_bool"
         ),
     ],
 )
@@ -265,3 +276,26 @@ def test_toml_loader_list_of_env_list_ok() -> None:
 def test_toml_loader_list_of_env_list_nok() -> None:
     with pytest.raises(HandledError, match=rf"{_PREFIX}env_list must be a list, got str"):
         perform_load(["a"], list[EnvList])
+
+
+def test_toml_loader_accepts_int_for_float() -> None:
+    assert list(TomlLoader.to_list([1], float)) == [1]
+
+
+def test_toml_loader_mixed_literals() -> None:
+    result = perform_load([1, True], list[Literal[1, True]])
+    assert [(type(item), item) for item in result] == [(int, 1), (bool, True)]
+
+
+@pytest.mark.parametrize(
+    ("value", "of_type", "expected"),
+    [
+        pytest.param({"replace": "env", "name": "MODE"}, Literal["fast"], "fast", id="scalar"),
+        pytest.param([{"replace": "env", "name": "MODE"}], list[Literal["fast"]], ["fast"], id="list"),
+    ],
+)
+def test_toml_loader_literal_from_env(
+    monkeypatch: pytest.MonkeyPatch, value: TomlTypes, of_type: type, expected: str | list[str]
+) -> None:
+    monkeypatch.setenv("MODE", "fast")
+    assert perform_load(value, of_type) == expected

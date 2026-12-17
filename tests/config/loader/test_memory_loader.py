@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, List, Optional, Set  # ruff:ignore[deprecated-import]  # tests deprecated alias
+from typing import Dict, List, Literal, Optional, Set  # ruff:ignore[deprecated-import]  # tests deprecated alias
 
 import pytest
 
 from tox.config.loader.api import ConfigLoadArgs, Override
 from tox.config.loader.memory import MemoryLoader
+from tox.config.loader.replacer import HostText, LoadedText, RawText
 from tox.config.types import Command, EnvList
 from tox.report import HandledError
 
@@ -30,6 +31,9 @@ def test_memory_loader_override() -> None:
         pytest.param(True, bool, True, id="bool_true"),
         pytest.param(1, int, 1, id="int_1"),
         pytest.param("magic", str, "magic", id="str_magic"),
+        pytest.param(HostText("fast"), Literal["fast"], "fast", id="literal-host"),
+        pytest.param(LoadedText("fast"), Literal["fast"], "fast", id="literal-loaded"),
+        pytest.param(RawText("fast"), Literal["fast"], "fast", id="literal-raw"),
         pytest.param({"1"}, set[str], {"1"}, id="set_str_1"),
         # tests the typing alias form
         pytest.param({"1"}, Set[str], {"1"}, id="set_typing_str_1"),  # ruff:ignore[non-pep585-annotation]
@@ -85,6 +89,8 @@ def test_memory_loader(
         pytest.param(object, Path, r"str(, bytes)? or (an )?os\.PathLike object", id="path"),
         pytest.param(1, Command, "1", id="command"),
         pytest.param(1, EnvList, "1", id="env-list"),
+        pytest.param(True, Literal[1], r"True must be one of \(1,\)", id="literal-bool-for-int"),
+        pytest.param(1, Literal[True], r"1 must be one of \(True,\)", id="literal-int-for-bool"),
     ],
 )
 def test_memory_loader_fails_invalid(

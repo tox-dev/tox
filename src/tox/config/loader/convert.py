@@ -4,6 +4,7 @@ __lazy_modules__ = [
     "collections",
     "inspect",
     "pathlib",
+    "tox.config.loader.replacer",
     "tox.config.types",
     "types",
 ]
@@ -18,6 +19,7 @@ from pathlib import Path
 from types import UnionType
 from typing import Any, Generic, Literal, TypeVar, Union, cast, get_args, get_origin
 
+from tox.config.loader.replacer import HostText, LoadedText, RawText
 from tox.config.types import Command, EnvList
 
 T = TypeVar("T")
@@ -88,9 +90,8 @@ class Convert(ABC, Generic[T]):
         elif origin in {Union, UnionType}:
             result = self._to_union(raw, list(type_args), factory)
         elif origin in {Literal, type(Literal)}:
-            choice = type_args
-            if raw not in choice:
-                msg = f"{raw} must be one of {choice}"
+            if not matches_literal(raw, type_args):
+                msg = f"{raw} must be one of {type_args}"
                 raise ValueError(msg)
             result = raw
         if result is not _Missing.MISSING:
@@ -219,7 +220,22 @@ class _Missing(Enum):
     MISSING = auto()
 
 
+def matches_literal(value: T, choices: tuple[T, ...]) -> bool:
+    """Check a configuration value against a ``Literal`` without treating ``True`` as ``1``.
+
+    :param value: the value from the configuration
+    :param choices: the allowed literals
+
+    :returns: whether a choice has the same type and value
+
+    """
+    # Substitutions mark the origin of strings with subclasses.
+    value_type = str if isinstance(value, HostText | LoadedText | RawText) else type(value)
+    return any(value_type is type(choice) and value == choice for choice in choices)
+
+
 __all__ = [
     "Convert",
     "Factory",
+    "matches_literal",
 ]
