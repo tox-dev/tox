@@ -1767,7 +1767,7 @@ When an environment fails, use these techniques to investigate:
    without color codes.
 
    To get the list of environments programmatically, query ``-k type`` — the ``env`` keys in the output are the
-   environment names:
+   environment names, and each one holds that environment's runner type:
 
    .. code-block:: bash
 
