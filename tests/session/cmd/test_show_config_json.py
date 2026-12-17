@@ -249,3 +249,18 @@ def testcolorize_toml() -> None:
     result = colorize_toml("[env.py]\nname = true")
     assert "\x1b[" in result
     assert "env.py" in result
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param("2ND", id="leading-digit"),
+        pytest.param("-option", id="leading-hyphen"),
+        pytest.param('"UI.THEME"', id="quoted"),
+        pytest.param(r'"quoted\"key"', id="escaped-quote"),
+        pytest.param('""', id="empty"),
+    ],
+)
+def test_colorize_toml_keys(key: str) -> None:
+    result = colorize_toml(f'{key} = "value"')
+    assert result == f'{Fore.GREEN}{key}{Fore.RESET} = "value"'
