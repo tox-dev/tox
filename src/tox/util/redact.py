@@ -136,7 +136,10 @@ _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"""
         (?P<scheme>
             (?<! [a-zA-Z0-9+.-] ) [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* ://
-            | (?P<relative> (?: (?<! [^\s'"=@] ) | {_ESCAPED_WHITESPACE_LOOKBEHIND} ) // )
+            # Short pip options can take a URL without an intervening space.
+            | (?P<relative>
+                (?: (?<! [^\s'"=@] ) | (?<= -[a-zA-Z] ) | {_ESCAPED_WHITESPACE_LOOKBEHIND} ) //
+              )
         )
         (?P<userinfo>
             (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main

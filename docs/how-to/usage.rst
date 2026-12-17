@@ -57,7 +57,8 @@ rule; percent-encode them, for example ``CORP%2Fjane`` for ``CORP/jane`` and ``J
 
 For URLs without a scheme, tox masks credentials when the ``@`` after them comes before the next ``/``. This applies to
 proxy options such as ``--proxy=//user:pass@host:3128`` and dependencies such as ``demo@//user:pass@host/demo.whl``.
-Encode a slash in the user name or password as ``%2F``.
+No space is needed after a short option, as in ``-i//user:pass@host/simple``. Encode a slash in the user name or
+password as ``%2F``.
 
 .. ------------------------------------------------------------------------------------------
 

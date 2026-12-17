@@ -687,6 +687,10 @@ def test_dependency_groups_extra_errors(tox_project: ToxProjectCreator, requirem
             '"demo @ https://user:secret@example.com/demo.whl ; python_version <"', "https:", id="invalid-marker"
         ),
         pytest.param('{ url = "https://user:secret@example.com/demo.whl" }', "https:", id="invalid-table"),
+        pytest.param('"-i//user:secret@example.com/demo.whl"', "", id="attached-index-url"),
+        pytest.param('"-f//user:secret@example.com/demo.whl"', "", id="attached-find-links"),
+        pytest.param('"-r//user:secret@example.com/demo.whl"', "", id="attached-requirement"),
+        pytest.param('"-c//user:secret@example.com/demo.whl"', "", id="attached-constraint"),
         pytest.param(r'{ url = "a\n//user:secret@example.com/demo.whl" }', "", id="relative-url-after-line-feed"),
     ],
 )
