@@ -84,6 +84,18 @@ def test_key_filtering(
 
 
 @pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
+def test_key_filter_runner_type(
+    tox_project: ToxProjectCreator,
+    fmt: str,
+    loader: Callable[[str], Any],  # simplint: ignore[imprecise-annotation]  # the loaded JSON has any shape
+) -> None:
+    project = tox_project({"tox.ini": "[tox]\nno_package = true\n[testenv]\npackage = skip"})
+    result = project.run("c", "-e", "py", "--format", fmt, "-k", "type", "--core")
+    result.assert_success()
+    assert loader(result.out) == {"env": {"py": {"type": "VirtualEnvRunner"}}, "tox": {}}
+
+
+@pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
 def test_native_types(
     tox_project: ToxProjectCreator,
     fmt: str,
