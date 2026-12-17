@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from argparse import Namespace
 from typing import TYPE_CHECKING, Final
 
@@ -349,6 +350,41 @@ def test_install_pkg_option_overrides_remote_default(tmp_path: Path, monkeypatch
     (wheel := tmp_path / "package.whl").touch()
     monkeypatch.setenv("TOX_INSTALL_PKG", "file://build.example/package.whl")
     assert get_options("r", "--installpkg", wheel.as_uri()).parsed.install_pkg == wheel
+
+
+@pytest.mark.parametrize(
+    ("env", "default"),
+    [
+        pytest.param({}, str(is_ci()), id="unset"),
+        pytest.param({"TOX_LIST_DEPENDENCIES": "true"}, "True -> from env var TOX_LIST_DEPENDENCIES", id="enabled"),
+        pytest.param({"TOX_LIST_DEPENDENCIES": "false"}, "False -> from env var TOX_LIST_DEPENDENCIES", id="disabled"),
+    ],
+)
+def test_list_dependencies_help(
+    monkeypatch: MonkeyPatch, capsys: CaptureFixture, env: dict[str, str], default: str
+) -> None:
+    keys = {"TOX_LIST_DEPENDENCIES", "TOXLIST_DEPENDENCIES"}
+    monkeypatch.setattr(os, "environ", {k: v for k, v in os.environ.items() if k not in keys} | env)
+    with pytest.raises(SystemExit):
+        get_options("r", "--help")
+    lines = capsys.readouterr().out.splitlines()
+    positive = next(line for line in lines if line.lstrip().startswith("--list-dependencies "))
+    assert positive.endswith(f"(default: {default})")
+    assert "default" not in next(line for line in lines if line.lstrip().startswith("--no-list-dependencies "))
+
+
+@pytest.mark.parametrize(
+    ("env_value", "flag", "expected"),
+    [
+        pytest.param("true", "--no-list-dependencies", False, id="disable"),
+        pytest.param("false", "--list-dependencies", True, id="enable"),
+    ],
+)
+def test_list_dependencies_flag_overrides_env(
+    monkeypatch: MonkeyPatch, env_value: str, flag: str, expected: bool
+) -> None:
+    monkeypatch.setenv("TOX_LIST_DEPENDENCIES", env_value)
+    assert get_options("r", flag).parsed.list_dependencies is expected
 
 
 def test_work_dir_env_var(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
