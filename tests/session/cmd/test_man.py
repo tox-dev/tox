@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
+from virtualenv.info import fs_supports_symlink
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -70,7 +71,7 @@ def test_man_shell_commands(
 def man_project(
     tox_project: ToxProjectCreator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
 ) -> ToxProject:
-    if sys.platform == "win32":
+    if sys.platform == "win32" and not fs_supports_symlink():
         pytest.skip("creating symlinks needs privileges on Windows")
     man_page: Final[Path] = tmp_path / "prefix" / "share" / "man" / "man1" / "tox.1"
     man_page.parent.mkdir(parents=True)
@@ -78,6 +79,7 @@ def man_project(
     monkeypatch.setattr(sys, "prefix", str(tmp_path / "prefix"))
     (home := tmp_path / "home").mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("MANPATH", raising=False)
     mocker.patch(
         "tox.session.cmd.man.subprocess.run",
@@ -85,3 +87,63 @@ def man_project(
         return_value=subprocess.CompletedProcess(args=["man", "tox"], returncode=16),
     )
     return tox_project({"tox.toml": ""})
+
+
+@pytest.mark.parametrize(
+    ("manpath", "expected"),
+    [
+        pytest.param("{man}", "already includes", id="exact"),
+        pytest.param(f"{{man}}{os.sep}", "already includes", id="trailing-separator"),
+        pytest.param(f"~missing{os.pathsep}{{man}}", "already includes", id="after-unknown-user"),
+        pytest.param("~/.local/share/man", "does not include", id="literal-tilde"),
+        pytest.param("{man}-backup", "does not include", id="sibling"),
+        pytest.param("", "does not include", id="empty"),
+    ],
+)
+def test_manpath(man_project: ToxProject, monkeypatch: pytest.MonkeyPatch, manpath: str, expected: str) -> None:
+    monkeypatch.setenv("MANPATH", manpath.format(man=Path.home() / ".local" / "share" / "man"))
+
+    result = man_project.run("man")
+
+    result.assert_success()
+    assert f"MANPATH {expected} ~/.local/share/man" in result.out
+
+
+def test_manpath_directory_link(man_project: ToxProject, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (alias := tmp_path / "manuals").symlink_to(Path.home() / ".local" / "share" / "man", target_is_directory=True)
+    monkeypatch.setenv("MANPATH", str(alias))
+
+    assert "MANPATH already includes ~/.local/share/man" in man_project.run("man").out
+
+
+def test_man_existing_link_through_linked_prefix(
+    man_project: ToxProject, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (prefix := tmp_path / "linked").symlink_to(sys.prefix, target_is_directory=True)
+    monkeypatch.setattr(sys, "prefix", str(prefix))
+    man_project.run("man").assert_success()
+
+    result = man_project.run("man")
+
+    result.assert_success()
+    assert "✓ Symlink already exists:" in result.out
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        pytest.param("missing", id="broken"),
+        pytest.param("other", id="hard-link"),
+        pytest.param("prefix/share/man/man1/tox.1/", id="trailing-slash"),
+    ],
+)
+def test_man_conflicting_link(man_project: ToxProject, tmp_path: Path, target: str) -> None:
+    (tmp_path / "other").hardlink_to(Path(sys.prefix) / "share" / "man" / "man1" / "tox.1")
+    link = Path.home() / ".local" / "share" / "man" / "man1" / "tox.1"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(f"{tmp_path}/{target}")
+
+    result = man_project.run("man")
+
+    assert result.code == 1
+    assert f"File already exists: {link}" in result.out
