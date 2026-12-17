@@ -71,6 +71,7 @@ def test_ini_loader_raw_strip_escaped_newline(mk_ini_conf: Callable[[str], Confi
         pytest.param("g, f#", "g, f", id="trailing-hash-comment"),
         pytest.param(r"g, f\#", "g, f#", id="escaped-trailing-hash"),
         pytest.param("a#b # c", "a#b", id="literal-hash-then-comment"),
+        pytest.param("a  b#c  \t#d", "a  b#c", id="preserve-internal-spaces"),
         pytest.param(
             "#a\n b # w\n w", "b\nw", id="hash-a-newline-space-b-space-hash-space-w-newline-space-w-b-newline-w"
         ),

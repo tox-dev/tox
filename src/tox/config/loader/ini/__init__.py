@@ -62,13 +62,8 @@ V = TypeVar("V")
 """Type of values the INI loader converts."""
 _COMMENTS: Final[re.Pattern[str]] = re.compile(
     r"""
-    (?: \s+ | ^ )   # leading whitespace, or the start of the value
-    (?<! \\ )       # not preceded by backslash
-    \# .*           # hash followed by anything
-    |
-    (?<! \\ )       # not preceded by backslash
-    \# (?= \s | $ ) # hash glued to a token, followed by whitespace or the end
-    .*
+    (?<! \s ) \s+ \# .*       # Start once per whitespace run to avoid rescanning each suffix.
+    | (?<! \\ ) \# (?! \S ) .*  # Keep embedded hashes in URLs and escaped hashes at line ends.
     """,
     re.VERBOSE,
 )
