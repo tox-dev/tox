@@ -168,6 +168,36 @@ def test_invalid_dependency_fails_before_install(tox_project: ToxProjectCreator,
     assert not any("install" in call[0][3].run_id for call in execute_calls.call_args_list)
 
 
+def test_invalid_dependency_masks_url_credentials(tox_project: ToxProjectCreator) -> None:
+    dependency: Final[str] = "demo-pkg @ https://user:secret@example.com/demo.whl ; python_version <"
+    masked: Final[str] = "demo-pkg @ https://***********@example.com/demo.whl ; python_version <"
+    script: Final[str] = f"# /// script\n# dependencies = {json.dumps(['demo-pkg', dependency])}\n# ///\nprint('ok')\n"
+    result, execute_calls = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})
+    result.assert_failed(1)
+    assert f"invalid dependency {masked!r}" in result.out, result.out
+    assert "user:secret" not in result.out, result.out
+    assert not any("install" in call[0][3].run_id for call in execute_calls.call_args_list)
+
+
+def test_invalid_dependency_with_line_break_masks_url_credentials(tox_project: ToxProjectCreator) -> None:
+    dependency: Final[str] = "demo @ https://user:secret@example.com/demo.whl\\"
+    masked: Final[str] = "demo @ https://***********@example.com/demo.whl\\"
+    script: Final[str] = f"# /// script\n# dependencies = {json.dumps(['demo-pkg', dependency])}\n# ///\nprint('ok')\n"
+    result, _ = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})
+    result.assert_failed(1)
+    assert f"invalid dependency {masked!r} in check.py: expected one requirements-file line" in result.out, result.out
+    assert "user:secret" not in result.out, result.out
+
+
+def test_invalid_dependencies_type_masks_url_credentials(tox_project: ToxProjectCreator) -> None:
+    dependencies: Final[str] = "demo @ https://user:secret@example.com/demo.whl"
+    script: Final[str] = f"# /// script\n# dependencies = {json.dumps(dependencies)}\n# ///\nprint('ok')\n"
+    result, _ = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})
+    result.assert_failed(1)
+    assert "invalid dependencies 'demo @ https://***********@example.com/demo.whl'" in result.out, result.out
+    assert "user:secret" not in result.out, result.out
+
+
 @pytest.mark.parametrize(
     "dependencies",
     [

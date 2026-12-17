@@ -762,6 +762,18 @@ def test_dependency_groups_dynamic_extra(tox_project: ToxProjectCreator, dynamic
             ["test"],
             """
             [dependency-groups]
+            test = [ "demo-pkg @ https://user:secret@example.com/demo.whl ; python_version <" ]
+            """,
+            "py: failed with 'demo-pkg @ https://***********@example.com/demo.whl ; python_version <' "
+            "is not valid requirement due to Expected a marker variable or quoted string\n"
+            "    demo-pkg @ https://***********@example.com/demo.whl ; python_version <\n"
+            "                                                                          ^\n",
+            id="bad-requirement-credentials",
+        ),
+        pytest.param(
+            ["test"],
+            """
+            [dependency-groups]
             test = [ { magic = "ok" } ]
             """,
             "py: failed with invalid dependency group item: {'magic': 'ok'}\n",
