@@ -352,8 +352,8 @@ def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
             id="Expand compact right-open range to LATEST_PYTHON_MINOR_MAX",
         ),
         pytest.param(
-            "py{-312}",
-            [f"py{v}" for v in range(300 + LATEST_PYTHON_MINOR_MIN, 313)],
+            f"py{{-3{LATEST_PYTHON_MINOR_MIN + 1}}}",
+            [f"py3{LATEST_PYTHON_MINOR_MIN}", f"py3{LATEST_PYTHON_MINOR_MIN + 1}"],
             id="Expand compact left-open range from LATEST_PYTHON_MINOR_MIN",
         ),
         pytest.param(
@@ -366,6 +366,8 @@ def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
             [f"py{300 + LATEST_PYTHON_MINOR_MIN - 1}"],
             id="Compact left-open range below LATEST_PYTHON_MINOR_MIN keeps its own end",
         ),
+        pytest.param("db{105-}", ["db105"], id="non-python-start"),
+        pytest.param("db{-105}", [f"db{v}" for v in range(LATEST_PYTHON_MINOR_MIN, 106)], id="non-python-stop"),
         pytest.param("foo{a-}", ["fooa-"], id="Don't expand right-open range"),
         pytest.param("foo{-a}", ["foo-a"], id="Don't expand left-open range"),
         pytest.param("foo{a-11}", ["fooa-11"], id="Don't expand alpha-umerical range"),
@@ -626,24 +628,26 @@ def test_generative_ranges_in_deps(tox_ini_conf: ToxIniCreator) -> None:
     assert list(config) == ["py310", "py311", "py312", "py313", "py314"]
 
 
-def test_generative_open_ranges_in_deps(tox_ini_conf: ToxIniCreator) -> None:
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        pytest.param(f"py3{LATEST_PYTHON_MINOR_MIN}", ["black", "flake8"], id="both-ranges"),
+        pytest.param(f"py3{LATEST_PYTHON_MINOR_MAX}", ["black"], id="right-open-only"),
+    ],
+)
+def test_generative_open_ranges_in_deps(tox_ini_conf: ToxIniCreator, name: str, expected: list[str]) -> None:
     config = tox_ini_conf(
-        """
+        f"""
         [testenv]
         deps-x =
-            py{310-}: black
-            py{-312}: flake8
+            py{{310-}}: black
+            py{{-3{LATEST_PYTHON_MINOR_MIN}}}: flake8
         """,
     )
-    assert list(config) == [f"py{v}" for v in range(310, 300 + LATEST_PYTHON_MINOR_MAX + 1)]
-
-    env_config = config.get_env("py311")
+    assert list(config) == [f"py3{v}" for v in range(10, LATEST_PYTHON_MINOR_MAX + 1)]
+    env_config = config.get_env(name)
     env_config.add_config(keys="deps-x", of_type=list[str], default=[], desc="deps")
-    assert env_config["deps-x"] == ["black", "flake8"]
-
-    env_config = config.get_env("py313")
-    env_config.add_config(keys="deps-x", of_type=list[str], default=[], desc="deps")
-    assert env_config["deps-x"] == ["black"]
+    assert env_config["deps-x"] == expected
 
 
 def test_generative_ranges_in_deps_with_mixed_approach(tox_ini_conf: ToxIniCreator) -> None:

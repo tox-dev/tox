@@ -79,13 +79,22 @@ def test_expand_factor_group_range_dict() -> None:
     assert expand_factor_group({"prefix": "py3", "start": 12, "stop": 14}) == ["py312", "py313", "py314"]
 
 
-def test_expand_factor_group_compact_open_range_dict() -> None:
-    assert expand_factor_group({"prefix": "py", "start": 310}) == [
-        f"py{v}" for v in range(310, 300 + LATEST_PYTHON_MINOR_MAX + 1)
-    ]
-    assert expand_factor_group({"prefix": "py", "stop": 312}) == [
-        f"py{v}" for v in range(300 + LATEST_PYTHON_MINOR_MIN, 313)
-    ]
+@pytest.mark.parametrize(
+    ("group", "expected"),
+    [
+        pytest.param(
+            {"prefix": "py", "start": 310}, [f"py3{v}" for v in range(10, LATEST_PYTHON_MINOR_MAX + 1)], id="start"
+        ),
+        pytest.param(
+            {"prefix": "py", "stop": 300 + LATEST_PYTHON_MINOR_MIN + 1},
+            [f"py3{LATEST_PYTHON_MINOR_MIN}", f"py3{LATEST_PYTHON_MINOR_MIN + 1}"],
+            id="stop",
+        ),
+        pytest.param({"prefix": "db", "start": 405}, ["db405"], id="non-python-start"),
+    ],
+)
+def test_expand_factor_group_open_range_dict(group: TomlTypes, expected: list[str]) -> None:
+    assert expand_factor_group(group) == expected
 
 
 def test_expand_factor_group_bad_type() -> None:
