@@ -23,7 +23,7 @@ from tox.util.redact import redact_exception
 from .common import write_output_file
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from tox.config.sets import ConfigSet
     from tox.session.state import State
@@ -54,9 +54,10 @@ def show_config_ini(state: State) -> int:
             emit("")
         is_first = False
         emit(_colored(f"[testenv:{tox_env.conf.name}]", Fore.YELLOW, enabled=is_colored))
+        runner_type = type(tox_env).__name__
         if not keys:
-            emit(_key_value("type", type(tox_env).__name__, is_colored=is_colored))
-        if _emit_conf(emit, tox_env.conf, keys, is_colored=is_colored):
+            emit(_key_value("type", runner_type, is_colored=is_colored))
+        if _emit_conf(emit, tox_env.conf, keys, {"type": runner_type}, is_colored=is_colored):
             has_exception = True
 
     for name in state.envs.iter(package=True):
@@ -65,7 +66,7 @@ def show_config_ini(state: State) -> int:
     if state.conf.options.env.is_all or state.conf.options.show_core:
         emit("")
         emit(_colored("[tox]", Fore.YELLOW, enabled=is_colored))
-        if _emit_conf(emit, state.conf.core, keys, is_colored=is_colored):
+        if _emit_conf(emit, state.conf.core, keys, {}, is_colored=is_colored):
             has_exception = True
     if output_file is not None:
         write_output_file(Path(output_file), "\n".join(lines))
@@ -86,9 +87,20 @@ def _key_value(key: str, value: str, *, is_colored: bool, multi_line: bool = Fal
     return f"{_colored(key, Fore.GREEN, enabled=is_colored)} = {value}"
 
 
-def _emit_conf(emit: Callable[[str], None], conf: ConfigSet, keys: Sequence[str], *, is_colored: bool) -> bool:
+def _emit_conf(
+    emit: Callable[[str], None], conf: ConfigSet, keys: Sequence[str], extra: Mapping[str, str], *, is_colored: bool
+) -> bool:
     has_exception = False
-    for key in dict.fromkeys(conf.primary_key(key) for key in keys if key in conf) if keys else conf:
+    selected: dict[str, None] = {}
+    for key in keys:
+        if key in conf:
+            selected[conf.primary_key(key)] = None
+        elif key in extra:
+            selected[key] = None
+    for key in selected if keys else conf:
+        if key not in conf:
+            emit(_key_value(key, extra[key], is_colored=is_colored))
+            continue
         try:
             as_str, multi_line = stringify(conf[key])
         except Exception as exception:  # because e.g. the interpreter cannot be found

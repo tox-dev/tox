@@ -1771,8 +1771,8 @@ When an environment fails, use these techniques to investigate:
    structure as ``tox.toml`` (``env.<name>`` for environments, ``tox`` for core settings). The ``-o`` flag always writes
    without color codes.
 
-   To get the list of environments programmatically, query ``-k type`` — the ``env`` keys in the output are the
-   environment names:
+   To list environments in a script, use ``-k type``. Each key under ``env`` is an environment name. Its ``type`` field
+   gives the runner class name, such as ``VirtualEnvRunner``.
 
    .. code-block:: bash
 
