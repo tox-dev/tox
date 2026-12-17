@@ -16,6 +16,7 @@ __lazy_modules__ = [
     "tox.tox_env.errors",
     "tox.tox_env.python.package",
     "tox.tox_env.python.pylock",
+    "tox.util.redact",
     "urllib.error",
     "urllib.parse",
     f"{__spec__.parent}.req.file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -48,6 +49,7 @@ from tox.tox_env.installer import InstallArguments, Installer
 from tox.tox_env.python.api import Python
 from tox.tox_env.python.package import EditableLegacyPackage, EditablePackage, SdistPackage, WheelPackage
 from tox.tox_env.python.pylock import Pylock
+from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
 from .req.file import spans_lines
@@ -524,37 +526,43 @@ class Pip(PythonInstallerListDependencies):
         section: str,
         of_type: str,
     ) -> None:
-        groups, config_settings = self._group_arguments(arguments)
+        groups, config_settings = self._group_arguments(arguments, of_type)
         req_of_type = f"{of_type}_deps" if groups["pkg"] or groups["dev_pkg"] else of_type
         for value in groups.values():
             value.sort()
-        cache_value = {"req": groups["req"], **self._install_options()}
+        requirements = {self._requirement_key(req): req for req in groups["req"]}
+        cache_value = {"req": list(requirements), **self._install_options()}
         with self._env.cache.compare(cache_value, section, req_of_type) as (eq, old):
             if not eq:  # pragma: no branch  # other outcome untested
                 self._recreate_if_pip_pre_changed(old)
                 old_req: list[str] = old["req"] if isinstance(old, dict) else (old or [])
-                self._install_new_deps(groups["req"], old_req, req_of_type)
+                self._install_new_deps(requirements, old_req, req_of_type)
         self._install_packages(groups, config_settings, of_type)
 
     def _group_arguments(
-        self, arguments: Sequence[Requirement | Package]
+        self, arguments: Sequence[Requirement | Package], of_type: str
     ) -> tuple[dict[str, list[str]], dict[str, str]]:
         groups: dict[str, list[str]] = defaultdict(list)
         config_settings: dict[str, str] = {}
+        package_deps: list[Requirement] = []
         for arg in arguments:
             if isinstance(arg, Requirement):
-                groups["req"].append(self._requirement_arg(arg))
+                if of_type == "package_deps":  # deps-only passes the package metadata dependencies as requirements
+                    package_deps.append(arg)
+                else:
+                    groups["req"].append(self._requirement_arg(arg))
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
-                groups["req"].extend(self._apply_force_deps(arg.deps))
+                package_deps.extend(arg.deps)
                 groups["pkg"].append(str(arg.path))
                 if isinstance(arg, SdistPackage) and arg.config_settings:
                     config_settings.update(arg.config_settings)
             elif isinstance(arg, EditableLegacyPackage):
-                groups["req"].extend(self._apply_force_deps(arg.deps))
+                package_deps.extend(arg.deps)
                 groups["dev_pkg"].append(arg.path.as_uri() if arg.path.name.endswith("]") else str(arg.path))
             else:
                 logging.warning("pip cannot install %r", arg)
                 raise SystemExit(1)
+        groups["req"].extend(self._apply_force_deps(package_deps))
         return groups, config_settings
 
     def _requirement_arg(self, requirement: Requirement) -> str:
@@ -574,14 +582,22 @@ class Pip(PythonInstallerListDependencies):
         }
         return [self._requirement_arg(forced.get(canonicalize_name(dep.name), dep)) for dep in deps]
 
-    def _install_new_deps(self, req: list[str], old_req: list[str], req_of_type: str) -> None:
+    @staticmethod
+    def _requirement_key(req: str) -> str:
+        # Two private URLs can look identical after masking but need different installs.
+        if "://" in req and (masked := redact_argv([req])[0]) != req:
+            return f"{masked} #sha256={hashlib.sha256(req.encode()).hexdigest()}"
+        return req
+
+    def _install_new_deps(self, req: dict[str, str], old_req: list[str], req_of_type: str) -> None:
         if miss := sorted(
             set(old_req) - set(req)
         ):  # no way yet to know what to uninstall here (transitive dependencies?)
-            msg = f"dependencies removed: {', '.join(str(i) for i in miss)}"
+            removed = ", ".join(item.partition(" #sha256=")[0] for item in redact_argv(miss))
+            msg = f"dependencies removed: {removed}"
             raise Recreate(msg)  # pragma: no branch  # other outcome untested
         # other outcome untested
-        if new_deps := sorted(set(req) - set(old_req)) or list(req):  # pragma: no branch
+        if new_deps := sorted(req[key] for key in req.keys() - old_req) or list(req.values()):  # pragma: no branch
             new_deps.extend(self.constraints.as_root_args)
             self._execute_installer(new_deps, req_of_type, redactors=(self.constraints.redact,))
 

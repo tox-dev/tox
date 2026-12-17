@@ -1558,14 +1558,15 @@ def test_pkg_dep_remove_recreate(tox_project: ToxProjectCreator, demo_pkg_inline
         pytest.param("Demo_Dep>=2", "demo-dep==1", id="metadata-unnormalized"),
     ],
 )
+@pytest.mark.parametrize("package", ["wheel", "deps-only"])
 def test_force_dep_applies_to_package_deps(
-    tox_project: ToxProjectCreator, demo_pkg_inline: Path, requires: str, forced: str
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, requires: str, forced: str, package: str
 ) -> None:
     build = (demo_pkg_inline / "build.py").read_text()
     build_with_dep = build.replace("Summary: UNKNOWN\n", f"Summary: UNKNOWN\n        Requires-Dist: {requires}\n")
     proj = tox_project(
         {
-            "tox.ini": "[testenv]\npackage=wheel",
+            "tox.ini": f"[testenv]\npackage={package}",
             "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
             "build.py": build_with_dep,
         },
@@ -1575,6 +1576,29 @@ def test_force_dep_applies_to_package_deps(
 
     calls = [i[0][3].cmd[5:] for i in execute_calls.call_args_list if i[0][3].run_id == "install_package_deps"]
     assert calls == [[forced]]
+
+
+def test_force_dep_private_url(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=deps-only",
+        "pyproject.toml": '[project]\nname="demo"\nversion="1"\ndependencies=["sdk>=1"]',
+    })
+    calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    forced = "sdk @ https://ci:magic-one@example.invalid/sdk-1-py3-none-any.whl"
+    project.run("le", "-e", "py", "--force-dep", forced).assert_success()
+    cache = project.path / ".tox" / "py" / ".tox-info.json"
+    assert "magic-one" not in cache.read_text()
+
+    project.run("le", "-e", "py", "--force-dep", forced).assert_success()
+    rotated = forced.replace("magic-one", "magic-two")
+    result = project.run("le", "-e", "py", "--force-dep", rotated)
+    result.assert_success()
+    assert "dependencies removed: sdk @ https://************@example.invalid/sdk-1-py3-none-any.whl\n" in result.out
+    assert "magic-two" not in cache.read_text()
+    assert [call[0][3].cmd[5:] for call in calls.call_args_list if call[0][3].run_id == "install_package_deps"] == [
+        [forced],
+        [rotated],
+    ]
 
 
 def test_force_dep_version_cannot_name_path(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:

@@ -2300,6 +2300,9 @@ Python run
     environment. For dynamic dependencies or non-PEP-621 projects, the packaging environment is used to extract
     metadata.
 
+    With ``deps-only``, ``--force-dep`` replaces the entire matching requirement from the package metadata. To keep an
+    extra such as ``requests[socks]`` when pinning the version, pass ``--force-dep "requests[socks]==2.32.3"``.
+
     When ``sdist-wheel`` is selected, tox first builds a source distribution and then builds a wheel from that sdist
     (rather than directly from the source tree). This is useful for verifying that the sdist is complete and that the
     package can be correctly built from it — catching missing files or packaging errors early.
