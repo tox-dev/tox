@@ -46,6 +46,11 @@ def test_redact_argv_masks_short_flag() -> None:
             id="direct-url",
         ),
         pytest.param(
+            "demo@//user:pass@example.invalid/demo.whl",
+            "demo@//*********@example.invalid/demo.whl",
+            id="direct-url-without-scheme-or-spaces",
+        ),
+        pytest.param(
             "git+ssh://git@example.invalid/repo.git",
             "git+ssh://***@example.invalid/repo.git",
             id="username-only",

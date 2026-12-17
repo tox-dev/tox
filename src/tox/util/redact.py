@@ -133,7 +133,7 @@ _REDACT_URL_USERINFO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
         (?P<scheme>
             (?<! [a-zA-Z0-9+.-] ) [0-9+.-]* [a-zA-Z] [a-zA-Z0-9+.-]* ://
-            | (?P<relative> (?<! [^\s'"=] ) // )
+            | (?P<relative> (?<! [^\s'"=@] ) // )
         )
         (?P<userinfo>
             (?! / [a-zA-Z] : / )                     # not a drive path, such as file:///C:/repo@main
