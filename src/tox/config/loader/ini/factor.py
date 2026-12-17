@@ -154,14 +154,19 @@ def expand_ranges(value: str) -> str:
 def open_minor_range(start: int | None = None, stop: int | None = None) -> list[int]:
     """Expand an open Python 3 minor version range into the minor versions it covers.
 
+    A bound from 300 through 399 includes the major version. For example, ``start=310`` starts at Python 3.10.
+
     :param start: the first minor version, the lowest supported one when ``None``
     :param stop: the last minor version, the highest supported one when ``None``
 
     :returns: the minor versions in the range
 
     """
-    first = LATEST_PYTHON_MINOR_MIN if start is None else start
-    last = LATEST_PYTHON_MINOR_MAX if stop is None else stop
+    compact = range(300, 400)
+    bound = start if start is not None else stop
+    offset = compact.start if bound is not None and bound in compact else 0
+    first = LATEST_PYTHON_MINOR_MIN + offset if start is None else start
+    last = LATEST_PYTHON_MINOR_MAX + offset if stop is None else stop
     # an explicit bound outside the supported window still names a version, so keep it rather than expand to nothing
     return list(range(first, last + 1)) or [last if start is None else first]
 

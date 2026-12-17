@@ -1956,6 +1956,8 @@ This expands up to the latest `supported CPython version <https://devguide.pytho
 you upgrade tox after a new Python release, the range automatically includes the new version. The bare range dict is the
 single-axis spelling; wrap it in ``{ product = [...] }`` only when crossing it with another factor group.
 
+For names such as ``py310`` and ``py311``, use ``py{310-}`` in INI or ``{ prefix = "py", start = 310 }`` in TOML.
+
 To start from the oldest supported version:
 
 .. tab:: TOML

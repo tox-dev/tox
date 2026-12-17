@@ -151,7 +151,8 @@ Platform factors work in any environment without requiring the platform name in 
     ``py312-django42``, ``py312-django50``, ..., ``py314-django50``. Ranges are also supported: ``py3{12-14}`` expands
     to ``py312``, ``py313``, ``py314``. Open-ended ranges expand to the `supported CPython versions
     <https://devguide.python.org/versions/>`_ at the time of the tox release: ``py3{10-}`` expands up to the latest
-    supported version, ``py3{-13}`` expands down to the oldest supported one.
+    supported version, ``py3{-13}`` expands down to the oldest supported one. The compact forms ``py{310-}`` and
+    ``py{-313}`` select the same environments.
 
 **Generative section names** -- INI section headers can use the same curly-brace expansion:
 
@@ -3658,12 +3659,12 @@ on the command line.
 Open-ended numerical ranges use bounds derived from the `supported CPython versions
 <https://devguide.python.org/versions/>`_ at the time of the tox release:
 
-- ``{10-}`` expands up to the latest supported CPython minor version (currently **14**)
-- ``{-13}`` expands down from the oldest supported CPython minor version (currently **10**)
+- ``{10-}`` ends at the latest supported CPython minor version (currently **15**)
+- ``{-13}`` starts at the oldest supported CPython minor version (currently **11**)
 
-For example, ``py3{10-}`` is equivalent to ``py3{10,11,12,13,14}`` and ``py3{-13}`` is equivalent to
-``py3{10,11,12,13}``. These bounds are updated with each tox release as new CPython versions become supported or old
-ones reach end-of-life.
+For a bound from 300 through 399, tox adds 300 to the missing bound regardless of the prefix. For example, ``py{310-}``
+expands to ``py3{10,11,12,13,14,15}`` and ``py{-313}`` to ``py3{11,12,13}``. To select a fixed set of environments
+across tox releases, specify both bounds.
 
 .. caution::
 
@@ -3685,9 +3686,9 @@ a range.
     env_list = ["lint", "3.12"]
 
 **Bare range dict** -- a single range axis. Accepts ``prefix``, ``start``, and ``stop``. Omit ``stop`` to expand up to
-the latest supported CPython minor version (currently **15**), or omit ``start`` to expand down from the oldest
-(currently **10**). The bare range dict is equivalent to a single-group ``product`` and is the preferred spelling when
-there is only one axis:
+the latest supported CPython minor version (currently **15**), or omit ``start`` to begin at the oldest (currently
+**11**). The bare range dict is equivalent to a single-group ``product`` and is the preferred spelling when there is
+only one axis:
 
 .. code-block:: toml
 
@@ -3696,7 +3697,8 @@ there is only one axis:
         "lint",
     ]
 
-``{ prefix = "3.", start = 10 }`` is equivalent to ``3.{10-}`` in INI.
+``{ prefix = "3.", start = 10 }`` is equivalent to ``3.{10-}`` in INI. For compact names, use ``{ prefix = "py", start =
+310 }``, equivalent to ``py{310-}``.
 
 **Bare labeled dict** -- a single-key dict mapping a label to a list of factor values. The label also registers for
 ``{factor:label}`` substitution (see :ref:`factor-label-substitution`):
