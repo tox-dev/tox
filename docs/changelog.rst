@@ -6,6 +6,61 @@
 
 .. towncrier release notes start
 
+.. _release-4-70-0:
+
+*********************
+ 4.70.0 (2026-12-17)
+*********************
+
+.. _release-4-70-0-changes:
+
+Changes
+-------
+
+- In INI values, tox now keeps an unescaped ``#`` between two non-whitespace characters, as in ``COLOR=#aabbcc``. Put a
+  space before inline comments. For example, change ``skip_install = true#reason`` to ``skip_install = true #reason``
+  (:pr:`4762`) by :user:`vinod-codes` and :user:`gaborbernat`.
+
+.. _release-4-70-0-fixed:
+
+Fixed
+-----
+
+- Allow recreating environments beneath search-only parent directories when the platform supports opening directories
+  without read access (:pr:`4771`) by :user:`snoopuppy582`.
+- Apply overrides with spaces around the key, such as ``-x "testenv.deps = pytest"`` or the second override in
+  ``TOX_OVERRIDE="testenv.deps=pytest; testenv.pass_env=FOO"`` (:pr:`4765`) by :user:`AnshulDesai` and
+  :user:`gaborbernat`.
+- Expand ``py{310-}`` through the latest supported Python 3 version and ``py{-312}`` from the oldest. Previously tox
+  selected only ``py310`` for the first range and hundreds of environments starting at ``py11`` for the second. This
+  applies to open-ended INI and TOML ranges with a bound from 300 through 399, regardless of the prefix (:pr:`4761`) by
+  :user:`vinod-codes` and :user:`gaborbernat`.
+- Fix ``tox man`` reporting that ``~/.local/share/man`` is on ``MANPATH`` when only ``~/.local/share/man-backup`` is.
+  Running ``tox man`` again through a symlink to the virtual environment now recognizes the existing man page link
+  (:pr:`4768`) by :user:`farasashraf` and :user:`gaborbernat`.
+- Highlight quoted keys and keys starting with a digit or hyphen in colored ``tox config --format toml`` output
+  (:pr:`4767`) by :user:`lvuping`.
+- Keep each label's environments on one line in ``tox config`` INI output and ``{[tox]labels}`` substitutions. For
+  example, ``grp=a, c`` no longer splits before ``c`` (:pr:`4755`) by :user:`akashdeep62992-star` and
+  :user:`gaborbernat`.
+- Match configuration choices by both type and value. For example, a plugin that requires ``Literal[1]`` now rejects
+  TOML ``true`` and ``1.0``. The TOML loader also rejects booleans in lists and tables of numbers (:pr:`4766`) by
+  :user:`mzmzgithub` and :user:`gaborbernat`.
+- Show each environment's runner class name in ``tox config -k type`` for INI, JSON and TOML (:pr:`4774`) by
+  :user:`True-star-580` and :user:`gaborbernat`.
+- Show the default for dependency listing only under ``--list-dependencies`` in ``tox run --help`` (:pr:`4756`) by
+  :user:`akashdeep62992-star` and :user:`gaborbernat`.
+- ``--force-dep`` now also overrides the dependencies that :ref:`package` ``deps-only`` installs from the package
+  metadata, so they no longer replace the forced version (:pr:`4763`) by :user:`ynaamane` and :user:`gaborbernat`.
+
+.. _release-4-70-0-security:
+
+Security
+--------
+
+- Mask URL credentials when tox rejects an invalid dependency in inline script metadata or a dependency group
+  (:pr:`4760`) by :user:`Eruditi` and :user:`gaborbernat`.
+
 .. _release-4-69-1:
 
 *********************
