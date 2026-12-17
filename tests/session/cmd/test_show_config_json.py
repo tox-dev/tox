@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from tox.pytest import ToxProjectCreator
+    from tox.util.json_types import JsonValue
 
 _FORMATS: Final[list[pytest.ParameterSet]] = [
     pytest.param("json", json.loads, id="json"),
@@ -87,9 +88,9 @@ def test_key_filtering(
 def test_key_filter_runner_type(
     tox_project: ToxProjectCreator,
     fmt: str,
-    loader: Callable[[str], Any],  # simplint: ignore[imprecise-annotation]  # the loaded JSON has any shape
+    loader: Callable[[str], JsonValue],
 ) -> None:
-    project = tox_project({"tox.ini": "[tox]\nno_package = true\n[testenv]\npackage = skip"})
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip"})
     result = project.run("c", "-e", "py", "--format", fmt, "-k", "type", "--core")
     result.assert_success()
     assert loader(result.out) == {"env": {"py": {"type": "VirtualEnvRunner"}}, "tox": {}}

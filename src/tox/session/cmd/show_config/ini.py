@@ -91,9 +91,14 @@ def _emit_conf(
     emit: Callable[[str], None], conf: ConfigSet, keys: Sequence[str], extra: Mapping[str, str], *, is_colored: bool
 ) -> bool:
     has_exception = False
-    selected = (conf.primary_key(key) if key in conf else key for key in keys if key in conf or key in extra)
-    for key in dict.fromkeys(selected) if keys else conf:
-        if key not in conf:  # a field the output adds, such as the runner type
+    selected: dict[str, None] = {}
+    for key in keys:
+        if key in conf:
+            selected[conf.primary_key(key)] = None
+        elif key in extra:
+            selected[key] = None
+    for key in selected if keys else conf:
+        if key not in conf:
             emit(_key_value(key, extra[key], is_colored=is_colored))
             continue
         try:

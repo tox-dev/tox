@@ -61,7 +61,7 @@ def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) ->
     has_exception = False
     for key in keys or conf:
         if key not in conf:
-            if key in extra:  # a field the output adds, such as the runner type
+            if key in extra:
                 data[key] = extra[key]
             continue
         key = conf.primary_key(key)  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
