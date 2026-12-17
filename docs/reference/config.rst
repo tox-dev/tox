@@ -63,6 +63,11 @@ major release. Use TOML instead -- it is more robust, has proper type support, a
 parsing (e.g. multi-line values, comment escaping). For existing INI configurations, see :ref:`how to migrate to TOML
 <migrate-ini-to-toml>`.
 
+An unescaped ``#`` starts a comment at either end of an INI value line or next to whitespace. Put a space before an
+inline comment, as in ``skip_install = true #reason``. Without the space, tox reads ``true#reason`` as the value and
+rejects it as a boolean. Use ``\#`` for a literal hash in any position, including at the end of an environment name such
+as ``env_list = g, f\#``.
+
 .. _toml-feature-gaps:
 
 Format comparison
@@ -512,7 +517,7 @@ the top level of ``tox.toml``. Placing these options in an environment section (
     provisioning.
     Installers must omit sensitive URL credentials from that record. If credentials are omitted, tox cannot verify a
     credentialed direct URL without an archive hash and reports an error. Pin a ``sha256`` archive hash to verify it.
-    In INI configuration, escape the fragment marker as ``\#``; TOML strings keep ``#`` unchanged.
+    INI values keep the ``#`` in ``pkg.whl#sha256=...``. The escape ``\#`` still works. TOML keeps ``#`` unchanged.
 
      .. tab:: TOML
 
