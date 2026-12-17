@@ -171,6 +171,24 @@ def test_invalid_dependency_fails_before_install(tox_project: ToxProjectCreator,
 @pytest.mark.parametrize(
     "dependencies",
     [
+        pytest.param(["demo @ https://user:secret@example.com/demo.whl ; python_version <"], id="invalid-marker"),
+        pytest.param(["demo @ https://user:secret@example.com/demo.whl\\"], id="line-continuation"),
+        pytest.param("demo @ https://user:secret@example.com/demo.whl", id="missing-list"),
+    ],
+)
+def test_invalid_dependency_masks_url_credentials(
+    tox_project: ToxProjectCreator, dependencies: list[str] | str
+) -> None:
+    script = f"# /// script\n# dependencies = {json.dumps(dependencies)}\n# ///\n"
+    result, _ = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})
+    result.assert_failed(1)
+    assert "https://***********@example.com/demo.whl" in result.out, result.out
+    assert "secret" not in result.out, result.out
+
+
+@pytest.mark.parametrize(
+    "dependencies",
+    [
         pytest.param(42, id="integer"),
         pytest.param("", id="empty-string"),
     ],

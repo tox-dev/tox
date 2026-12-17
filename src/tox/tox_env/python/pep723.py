@@ -11,6 +11,7 @@ __lazy_modules__ = [
     "tomllib",
     "tox.config.types",
     "tox.tox_env.errors",
+    "tox.util.redact",
     f"{__spec__.parent}.pip.req.file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.pip.req_file",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.runner",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -30,6 +31,7 @@ from packaging.version import Version
 from tox.config.types import Command
 from tox.tox_env.errors import Fail
 from tox.tox_env.runner import RunToxEnv
+from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
 from .api import Python
@@ -164,16 +166,18 @@ class Pep723Mixin(Python, RunToxEnv):
 
     def _install_script_dependencies(self, dependencies: list[str]) -> None:
         if not isinstance(dependencies, list):
-            msg = f"invalid dependencies {dependencies!r} in {self.conf['script']}: expected a list"
+            msg = redact_argv([f"invalid dependencies {dependencies!r} in {self.conf['script']}: expected a list"])[0]
             raise Fail(msg)
         for dependency in dependencies:
             try:
                 Requirement(dependency)
             except (InvalidRequirement, TypeError) as exc:
-                msg = f"invalid dependency {dependency!r} in {self.conf['script']}: {exc}"
+                msg = redact_argv([f"invalid dependency {dependency!r} in {self.conf['script']}: {exc}"])[0]
                 raise Fail(msg) from exc
             if spans_lines(dependency):
-                msg = f"invalid dependency {dependency!r} in {self.conf['script']}: expected one requirements-file line"
+                msg = redact_argv([
+                    f"invalid dependency {dependency!r} in {self.conf['script']}: expected one requirements-file line"
+                ])[0]
                 raise Fail(msg)
         section = type(self).__name__
         if dependencies or self.cache.has(section, "deps"):

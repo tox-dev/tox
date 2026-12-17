@@ -55,8 +55,10 @@ before the ``@``; otherwise it ends the URL. A URL with a port and an ``@`` in i
 A user name without a password that holds these characters stays visible, as do credentials whose whitespace breaks that
 rule; percent-encode them, for example ``CORP%2Fjane`` for ``CORP/jane`` and ``Jane%20Doe`` for ``Jane Doe``.
 
-For a proxy URL without a scheme, such as ``--proxy=//user:pass@host:3128``, tox masks the credentials when the ``@``
-comes before the next ``/``. Encode a slash in the user name or password as ``%2F``.
+For URLs without a scheme, tox masks credentials when the ``@`` after them comes before the next ``/``. This applies to
+proxy options such as ``--proxy=//user:pass@host:3128`` and dependencies such as ``demo@//user:pass@host/demo.whl``.
+Attach the URL to a short option (``-i//user:pass@host/simple``) or a group (``-vi//user:pass@host/simple``). Encode a
+slash in the user name or password as ``%2F``.
 
 .. ------------------------------------------------------------------------------------------
 
