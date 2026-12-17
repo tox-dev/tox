@@ -21,7 +21,7 @@ def test_override_incorrect(flag: str, capsys: CaptureFixture) -> None:
 
 
 @pytest.mark.parametrize("flag", ["-x", "--override"])
-@pytest.mark.parametrize("value", ["=1", "+=1", ".=1", "magic.=1"])
+@pytest.mark.parametrize("value", ["=1", "+=1", ".=1", "magic.=1", "  =1", " +=1", "magic. =1"])
 def test_override_incorrect_missing_key(flag: str, value: str, capsys: CaptureFixture) -> None:
     with pytest.raises(SystemExit):
         get_options(flag, value)
@@ -109,13 +109,27 @@ def test_override_str_keeps_spacing_when_nothing_is_redacted() -> None:
         pytest.param(
             "test\\env.key=val", "test\\env", "key", "val", False, "test\\env.key=val", id="backslash_not_before_dot"
         ),
+        pytest.param("testenv.deps = foo", "testenv", "deps", " foo", False, "testenv.deps= foo", id="around_equals"),
+        pytest.param("testenv.deps += foo", "testenv", "deps", " foo", True, "testenv.deps+= foo", id="append"),
+        pytest.param("env. a .deps=foo", "env. a ", "deps", "foo", False, "env. a .deps=foo", id="padded_name"),
     ],
 )
-def test_override_escaped_dot(raw: str, namespace: str, key: str, value: str, append: bool, expected_str: str) -> None:
+def test_override_parse(raw: str, namespace: str, key: str, value: str, append: bool, expected_str: str) -> None:
     override = Override(raw)
-    assert (override.namespace, override.key, override.value) == (namespace, key, value)
-    assert override.append is append
-    assert str(override) == expected_str
+    assert (override.namespace, override.key, override.value, override.append, str(override)) == (
+        namespace,
+        key,
+        value,
+        append,
+        expected_str,
+    )
+
+
+def test_tox_override_space_after_separator(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TOX_OVERRIDE", "env.a.description=first; env.a.labels=second")
+    outcome = tox_project({"tox.toml": 'env_list = ["a"]\n'}).run("c", "-e", "a", "-k", "description", "labels")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:a]\ndescription = first\nlabels = second\n", "")
 
 
 @pytest.mark.parametrize(

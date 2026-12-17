@@ -60,8 +60,9 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
             raise ArgumentTypeError(msg)
 
         self.append = False
+        key = key.strip()
         if key.endswith("+"):  # key += value appends to a list
-            key = key[:-1]
+            key = key[:-1].rstrip()
             self.append = True
 
         parts = self._split_on_unescaped_dot(key)
