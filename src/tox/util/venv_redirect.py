@@ -91,10 +91,12 @@ def _open_dir(directory: Path) -> Generator[int, None, None]:
         with _pin_windows_directory(directory) as root_handle:
             yield root_handle
     else:  # pragma: win32 no cover
-        dir_fd = os.open(directory.anchor or ".", os.O_RDONLY | os.O_DIRECTORY)
+        # Traversing a directory does not require permission to list its contents.
+        flags: Final[int] = getattr(os, "O_SEARCH", getattr(os, "O_PATH", os.O_RDONLY)) | os.O_DIRECTORY
+        dir_fd = os.open(directory.anchor or ".", flags)
         try:
             for component in directory.parts[1:] if directory.is_absolute() else directory.parts:
-                next_fd = os.open(component, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+                next_fd = os.open(component, flags | os.O_NOFOLLOW, dir_fd=dir_fd)
                 os.close(dir_fd)
                 dir_fd = next_fd
             yield dir_fd

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from typing import TYPE_CHECKING
 
@@ -151,6 +152,23 @@ def test_venv_redirect_retracted_while_recreated(
     outcome.assert_success()
     assert ("redirect: .tox/dev" in outcome.out) is not recreated
     assert _redirect(project) == ".tox/dev\n"
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.getuid() == 0 or not (hasattr(os, "O_SEARCH") or hasattr(os, "O_PATH")),
+    reason="requires POSIX search-only directory access and a non-root user",
+)
+def test_venv_redirect_recreate_with_search_only_parent(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": 'env_list = [ "dev" ]\nno_package = true\n'})
+    project.run("r", "--notest").assert_success()
+    parent = project.path.parent
+    mode = parent.stat().st_mode
+    parent.chmod(0o311)
+    try:
+        project.run("r", "-r", "--notest").assert_success()
+        assert _redirect(project) == ".tox/dev\n"
+    finally:
+        parent.chmod(mode)
 
 
 @pytest.fixture
