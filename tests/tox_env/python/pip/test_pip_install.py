@@ -232,6 +232,46 @@ def test_pip_install_command_toml_template_reference_keeps_slots(tox_project: To
     assert installer.build_install_cmd(["packaging"]) == ["echo", "packaging", "tail"]
 
 
+@pytest.mark.parametrize(
+    ("install_command", "expected"),
+    [
+        pytest.param(
+            '{ replace = "ref", of = ["env_run_base", "install_command"] }',
+            ["echo", "--pre", "packaging", "tail"],
+            id="ref-of",
+        ),
+        pytest.param(
+            '[{ replace = "ref", of = ["env_run_base", "install_command"], extend = true }, "more"]',
+            ["echo", "--pre", "packaging", "tail", "more"],
+            id="ref-of-extend",
+        ),
+        pytest.param(
+            '{ replace = "if", condition = "factor.py", then = ["echo", "{opts}", "{packages}", "tail"] }',
+            ["echo", "--pre", "packaging", "tail"],
+            id="if",
+        ),
+    ],
+)
+def test_pip_install_command_toml_replacement_keeps_slots(
+    tox_project: ToxProjectCreator, install_command: str, expected: list[str]
+) -> None:
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": f"""
+        [env_run_base]
+        pip_pre = true
+        install_command = ["echo", "{{opts}}", "{{packages}}", "tail"]
+
+        [env.py]
+        install_command = {install_command}
+        """,
+    }).run("l")
+    outcome.assert_success()
+
+    installer = outcome.state.envs["py"].installer
+    assert isinstance(installer, Pip)
+    assert installer.build_install_cmd(["packaging"]) == expected
+
+
 def test_pip_install_slot_skips_literals(tox_project: ToxProjectCreator) -> None:
     outcome = tox_project({"tox.ini": "[testenv]\n" r"install_command=echo \{opts\} \{packages\} {packages} tail"}).run(
         "l"

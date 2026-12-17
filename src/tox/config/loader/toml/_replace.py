@@ -48,7 +48,7 @@ from tox.config.loader.str_convert import StrConvert
 from tox.config.loader.stringify import stringify, stringify_reference
 from tox.config.set_env import SetEnvReference
 from tox.config.sets import EnvConfigSet
-from tox.config.types import Command, EnvList
+from tox.config.types import Command, EnvList, InstallPlaceholder
 from tox.tox_env.python.pip.req.file import protect_env_variables, spans_lines
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
@@ -82,6 +82,8 @@ class Unroll:
     :param requirement_type: the setting type of the requirement entries the value holds, ``None`` when it holds none
 
     :var factors: the factors active for the environment being loaded
+    :var install_template: whether the value is an install command template, whose authored ``{opts}`` and
+        ``{packages}`` arguments are slots
 
     """  # simplint: ignore[function-docstring]  # existing public docs
 
@@ -100,6 +102,7 @@ class Unroll:
         # Spreads can move the first program word through nested lists.
         self._program_depth = program_depth
         self.requirement_type = requirement_type
+        self.install_template = False
         self._refs: list[str] = []
         self.factors = active_factors(args.env_name)
 
@@ -140,8 +143,13 @@ class Unroll:
         program_depth: Final[int | None] = self._program_depth
         for val in value:  # apply replacement for every entry
             self._program_depth = self._entry_program_depth(program_depth, val, res_list)
+            entry = (
+                InstallPlaceholder(val)
+                if self.install_template and type(val) is str and val in InstallPlaceholder.VALUES
+                else val
+            )
             try:
-                got = self(val, depth, skip_str=skip_str)
+                got = self(entry, depth, skip_str=skip_str)
             finally:
                 self._program_depth = program_depth
             if isinstance(got, SetEnvReference):
