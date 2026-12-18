@@ -3079,7 +3079,7 @@ def test_force_dep_change_recreates(
 def test_force_dep_change_keeps_packaging_env(tox_project: ToxProjectCreator, demo_pkg_inline_wheel: Path) -> None:
     project = tox_project({
         "tox.ini": "[testenv]\npackage = external\ndeps = helper>=1\n"
-        "[testenv:.pkg_external]\ndeps = build\npackage_glob = *.whl\ncommands = python -c pass",
+        "[testenv:.pkg_external]\ndeps = helper<2\npackage_glob = *.whl\ncommands = python -c pass",
     })
     (project.path / demo_pkg_inline_wheel.name).write_bytes(demo_pkg_inline_wheel.read_bytes())
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
@@ -3090,4 +3090,16 @@ def test_force_dep_change_keeps_packaging_env(tox_project: ToxProjectCreator, de
 
     result.assert_success()
     assert "py: recreate env because" in result.out
+    assert marker.exists()
+
+
+@pytest.mark.parametrize("pin", ["helper<2", "tox<4.14"])
+def test_force_dep_keeps_provision_env(tox_project: ToxProjectCreator, pin: str) -> None:
+    project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
+    project.patch_execute(lambda _request: 0)
+    project.run("le").assert_success()
+    (marker := project.path / ".tox" / ".tox" / "marker").touch()
+
+    project.run("le", f"--force-dep={pin}").assert_success()
+
     assert marker.exists()

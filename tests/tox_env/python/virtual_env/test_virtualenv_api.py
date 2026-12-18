@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -13,6 +14,7 @@ from virtualenv import session_via_cli
 from virtualenv.config.cli.parser import VirtualEnvOptions
 from virtualenv.create.creator import Creator
 from virtualenv.discovery.py_info import PythonInfo
+from virtualenv.util.subprocess import LogCmd
 
 from tox.report import HandledError
 from tox.tox_env.errors import Fail
@@ -499,20 +501,32 @@ def test_pip_user_disabled(tox_project: ToxProjectCreator) -> None:
     assert "PIP_USER=0" in result.out
 
 
-def test_pip_seeder_debug_redacts_secret_env_vars(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
+def test_pip_seeder_debug_redacts_secret_env_vars(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     value: Final[str] = "s3cr3t-value"
     monkeypatch.setenv("VIRTUALENV_SEEDER", "pip")
     monkeypatch.setenv("DEPLOY_TOKEN", value)
     monkeypatch.setenv("VISIBLE", "public-value")
+    # virtualenv 21.19 logs only names, so check the values on the log record.
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(logging.getLogger("virtualenv.seed.embed.pip_invoke"), "handlers", [caplog.handler])
     result: Final[ToxRunOutcome] = tox_project(
         {"tox.toml": '[env_run_base]\npackage = "skip"\npass_env = ["DEPLOY_TOKEN", "VISIBLE"]'},
     ).run("r", "-e", "py", "-vv")
 
     result.assert_success()
-    seeder_line: Final[str] = next(line for line in result.out.splitlines() if "pip seed by running:" in line)
-    assert "'DEPLOY_TOKEN': '************'" in seeder_line
-    assert "'VISIBLE': 'public-value'" in seeder_line
+    record = next(record for record in caplog.records if "pip seed by running:" in record.getMessage())
+    seeder_line: Final[str] = record.getMessage()
+    assert seeder_line in result.out
+    assert "'DEPLOY_TOKEN'" in seeder_line
+    assert "'VISIBLE'" in seeder_line
     assert value not in result.out
+    assert isinstance(record.args, tuple)
+    (command,) = record.args
+    assert isinstance(command, LogCmd)
+    assert command.env is not None
+    assert (command.env["DEPLOY_TOKEN"], command.env["VISIBLE"]) == ("************", "public-value")
 
 
 @pytest.mark.parametrize(

@@ -47,7 +47,13 @@ from tox.execute.request import StdinSource
 from tox.tox_env.errors import Fail, Recreate
 from tox.tox_env.installer import InstallArguments, Installer
 from tox.tox_env.python.api import Python
-from tox.tox_env.python.package import EditableLegacyPackage, EditablePackage, SdistPackage, WheelPackage
+from tox.tox_env.python.package import (
+    EditableLegacyPackage,
+    EditablePackage,
+    PythonPackageToxEnv,
+    SdistPackage,
+    WheelPackage,
+)
 from tox.tox_env.python.pylock import Pylock
 from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
@@ -332,11 +338,17 @@ class Pip(PythonInstallerListDependencies):
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
 
     def _forced_root_pins(self, arguments: PythonDeps) -> dict[str, JsonValue]:
-        # hashed as a URL may hold a secret; without deps of its own the env is left to package_deps, as before
-        forced = (str(req) for req in getattr(self._env.options, "force_dep", []))
-        if arguments.requirements and (pins := sorted({pin for pin in forced if pin in arguments.as_root_args})):
-            return {"force_dep": hashlib.sha256("\n".join(pins).encode()).hexdigest()}
-        return {}
+        # Packaging and provisioning share the CLI options but install their own requirements.
+        if isinstance(self._env, PythonPackageToxEnv) or self._env.name == self._env.core["provision_tox_env"]:
+            return {}
+        if not arguments.requirements:
+            return {}
+        forced = {str(req) for req in getattr(self._env.options, "force_dep", [])}
+        if not forced:
+            return {}
+        # A forced URL may contain credentials.
+        pins = sorted(forced.intersection(arguments.as_root_args))
+        return {"force_dep": hashlib.sha256("\n".join(pins).encode()).hexdigest()}
 
     def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:
         masked_pins: dict[str, str] = {}
