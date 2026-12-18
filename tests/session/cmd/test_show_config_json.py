@@ -285,16 +285,14 @@ def test_secret_values_masked(
     fmt: str,
     loader: Callable[[str], Any],  # simplint: ignore[imprecise-annotation]  # the loaded JSON has any shape
 ) -> None:
-    project = tox_project(
-        {
-            "tox.ini": (
-                "[tox]\nno_package = true\n"
-                "[testenv]\n"
-                "deps = https://user:hunter2@example.com/pkg.tar.gz\n"
-                "set_env =\n    MY_API_TOKEN = hunter2\n"
-            ),
-        }
-    )
+    project = tox_project({
+        "tox.ini": (
+            "[tox]\nno_package = true\n"
+            "[testenv]\n"
+            "deps = https://user:hunter2@example.com/pkg.tar.gz\n"
+            "set_env =\n    MY_API_TOKEN = hunter2\n"
+        ),
+    })
     result = project.run("c", "-e", "py", "-k", "deps", "set_env", "--format", fmt)
     result.assert_success()
     env = loader(result.out)["env"]["py"]

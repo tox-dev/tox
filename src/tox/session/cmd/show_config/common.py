@@ -78,9 +78,6 @@ def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) ->
     return data, has_exception
 
 
-_ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"^(\s*)([A-Za-z_][\w.-]*)=(.*)$")
-
-
 def _mask_shown_value(value: JsonValue) -> JsonValue:
     """Mask the secrets in a value that ``tox config`` shows.
 
@@ -99,6 +96,9 @@ def _mask_shown_value(value: JsonValue) -> JsonValue:
     if isinstance(value, str):
         return redact_argv([value])[0]
     return value
+
+
+_ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"^(\s*)([A-Za-z_][\w.-]*)=(.*)$")
 
 
 def mask_shown_text(text: str) -> str:
