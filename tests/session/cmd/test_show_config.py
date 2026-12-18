@@ -741,3 +741,50 @@ def test_pkg_env_referenced_before_registration_uses_pkg_base(
     outcome = project.run("config", "-e", "py-unit,.pkg", "-k", "base")
     outcome.assert_success()
     outcome.assert_out_err("[testenv:py-unit]\nbase = env_run_base\n\n[testenv:.pkg]\nbase = env_pkg_base\n", "")
+
+
+@pytest.mark.parametrize(
+    ("fmt", "assignment"),
+    [
+        pytest.param("ini", "2ND_TOKEN=************", id="ini"),
+        pytest.param("json", '"2ND_TOKEN": "************"', id="json"),
+        pytest.param("toml", '2ND_TOKEN = "************"', id="toml"),
+    ],
+)
+def test_secret_values_masked(tox_project: ToxProjectCreator, fmt: str, assignment: str) -> None:
+    project = tox_project({
+        "tox.toml": """
+        [env_run_base]
+        package = "skip"
+        deps = ["https://demo:sample@example.org/pkg.tar.gz"]
+        set_env.2ND_TOKEN = "first\\nsecond"
+        set_env.INDEX_URL = "https://demo:sample@example.org/simple"
+        """,
+    })
+    outcome = project.run("config", "-e", "py", "-k", "deps", "set_env", "--format", fmt)
+    outcome.assert_success()
+    assert assignment in outcome.out
+    assert "https://***********@example.org/pkg.tar.gz" in outcome.out
+    assert "https://***********@example.org/simple" in outcome.out
+    assert "sample" not in outcome.out
+
+
+@pytest.mark.parametrize("fmt", ["ini", "json", "toml"])
+def test_mask_command_arguments(tox_project: ToxProjectCreator, fmt: str) -> None:
+    project = tox_project({
+        "tox.toml": """
+        [env_run_base]
+        package = "skip"
+        commands = [
+            ["python", "-m", "pytest", "tests/api", "--cov=myapp", "-q"],
+            ["-", "demo", "--token=two words", "--dry-run"],
+        ]
+        """,
+    })
+    outcome = project.run("config", "-e", "py", "-k", "commands", "--format", fmt)
+    outcome.assert_success()
+    assert "python -m pytest tests/api --cov=myapp -q" in outcome.out
+    assert "- demo " in outcome.out
+    assert "--token=*********" in outcome.out
+    assert " --dry-run" in outcome.out
+    assert "two words" not in outcome.out

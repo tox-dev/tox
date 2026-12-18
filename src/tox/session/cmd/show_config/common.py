@@ -1,22 +1,29 @@
 from __future__ import annotations  # simplint: ignore[catch-all-module]  # shared show-config output
 
 __lazy_modules__ = [
+    "copy",
     "pathlib",
     "tox.config.loader.native",
+    "tox.config.set_env",
+    "tox.config.types",
     "tox.report",
     "tox.util.redact",
 ]
 
 import os
+from copy import copy
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tox.config.loader.native import to_native
+from tox.config.set_env import SetEnv
+from tox.config.types import Command
 from tox.report import HandledError
-from tox.util.redact import redact_exception
+from tox.util.redact import redact_argv, redact_exception, redact_value
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from typing import TypeGuard
 
     from tox.config.sets import ConfigSet
     from tox.session.state import State
@@ -66,7 +73,7 @@ def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) ->
             continue
         key = conf.primary_key(key)  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
         try:
-            data[key] = to_native(conf[key])
+            data[key] = _shown_value(conf, key)
         except Exception as exception:
             if os.environ.get("_TOX_SHOW_CONFIG_RAISE"):  # pragma: no branch  # other outcome untested
                 raise  # pragma: no cover  # untested error path
@@ -75,6 +82,57 @@ def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) ->
     if (unused := conf.unused()) and not keys:
         data["unused"] = sorted(unused)
     return data, has_exception
+
+
+def _shown_value(conf: ConfigSet, key: str) -> JsonValue:
+    value = conf[key]
+    if needs_mask_before_rendering(value):
+        return to_native(mask_before_rendering(value))
+    return _mask_strings(to_native(value))
+
+
+def needs_mask_before_rendering(value: object) -> TypeGuard[SetEnv | Command | list[Command]]:
+    """Check whether rendering would lose variable names or argument boundaries.
+
+    :param value: the configuration value to display
+
+    :returns: whether to mask the value before converting it to text
+
+    """
+    return isinstance(value, (SetEnv, Command)) or (
+        isinstance(value, list) and all(isinstance(item, Command) for item in value)
+    )
+
+
+def mask_before_rendering(value: SetEnv | Command | list[Command]) -> dict[str, str] | Command | list[Command]:
+    """Mask environment values and command arguments before quoting or joining them.
+
+    :param value: the environment or commands to display
+
+    :returns: a copy with secrets masked for display
+
+    """
+    if isinstance(value, SetEnv):
+        return {key: redact_argv([redact_value(key, value.load(key))])[0] for key in sorted(value)}
+    if isinstance(value, Command):
+        return _masked_command(value)
+    return [_masked_command(command) for command in value]
+
+
+def _masked_command(command: Command) -> Command:
+    masked = copy(command)
+    masked.args = redact_argv(command.args)
+    return masked
+
+
+def _mask_strings(value: JsonValue) -> JsonValue:
+    if isinstance(value, dict):
+        return {key: _mask_strings(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_mask_strings(item) for item in value]
+    if isinstance(value, str):
+        return redact_argv([value])[0]
+    return value
 
 
 def write_output(
@@ -116,6 +174,8 @@ def write_output_file(output_file: Path, output: str) -> None:
 
 __all__ = [
     "build_structured_result",
+    "mask_before_rendering",
+    "needs_mask_before_rendering",
     "write_output",
     "write_output_file",
 ]

@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING
 from colorama import Fore
 
 from tox.config.loader.stringify import stringify
-from tox.util.redact import redact_exception
+from tox.util.redact import redact_argv, redact_exception
 
-from .common import write_output_file
+from .common import mask_before_rendering, needs_mask_before_rendering, write_output_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -102,7 +102,7 @@ def _emit_conf(
             emit(_key_value(key, extra[key], is_colored=is_colored))
             continue
         try:
-            as_str, multi_line = stringify(conf[key])
+            as_str, multi_line = _stringify_config(conf, key)
         except Exception as exception:  # because e.g. the interpreter cannot be found
             if os.environ.get("_TOX_SHOW_CONFIG_RAISE"):  # pragma: no branch  # other outcome untested
                 raise  # pragma: no cover  # untested error path
@@ -115,6 +115,14 @@ def _emit_conf(
     if (unused := conf.unused()) and not keys:
         emit(_colored(f"# !!! unused: {', '.join(unused)}", Fore.CYAN, enabled=is_colored))
     return has_exception
+
+
+def _stringify_config(conf: ConfigSet, key: str) -> tuple[str, bool]:
+    value = conf[key]
+    if needs_mask_before_rendering(value):
+        return stringify(mask_before_rendering(value))
+    text, multi_line = stringify(value)
+    return "\n".join(redact_argv(text.split("\n"))), multi_line
 
 
 __all__ = [
