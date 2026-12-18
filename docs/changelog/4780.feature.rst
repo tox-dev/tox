@@ -1,2 +1,0 @@
-On Linux, use ``tox -p auto --cpus-per-worker 2`` to give each parallel worker two CPUs of its own. tox reuses CPU
-groups as environments finish and limits concurrency to the number of groups available.
