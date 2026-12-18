@@ -20,7 +20,7 @@ from colorama import Fore
 from tox.config.loader.stringify import stringify
 from tox.util.redact import redact_exception
 
-from .common import write_output_file
+from .common import mask_shown_text, write_output_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -109,6 +109,8 @@ def _emit_conf(
             as_str = _colored(f"# Exception: {redact_exception(exception)}", Fore.LIGHTRED_EX, enabled=is_colored)
             multi_line = False
             has_exception = True
+        else:
+            as_str = mask_shown_text(as_str)
         if multi_line and "\n" not in as_str:
             multi_line = False
         emit(_key_value(key, as_str, is_colored=is_colored, multi_line=multi_line))

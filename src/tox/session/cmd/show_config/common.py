@@ -8,12 +8,13 @@ __lazy_modules__ = [
 ]
 
 import os
+import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from tox.config.loader.native import to_native
 from tox.report import HandledError
-from tox.util.redact import redact_exception
+from tox.util.redact import redact_argv, redact_exception, redact_value
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -66,7 +67,7 @@ def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) ->
             continue
         key = conf.primary_key(key)  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
         try:
-            data[key] = to_native(conf[key])
+            data[key] = _mask_shown_value(to_native(conf[key]))
         except Exception as exception:
             if os.environ.get("_TOX_SHOW_CONFIG_RAISE"):  # pragma: no branch  # other outcome untested
                 raise  # pragma: no cover  # untested error path
@@ -75,6 +76,46 @@ def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) ->
     if (unused := conf.unused()) and not keys:
         data["unused"] = sorted(unused)
     return data, has_exception
+
+
+_ASSIGNMENT: Final[re.Pattern[str]] = re.compile(r"^(\s*)([A-Za-z_][\w.-]*)=(.*)$")
+
+
+def _mask_shown_value(value: JsonValue) -> JsonValue:
+    """Mask the secrets in a value that ``tox config`` shows.
+
+    :param value: the native value of a configuration key
+
+    :returns: the value with the secret-named entries and the secrets inside its strings masked
+
+    """
+    if isinstance(value, dict):
+        return {
+            key: redact_value(key, item) if isinstance(item, str) else _mask_shown_value(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_mask_shown_value(item) for item in value]
+    if isinstance(value, str):
+        return redact_argv([value])[0]
+    return value
+
+
+def mask_shown_text(text: str) -> str:
+    """Mask the secrets in a rendered value that ``tox config`` shows.
+
+    :param text: the rendered value
+
+    :returns: the text with the secret-named assignments and the secrets inside each line masked
+
+    """
+    lines: list[str] = []
+    for line in text.splitlines():
+        if match := _ASSIGNMENT.match(line):
+            indent, name, value = match[1], match[2], match[3]
+            line = f"{indent}{name}={redact_value(name, value)}"
+        lines.append(redact_argv([line])[0])
+    return "\n".join(lines)
 
 
 def write_output(
@@ -116,6 +157,7 @@ def write_output_file(output_file: Path, output: str) -> None:
 
 __all__ = [
     "build_structured_result",
+    "mask_shown_text",
     "write_output",
     "write_output_file",
 ]

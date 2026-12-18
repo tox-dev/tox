@@ -741,3 +741,21 @@ def test_pkg_env_referenced_before_registration_uses_pkg_base(
     outcome = project.run("config", "-e", "py-unit,.pkg", "-k", "base")
     outcome.assert_success()
     outcome.assert_out_err("[testenv:py-unit]\nbase = env_run_base\n\n[testenv:.pkg]\nbase = env_pkg_base\n", "")
+
+
+def test_secret_values_masked(tox_project: ToxProjectCreator) -> None:
+    project = tox_project(
+        {
+            "tox.ini": (
+                "[tox]\nno_package = true\n"
+                "[testenv]\n"
+                "deps = https://user:hunter2@example.com/pkg.tar.gz\n"
+                "set_env =\n    MY_API_TOKEN = hunter2\n"
+            ),
+        }
+    )
+    outcome = project.run("config", "-e", "py", "-k", "deps", "set_env")
+    outcome.assert_success()
+    assert f"MY_API_TOKEN={'*' * len('hunter2')}" in outcome.out
+    assert "https://************@example.com/pkg.tar.gz" in outcome.out
+    assert "hunter2" not in outcome.out
