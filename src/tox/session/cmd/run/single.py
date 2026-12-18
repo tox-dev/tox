@@ -104,7 +104,11 @@ def _run_commands(  # keeps the signature
         from tox.plugin.manager import MANAGER  # ruff:ignore[import-outside-top-level]
 
         chdir = tox_env.conf.get("change_dir", Path)
-        chdir.mkdir(exist_ok=True, parents=True)
+        try:
+            chdir.mkdir(exist_ok=True, parents=True)
+        except OSError as exception:
+            msg = f"cannot create change_dir {chdir}: {exception}"
+            raise HandledError(msg) from exception
         ignore_errors = tox_env.conf.get("ignore_errors", bool)
         retry_count = tox_env.conf.get("commands_retry", int)
         interrupt_post_commands = tox_env.conf.get("interrupt_post_commands", bool)

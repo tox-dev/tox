@@ -981,6 +981,47 @@ def test_unexpected_run_error_reports_internal_error(tox_project: ToxProjectCrea
     assert "plugin failed" in outcome.out + outcome.err
 
 
+def test_change_dir_parent_is_a_file(tox_project: ToxProjectCreator) -> None:
+    ini = "[testenv]\npackage=skip\nchange_dir={toxinidir}/blocker/sub\ncommands=python --version"
+    project = tox_project({"tox.ini": ini, "blocker": ""})
+
+    result = project.run("r")
+
+    result.assert_failed(code=1)
+    assert "internal error" not in result.out + result.err
+    assert "Traceback" not in result.out + result.err
+    assert f"cannot create change_dir {project.path / 'blocker' / 'sub'}:" in result.out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores directory permissions")
+def test_change_dir_read_only_parent_does_not_stop_other_envs(tox_project: ToxProjectCreator) -> None:
+    ini = dedent(
+        """
+        [tox]
+        env_list = a, b
+        [testenv]
+        package = skip
+        commands = python --version
+        [testenv:a]
+        change_dir = {toxinidir}/ro/sub
+        """
+    )
+    project = tox_project({"tox.ini": ini})
+    read_only = project.path / "ro"
+    read_only.mkdir()
+    read_only.chmod(0o500)
+    try:
+        result = project.run("r")
+    finally:
+        read_only.chmod(0o700)
+
+    result.assert_failed(code=1)
+    assert "internal error" not in result.out + result.err
+    assert f"cannot create change_dir {read_only / 'sub'}:" in result.out
+    assert "b: OK" in result.out
+
+
 def test_result_json_marks_skipped(tox_project: ToxProjectCreator) -> None:
     # A consumer of the JSON report can tell a skipped environment from a passing one.
     toml = dedent("""\
