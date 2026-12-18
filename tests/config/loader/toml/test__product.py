@@ -299,19 +299,16 @@ def test_extract_label_multi_key_dict() -> None:
     assert extract_label({"a": [1], "b": [2]}) is None
 
 
-def test_expand_range_closed() -> None:
-    assert expand_factor_group({"prefix": "py3", "start": 12, "stop": 14}) == ["py312", "py313", "py314"]
-
-
 @pytest.mark.parametrize(
-    ("group", "expected"),
+    ("start", "stop", "expected"),
     [
-        pytest.param({"prefix": "py3", "start": 14, "stop": 12}, ["py314", "py313", "py312"], id="descending"),
-        pytest.param({"prefix": "py3", "start": 13, "stop": 13}, ["py313"], id="single"),
+        pytest.param(12, 14, ["py312", "py313", "py314"], id="ascending"),
+        pytest.param(14, 12, ["py314", "py313", "py312"], id="descending"),
+        pytest.param(13, 13, ["py313"], id="single"),
     ],
 )
-def test_expand_range_closed_matches_ini(group: TomlTypes, expected: list[str]) -> None:
-    assert expand_factor_group(group) == expected
+def test_expand_range_closed(start: int, stop: int, expected: list[str]) -> None:
+    assert expand_factor_group({"prefix": "py3", "start": start, "stop": stop}) == expected
 
 
 def test_expand_range_open_stop() -> None:

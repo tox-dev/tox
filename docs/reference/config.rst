@@ -3700,6 +3700,9 @@ only one axis:
         "lint",
     ]
 
+With both bounds set, tox counts from ``start`` to ``stop`` and includes both. For example, ``{ prefix = "py3", start =
+13, stop = 11 }`` generates ``py313``, ``py312``, ``py311`` in that order, just like ``py3{13-11}`` in INI.
+
 ``{ prefix = "3.", start = 10 }`` is equivalent to ``3.{10-}`` in INI. For compact names, use ``{ prefix = "py", start =
 310 }``, equivalent to ``py{310-}``.
 
