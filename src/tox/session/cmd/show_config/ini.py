@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING
 from colorama import Fore
 
 from tox.config.loader.stringify import stringify
-from tox.util.redact import redact_exception
+from tox.util.redact import redact_argv, redact_exception
 
-from .common import mask_shown_text, write_output_file
+from .common import mask_before_rendering, needs_mask_before_rendering, write_output_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -102,21 +102,27 @@ def _emit_conf(
             emit(_key_value(key, extra[key], is_colored=is_colored))
             continue
         try:
-            as_str, multi_line = stringify(conf[key])
+            as_str, multi_line = _stringify_config(conf, key)
         except Exception as exception:  # because e.g. the interpreter cannot be found
             if os.environ.get("_TOX_SHOW_CONFIG_RAISE"):  # pragma: no branch  # other outcome untested
                 raise  # pragma: no cover  # untested error path
             as_str = _colored(f"# Exception: {redact_exception(exception)}", Fore.LIGHTRED_EX, enabled=is_colored)
             multi_line = False
             has_exception = True
-        else:
-            as_str = mask_shown_text(as_str)
         if multi_line and "\n" not in as_str:
             multi_line = False
         emit(_key_value(key, as_str, is_colored=is_colored, multi_line=multi_line))
     if (unused := conf.unused()) and not keys:
         emit(_colored(f"# !!! unused: {', '.join(unused)}", Fore.CYAN, enabled=is_colored))
     return has_exception
+
+
+def _stringify_config(conf: ConfigSet, key: str) -> tuple[str, bool]:
+    value = conf[key]
+    if needs_mask_before_rendering(value):
+        return stringify(mask_before_rendering(value))
+    text, multi_line = stringify(value)
+    return "\n".join(redact_argv(text.split("\n"))), multi_line
 
 
 __all__ = [

@@ -1,1 +1,1 @@
-Mask the secret-named environment values and the URL credentials that ``tox config`` printed in clear.
+Mask URL credentials, sensitive inline flags and secret environment variables in ``tox config`` output.

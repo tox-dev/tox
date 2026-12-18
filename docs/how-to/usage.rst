@@ -1778,8 +1778,10 @@ When an environment fails, use these techniques to investigate:
 
        tox config -k type --format json | python -c "import json,sys; print(*json.load(sys.stdin)['env'])"
 
-8. **Know where tox config and tox run differ.** ``tox config`` shows the values ``tox run`` uses, with four exceptions:
+8. **Know where tox config and tox run differ.** ``tox config`` shows the values ``tox run`` uses, with five exceptions:
 
+   - In all three formats, ``tox config`` masks URL credentials, inline flags such as ``--token=value``, and values in
+     ``set_env`` whose names match the :ref:`logging rules <howto_logging>`. This includes files written with ``-o``.
    - ``PYTHONHASHSEED`` in ``set_env`` gets a new random value on every invocation without ``--hashseed``.
    - ``tox run`` puts the environment's script directories first on ``PATH``, and finding them needs the interpreter.
    - ``TOX_PACKAGE`` holds the built package, so it only exists after ``tox run`` builds one.
