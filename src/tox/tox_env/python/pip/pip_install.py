@@ -269,6 +269,7 @@ class Pip(PythonInstallerListDependencies):
             "constraints": new_constraints,
             "constraint_options": constraint_options,
             **self._install_options(),
+            **self._forced_root_pins(arguments),
         }
         if pins := self._masked_pins(arguments):
             new["masked_pins"] = sorted(pins)
@@ -288,6 +289,7 @@ class Pip(PythonInstallerListDependencies):
                         msg = f"constraint options changed: old={old_constraint_options} new={constraint_options}"
                         raise Recreate(msg)
                     self._recreate_if_pip_pre_changed(old)
+                    self._recreate_if_force_dep_changed(old, new)
                 if args := arguments.as_root_args:  # pragma: no branch  # other outcome untested
                     args.extend(self.constraints.as_root_args)
                     self._execute_installer(args, of_type, redactors=(arguments.redact, self.constraints.redact))
@@ -328,6 +330,13 @@ class Pip(PythonInstallerListDependencies):
             "PIP_TRUSTED_HOST",
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
+
+    def _forced_root_pins(self, arguments: PythonDeps) -> dict[str, JsonValue]:
+        # hashed as a URL may hold a secret; without deps of its own the env is left to package_deps, as before
+        forced = (str(req) for req in getattr(self._env.options, "force_dep", []))
+        if arguments.requirements and (pins := sorted({pin for pin in forced if pin in arguments.as_root_args})):
+            return {"force_dep": hashlib.sha256("\n".join(pins).encode()).hexdigest()}
+        return {}
 
     def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:
         masked_pins: dict[str, str] = {}
@@ -380,6 +389,12 @@ class Pip(PythonInstallerListDependencies):
     def _recreate_if_pip_pre_changed(self, old: dict[str, JsonValue] | None) -> None:
         if old is not None and old.get("pip_pre", False) != self._env.conf["pip_pre"]:
             msg = "pip_pre changed"
+            raise Recreate(msg)
+
+    @staticmethod
+    def _recreate_if_force_dep_changed(old: dict[str, JsonValue], new: dict[str, JsonValue]) -> None:
+        if old.get("force_dep") != new.get("force_dep"):
+            msg = "--force-dep changed"
             raise Recreate(msg)
 
     def _execute_installer(

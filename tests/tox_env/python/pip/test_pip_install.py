@@ -3043,3 +3043,51 @@ def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreato
     result = project.run("r")
     result.assert_success()
     assert "py: recreate env because pip_pre changed" in result.out
+
+
+_FORCED_URL: Final[str] = "helper @ https://user:hunter2@example.invalid/helper-1.0-py3-none-any.whl"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "installs"),
+    [
+        pytest.param([], ["helper<2"], [["helper<2"]], id="add"),
+        pytest.param(["aaa<2", "helper<2"], ["aaa<2", "helper<1.5"], [["helper<1.5", "aaa<2"]], id="change"),
+        pytest.param(["helper<2"], [], [["helper>=1"]], id="remove"),
+        pytest.param(["helper<2"], ["helper<2"], [], id="same"),
+        pytest.param([], [_FORCED_URL], [[str(Requirement(_FORCED_URL))]], id="url-credentials"),
+    ],
+)
+def test_force_dep_change_recreates(
+    tox_project: ToxProjectCreator, first: list[str], second: list[str], installs: list[list[str]]
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip\ndeps = helper>=1"})
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("le", "-e", "py", *(f"--force-dep={dep}" for dep in first)).assert_success()
+    env = project.path / ".tox" / "py"
+    (marker := env / "marker").touch()
+    execute_calls.reset_mock()
+
+    result = project.run("le", "-e", "py", *(f"--force-dep={dep}" for dep in second))
+    result.assert_success()
+    assert [i[0][3].cmd[5:] for i in execute_calls.call_args_list if i[0][3].run_id == "install_deps"] == installs
+    assert marker.exists() == (not installs)
+    info = (env / ".tox-info.json").read_text()
+    assert ('"force_dep":' in info, "hunter2" in info + result.out) == (bool(second), False)
+
+
+def test_force_dep_change_keeps_packaging_env(tox_project: ToxProjectCreator, demo_pkg_inline_wheel: Path) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage = external\ndeps = helper>=1\n"
+        "[testenv:.pkg_external]\ndeps = build\npackage_glob = *.whl\ncommands = python -c pass",
+    })
+    (project.path / demo_pkg_inline_wheel.name).write_bytes(demo_pkg_inline_wheel.read_bytes())
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("le", "-e", "py").assert_success()
+    (marker := project.path / ".tox" / ".pkg_external" / "marker").touch()
+
+    result = project.run("le", "-e", "py", "--force-dep=helper<2")
+
+    result.assert_success()
+    assert "py: recreate env because" in result.out
+    assert marker.exists()
