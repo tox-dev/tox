@@ -8,13 +8,25 @@ concurrency:
   group: upgrade-release-tools
   cancel-in-progress: false
 jobs:
+  cadence:
+    name: 📅 Check maintenance week
+    runs-on: ubuntu-24.04
+    outputs:
+      week: ${{ steps.cycle.outputs.week }}
+    steps:
+      - id: cycle
+        # Match Dependabot's tue%2+1 across year boundaries. Fugit counts weeks from Monday 2018-12-31.
+        run: echo "week=$((($(date -u +%s) - 1546214400) / 604800 % 2))" >>"$GITHUB_OUTPUT"
   upgrade:
+    needs: cadence
+    if: github.event_name == 'workflow_dispatch' || needs.cadence.outputs.week == '1'
     name: 🔀 Upgrade release tools
-    uses: tox-dev/github-workflows/.github/workflows/upgrade-release-tools.yaml@b9f1edf8ded87a4b7cf02bf504b23b3deac0309f # 6.9.0
+    uses: tox-dev/github-workflows/.github/workflows/upgrade-release-tools.yaml@48959d5ad4d1f2e9353df7992978fa04948108da # PR 96
     permissions:
       contents: read
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
     with:
+      dependabot-group: dependencies
       pull-request-body: |-
         Relock `pylock.toml` under the seven-day cooldown.

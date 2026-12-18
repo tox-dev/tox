@@ -2,8 +2,8 @@ version: 2
 multi-ecosystem-groups:
   dependencies:
     schedule:
-      interval: weekly
-      day: tuesday
+      interval: cron
+      cronjob: "17 0 * * tue%2+1"
     labels:
       - dependencies
       - skip news
