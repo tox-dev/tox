@@ -109,7 +109,7 @@ class VirtualEnv(Python, ABC):
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
                 self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False"),
             ),
             desc="create virtual environments that also have access to globally installed packages.",
@@ -118,7 +118,7 @@ class VirtualEnv(Python, ABC):
             keys=["always_copy", "alwayscopy"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
                 self.environment_variables.get(
                     "VIRTUALENV_COPIES",
                     self.environment_variables.get("VIRTUALENV_ALWAYS_COPY", "False"),
@@ -130,7 +130,7 @@ class VirtualEnv(Python, ABC):
             keys=["download"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
                 self.environment_variables.get("VIRTUALENV_DOWNLOAD", "False"),
             ),
             desc="true if you want virtualenv to upgrade pip/wheel/setuptools to the latest version",
@@ -147,8 +147,8 @@ class VirtualEnv(Python, ABC):
 
     def _default_virtualenv_spec(  # override signature
         self,
-        conf: Config,  # ruff:ignore[unused-method-argument]  # override signature
-        name: str | None,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config,  # ruff:ignore[unused-method-parameter]  # override signature
+        name: str | None,  # ruff:ignore[unused-method-parameter]  # override signature
     ) -> str:
         return _auto_virtualenv_spec(self.conf["base_python"], virtualenv_version)
 

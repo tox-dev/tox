@@ -45,7 +45,7 @@ def get_env_var(
                     result = [_CONVERT.to(raw=v, of_type=entry_type, factory=None) for v in value.split(";") if v]
                 else:
                     result = _CONVERT.to(raw=value, of_type=of_type, factory=None)
-            except Exception as exception:  # ruff:ignore[blind-except]  # failure must not stop run
+            except Exception as exception:  # ruff:ignore[catch-exception-or-base-exception]  # failure must not stop run
                 if (environ_key, value) in WARNED_ENV_VARS:
                     continue
                 WARNED_ENV_VARS.add((environ_key, value))

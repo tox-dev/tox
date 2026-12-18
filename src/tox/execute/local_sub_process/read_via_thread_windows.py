@@ -45,7 +45,7 @@ class ReadViaThreadWindows(ReadViaThread):  # pragma: win32 cover
         file_no: int,
         handler: Callable[[bytes], int],
         name: str,
-        drain: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        drain: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> None:
         super().__init__(file_no, handler, name, drain)
 

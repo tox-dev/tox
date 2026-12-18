@@ -35,8 +35,8 @@ _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
 
 def run_one(  # keeps the signature
     tox_env: RunToxEnv,
-    no_test: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
-    suspend_display: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    no_test: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
+    suspend_display: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> ToxEnvRunResult:
     """Run a single environment, and report its result.
 
@@ -62,7 +62,7 @@ def run_one(  # keeps the signature
 
 def _run_with_teardown(  # keeps the signature
     tox_env: RunToxEnv,
-    no_test: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    no_test: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> _Evaluation:
     skipped = False
     code: int = 0
@@ -75,14 +75,14 @@ def _run_with_teardown(  # keeps the signature
         code = 0
         skipped = True
     except ToxBackendFailed as exception:
-        _LOGGER.error("%s", exception)  # ruff:ignore[error-instead-of-exception]  # expected error log
+        _LOGGER.error("%s", exception)  # ruff:ignore[logging-error-instead-of-exception]  # expected error log
         code = exception.code if isinstance(exception.code, int) and exception.code else 1
         raise SystemExit(code)  # ruff:ignore[raise-without-from-inside-except]  # original error not chained
     except (Fail, ForeignLinkError) as exception:
-        _LOGGER.error("failed with %s", exception)  # ruff:ignore[error-instead-of-exception]  # expected error log
+        _LOGGER.error("failed with %s", exception)  # ruff:ignore[logging-error-instead-of-exception]  # expected error log
         code = 1
     except HandledError as exception:
-        _LOGGER.error("%s", exception)  # ruff:ignore[error-instead-of-exception]  # expected error log
+        _LOGGER.error("%s", exception)  # ruff:ignore[logging-error-instead-of-exception]  # expected error log
         code = 1
     except Exception:
         _LOGGER.exception("internal error")
@@ -94,7 +94,7 @@ def _run_with_teardown(  # keeps the signature
 
 def _run_commands(  # keeps the signature
     tox_env: RunToxEnv,
-    no_test: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    no_test: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> tuple[int, list[Outcome]]:
     outcomes: list[Outcome] = []
     if no_test:
@@ -124,11 +124,11 @@ def _run_commands(  # keeps the signature
     return exit_code, outcomes
 
 
-def run_command_set(  # ruff:ignore[too-many-arguments]  # public signature
+def run_command_set(  # ruff:ignore[too-many-parameters]  # public signature
     tox_env: ToxEnv,
     key: str,
     cwd: Path,
-    ignore_errors: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    ignore_errors: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     outcomes: list[Outcome],
     retry_count: int = 0,
 ) -> int:

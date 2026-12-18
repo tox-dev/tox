@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 def test_handled_error_export() -> None:
     assert TomlHandledError is HandledError
     namespace: dict[str, object] = {}  # simplint: ignore[imprecise-annotation]  # import binds classes and types
-    exec("from tox.config.loader.toml import *", namespace)  # ruff:ignore[exec-builtin]  # literal import tests exports
+    exec("from tox.config.loader.toml import *", namespace)  # ruff:ignore[exec]  # literal import tests exports
     assert namespace["HandledError"] is HandledError
 
 

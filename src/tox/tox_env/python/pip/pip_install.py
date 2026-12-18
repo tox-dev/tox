@@ -79,7 +79,7 @@ class PythonInstallerListDependencies(Installer[Python], ABC):
 
     """
 
-    def __init__(self, tox_env: Python, with_list_deps: bool = True) -> None:  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]  # public signature
+    def __init__(self, tox_env: Python, with_list_deps: bool = True) -> None:  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]  # public signature
         self._with_list_deps = with_list_deps
         super().__init__(tox_env)
 
@@ -160,8 +160,8 @@ class Pip(PythonInstallerListDependencies):
 
     def default_install_command(  # override signature
         self,
-        conf: Config,  # ruff:ignore[unused-method-argument]  # override signature
-        env_name: str | None,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config,  # ruff:ignore[unused-method-parameter]  # override signature
+        env_name: str | None,  # ruff:ignore[unused-method-parameter]  # override signature
     ) -> Command:
         # Python 2 spells isolation as -E
         """Get the default command that installs packages with pip.

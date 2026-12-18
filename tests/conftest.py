@@ -118,7 +118,7 @@ def patch_prev_py(mocker: MockerFixture) -> PatchPrevPy:
         is_debug = bool(sysconfig.get_config_var("Py_DEBUG")) if debug is None else debug
 
         def get_python(  # interface signature
-            self: VirtualEnv,  # ruff:ignore[unused-function-argument]  # interface signature
+            self: VirtualEnv,  # ruff:ignore[unused-function-parameter]  # interface signature
             base_python: list[str],  # interface signature
         ) -> PythonInfo | None:
             if base_python[0] == "py31" or (base_python[0] == prev_py and not has_prev):

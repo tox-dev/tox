@@ -166,7 +166,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             keys=["env_dir", "envdir"],
             of_type=Path,
             # add_config fixes the default callback signature
-            default=lambda conf, name: conf.core.get("work_dir", Path) / self.name,  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: conf.core.get("work_dir", Path) / self.name,  # ruff:ignore[unused-lambda-parameter]
             post_process=self._relative_to_tox_root,
             desc="directory assigned to the tox environment",
         )
@@ -174,7 +174,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             keys=["env_tmp_dir", "envtmpdir"],
             of_type=Path,
             # add_config fixes the default callback signature
-            default=lambda conf, name: conf.core.get("work_dir", Path) / self.name / "tmp",  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: conf.core.get("work_dir", Path) / self.name / "tmp",  # ruff:ignore[unused-lambda-parameter]
             post_process=self._relative_to_tox_root,
             desc="a folder that is always reset at the start of the run",
         )
@@ -182,7 +182,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             keys=["env_log_dir", "envlogdir"],
             of_type=Path,
             # add_config fixes the default callback signature
-            default=lambda conf, name: conf.core.get("work_dir", Path) / self.name / "log",  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: conf.core.get("work_dir", Path) / self.name / "log",  # ruff:ignore[unused-lambda-parameter]
             post_process=self._relative_to_tox_root,
             desc="a folder for logging where tox will put logs of tool invocation",
         )
@@ -263,7 +263,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         """The executor that runs the commands of the environment."""
         raise NotImplementedError
 
-    def _default_set_env(self) -> dict[str, str]:  # ruff:ignore[no-self-use]  # override keeps self
+    def _default_set_env(self) -> dict[str, str]:  # ruff:ignore[unused-self]  # override keeps self
         return {}
 
     def _exported_set_env(self) -> dict[str, Callable[[], str]]:
@@ -275,7 +275,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             "TOX_ENV_DIR": lambda: str(self.conf["env_dir"]),
         }
 
-    def _default_pass_env(self) -> list[str]:  # ruff:ignore[no-self-use]  # override keeps self
+    def _default_pass_env(self) -> list[str]:  # ruff:ignore[unused-self]  # override keeps self
         env = [
             "https_proxy",  # HTTP proxy configuration
             "http_proxy",  # HTTP proxy configuration
@@ -324,8 +324,8 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     def _recreate_default(  # override signature
         self,
-        conf: Config,  # ruff:ignore[unused-method-argument]  # override signature
-        value: str | None,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config,  # ruff:ignore[unused-method-parameter]  # override signature
+        value: str | None,  # ruff:ignore[unused-method-parameter]  # override signature
     ) -> bool:
         return self.options.recreate
 
@@ -449,7 +449,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         return Info(self.env_dir)
 
     # base signature shared by subclasses
-    def _clean(self, transitive: bool = False) -> None:  # ruff:ignore[unused-method-argument, boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+    def _clean(self, transitive: bool = False) -> None:  # ruff:ignore[unused-method-parameter, boolean-annotated-positional-parameter, boolean-positional-parameter-default]
         if self._run_state["clean"]:  # pragma: no branch  # other outcome untested
             return  # pragma: no cover  # untested error path
         env_dir: Final[Path] = self.env_dir
@@ -529,11 +529,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     def _teardown(self) -> None:  # ruff:ignore[empty-method-without-abstract-decorator] # empty abstract base class
         pass
 
-    def execute(  # ruff:ignore[too-many-arguments]  # public signature
+    def execute(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         cmd: Sequence[Path | str],
         stdin: StdinSource,
-        show: bool | None = None,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        show: bool | None = None,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         cwd: Path | None = None,
         run_id: str = "",
         executor: Execute | None = None,
@@ -569,11 +569,11 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         return status.outcome
 
     @contextmanager
-    def execute_async(  # ruff:ignore[too-many-arguments]  # public signature
+    def execute_async(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         cmd: Sequence[Path | str],
         stdin: StdinSource,
-        show: bool | None = None,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        show: bool | None = None,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         cwd: Path | None = None,
         run_id: str = "",
         executor: Execute | None = None,
@@ -723,7 +723,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
         executor: Execute,
         out_err: OutErr,
         request: ExecuteRequest,
-        show: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        show: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> Generator[ExecuteStatus, None, None]:
         with executor.call(
             request=request,
@@ -777,7 +777,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
 
     @contextmanager
     # keeps the existing signature
-    def allow_post_commands_after_interrupt(self, enabled: bool) -> Generator[None, None, None]:  # ruff:ignore[boolean-type-hint-positional-argument]
+    def allow_post_commands_after_interrupt(self, enabled: bool) -> Generator[None, None, None]:  # ruff:ignore[boolean-annotated-positional-parameter]
         """Context manager to allow commands_post execution after interrupt when enabled.
 
         :param enabled: whether ``commands_post`` may run after an interrupt
@@ -795,7 +795,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
     @contextmanager
     def display_context(  # keeps the signature
         self,
-        suspend: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        suspend: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> Generator[None, None, None]:
         """Context manager that suspends the display of the environment output, when asked to.
 

@@ -121,7 +121,7 @@ class ConfigDynamicDefinition(ConfigDefinition[T]):  # ruff:ignore[eq-without-ha
 
     """
 
-    def __init__(  # ruff:ignore[too-many-arguments]  # public signature
+    def __init__(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         keys: Iterable[str],
         desc: str,

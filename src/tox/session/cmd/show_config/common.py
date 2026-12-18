@@ -71,7 +71,7 @@ def _collect_conf(conf: ConfigSet, keys: list[str], extra: Mapping[str, str]) ->
             if key in extra:
                 data[key] = extra[key]
             continue
-        key = conf.primary_key(key)  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
+        key = conf.primary_key(key)  # ruff:ignore[redefined-for-or-with-target]  # loop rebinding intended
         try:
             data[key] = _shown_value(conf, key)
         except Exception as exception:
@@ -138,7 +138,7 @@ def _mask_strings(value: JsonValue) -> JsonValue:
 def write_output(
     output: str,
     output_file: Path | None,
-    is_colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    is_colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     colorize: Callable[[str], str],
 ) -> None:
     """Write the output to a file, or print it to the terminal.

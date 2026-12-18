@@ -110,7 +110,7 @@ def _validate_instance(val: TomlTypes, of_type: type[T]) -> str:
         try:
             cast("Callable[[TomlTypes], object]", of_type)(val)
             fail = False
-        except Exception:  # ruff:ignore[blind-except]  # failure must not stop run
+        except Exception:  # ruff:ignore[catch-exception-or-base-exception]  # failure must not stop run
             fail = True
     return f"{_describe(val)} is not of type {of_type.__name__!r}" if fail else ""
 

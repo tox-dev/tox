@@ -206,7 +206,7 @@ class ConfigSet(ABC):
         | None = None,
     ) -> ConfigDynamicDefinition[V]: ...
 
-    def add_config(  # ruff:ignore[too-many-arguments]  # public signature
+    def add_config(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         keys: str | Sequence[str],
         of_type: type[V] | UnionType,
@@ -430,8 +430,8 @@ class CoreConfigSet(ConfigSet):
 
     def _default_work_dir(  # override signature
         self,
-        conf: Config,  # ruff:ignore[unused-method-argument]  # override signature
-        env_name: str | None,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config,  # ruff:ignore[unused-method-parameter]  # override signature
+        env_name: str | None,  # ruff:ignore[unused-method-parameter]  # override signature
     ) -> Path:
         return self.get("tox_root", Path) / ".tox"
 
@@ -440,8 +440,8 @@ class CoreConfigSet(ConfigSet):
 
     def _default_temp_dir(  # override signature
         self,
-        conf: Config,  # ruff:ignore[unused-method-argument]  # override signature
-        env_name: str | None,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config,  # ruff:ignore[unused-method-parameter]  # override signature
+        env_name: str | None,  # ruff:ignore[unused-method-parameter]  # override signature
     ) -> Path:
         return self.get("work_dir", Path) / ".tmp"
 

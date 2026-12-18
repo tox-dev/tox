@@ -285,7 +285,7 @@ def test_toxfile_py_w_ephemeral_envs(tox_project: ToxProjectCreator) -> None:
 
         @impl
         def tox_add_core_config(  # interface signature
-            core_conf: ConfigSet,  # ruff:ignore[unused-function-argument]  # interface signature
+            core_conf: ConfigSet,  # ruff:ignore[unused-function-parameter]  # interface signature
             state: State,  # interface signature
         ) -> None:
             in_memory_config_loader = MemoryLoader(

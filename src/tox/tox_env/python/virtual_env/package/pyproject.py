@@ -216,7 +216,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
             keys=["meta_dir"],
             of_type=Path,
             # add_config fixes the default callback signature
-            default=lambda conf, name: self.env_dir / ".meta",  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: self.env_dir / ".meta",  # ruff:ignore[unused-lambda-parameter]
             post_process=self._relative_to_tox_root,
             desc="directory where to put the project metadata files",
         )
@@ -224,7 +224,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
             keys=["pkg_dir"],
             of_type=Path,
             # add_config fixes the default callback signature
-            default=lambda conf, name: self.env_dir / "dist",  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: self.env_dir / "dist",  # ruff:ignore[unused-lambda-parameter]
             post_process=self._relative_to_tox_root,
             desc="directory where to put project packages",
         )
@@ -234,7 +234,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
             keys=["fresh_subprocess"],
             of_type=bool,
             # lazy: building the frontend reads pyproject.toml, which must not happen during config registration
-            default=lambda conf, name: self._frontend.backend.split(".")[0] == "setuptools",  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: self._frontend.backend.split(".")[0] == "setuptools",  # ruff:ignore[unused-lambda-parameter]
             desc="create a fresh subprocess for every backend request",
         )
 
@@ -660,9 +660,9 @@ class Pep517VirtualEnvFrontend(Frontend):
         ):  # wrap build methods in a cache wrapper
 
             def key(  # interface signature
-                *args: object,  # ruff:ignore[unused-function-argument]  # interface signature
+                *args: object,  # ruff:ignore[unused-function-parameter]  # interface signature
                 bound_return: str = hook,
-                **kwargs: object,  # ruff:ignore[unused-function-argument]  # interface signature
+                **kwargs: object,  # ruff:ignore[unused-function-parameter]  # interface signature
             ) -> str:
                 return bound_return
 

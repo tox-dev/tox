@@ -225,8 +225,8 @@ _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
 def execute(  # keeps the signature
     state: State,
     max_workers: int | None,
-    has_spinner: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    has_spinner: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> int:
     """Run the selected environments, with a limit on how many run at the same time.
 
@@ -316,7 +316,7 @@ def _env_dirs(state: State) -> dict[str, Path]:
 class _ToxSpinner(Spinner):
     def __init__(  # keeps the signature
         self,
-        enabled: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        enabled: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         state: State,
         total: int,  # keeps the signature
     ) -> None:
@@ -332,12 +332,12 @@ class _ToxSpinner(Spinner):
     def update_spinner(  # keeps the signature
         self,
         result: ToxEnvRunResult,
-        success: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        success: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> None:
         ((self.skip if result.skipped else self.succeed) if success else self.fail)(result.name)
 
 
-def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
+def _queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
     state: State,
     to_run_list: list[str],
     results: list[ToxEnvRunResult],
@@ -346,7 +346,7 @@ def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
     done: Event,
     max_workers: int | None,
     spinner: _ToxSpinner,
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     error: list[BaseException],
 ) -> None:
     try:
@@ -355,7 +355,7 @@ def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
             # selection does not raise ValueError from ThreadPoolExecutor
             workers = max(1, len(to_run_list)) if max_workers is None else max_workers
             _do_queue_and_wait(state, to_run_list, results, future_to_env, interrupt, workers, spinner, live)
-        except BaseException as exception:  # ruff:ignore[blind-except] # re-raised in the main thread
+        except BaseException as exception:  # ruff:ignore[catch-exception-or-base-exception] # re-raised in the main thread
             error.append(exception)
     finally:
         try:
@@ -365,7 +365,7 @@ def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
             done.set()
 
 
-def _do_queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
+def _do_queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
     state: State,
     to_run_list: list[str],
     results: list[ToxEnvRunResult],
@@ -373,7 +373,7 @@ def _do_queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
     interrupt: Event,
     max_workers: int,
     spinner: _ToxSpinner,
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> None:
     options = state._options  # ruff:ignore[private-member-access]  # internal access
     with spinner:
@@ -540,7 +540,7 @@ def _handle_one_run_done(
     result: ToxEnvRunResult,
     spinner: _ToxSpinner,
     state: State,
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> None:
     success = result.code == Outcome.OK
     spinner.update_spinner(result, success)
@@ -691,7 +691,7 @@ def _warn_unused_config(state: State) -> None:
 
 
 def _print_unused(  # keeps the signature
-    is_colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    is_colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     section: str,
     unused: list[str],  # keeps the signature
 ) -> None:

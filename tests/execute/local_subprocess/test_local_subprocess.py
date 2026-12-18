@@ -59,7 +59,7 @@ def test_public_exports() -> None:
         "LocalSubprocessExecuteStatus",
     }
     namespace: dict[str, object] = {}  # simplint: ignore[imprecise-annotation]  # import binds signals and classes
-    exec("from tox.execute.local_sub_process import *", namespace)  # ruff:ignore[exec-builtin]  # literal import tests exports
+    exec("from tox.execute.local_sub_process import *", namespace)  # ruff:ignore[exec]  # literal import tests exports
     assert set(namespace) - {"__builtins__"} == set(exported)
 
 
@@ -1019,7 +1019,7 @@ def test_read_via_thread_ebadf_during_read(mocker: MockerFixture) -> None:
         data_received.append(data)
         return len(data)
 
-    def mock_read(fd: int, size: int) -> NoReturn:  # ruff:ignore[unused-function-argument]  # interface signature
+    def mock_read(fd: int, size: int) -> NoReturn:  # ruff:ignore[unused-function-parameter]  # interface signature
         err = OSError("Bad file descriptor")
         err.errno = errno.EBADF
         raise err

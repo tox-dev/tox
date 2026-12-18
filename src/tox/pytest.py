@@ -157,7 +157,7 @@ def check_os_environ() -> Generator[None, None, None]:
 @pytest.fixture(autouse=True)
 def no_color(  # interface signature
     monkeypatch: pytest.MonkeyPatch,
-    check_os_environ_stable: None,  # ruff:ignore[unused-function-argument]  # interface signature
+    check_os_environ_stable: None,  # ruff:ignore[unused-function-parameter]  # interface signature
 ) -> None:
     monkeypatch.setenv("NO_COLOR", "yes")
 
@@ -225,7 +225,7 @@ class ToxProject:
 
     """
 
-    def __init__(  # ruff:ignore[too-many-arguments]  # public signature
+    def __init__(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         files: dict[str, Any],
         base: Path | None,
@@ -251,11 +251,11 @@ class ToxProject:
                 raise TypeError(msg)  # pragma: no cover  # untested error path
             at_path = dest / key
             if callable(value):
-                value = textwrap.dedent(  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
+                value = textwrap.dedent(  # ruff:ignore[redefined-for-or-with-target]  # loop rebinding intended
                     "\n".join(inspect.getsourcelines(value)[0][1:])
                 )
                 # loop rebinding intended
-                value = f"from __future__ import annotations\n{value}"  # ruff:ignore[redefined-loop-name]
+                value = f"from __future__ import annotations\n{value}"  # ruff:ignore[redefined-for-or-with-target]
             if isinstance(value, dict):
                 at_path.mkdir(exist_ok=True)
                 ToxProject._setup_files(at_path, None, value)
@@ -299,7 +299,7 @@ class ToxProject:
         class MockExecute(Execute):
             def __init__(  # keeps the signature
                 self,
-                colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+                colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
                 exit_code: int,  # keeps the signature
             ) -> None:
                 self.exit_code = exit_code
@@ -351,7 +351,7 @@ class ToxProject:
             executor: Execute,
             out_err: OutErr,
             request: ExecuteRequest,
-            show: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+            show: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         ) -> Generator[ExecuteStatus, None, None]:
             if (exit_code := 0 if handle is None else handle(request)) is not None:
                 executor = MockExecute(  # internal access
@@ -437,7 +437,7 @@ class ToxRunOutcome:
 
     """
 
-    def __init__(  # ruff:ignore[too-many-arguments]  # public signature
+    def __init__(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         cmd: Sequence[str],
         cwd: Path,

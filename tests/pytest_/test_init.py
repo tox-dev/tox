@@ -124,7 +124,7 @@ def test_tox_run_outcome_repr(tox_project: ToxProjectCreator) -> None:
 def test_tox_run_assert_out_err_no_dedent(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     project = tox_project({"tox.ini": ""})
 
-    def _main(args: Sequence[str]) -> int:  # ruff:ignore[unused-function-argument]  # interface signature
+    def _main(args: Sequence[str]) -> int:  # ruff:ignore[unused-function-parameter]  # interface signature
         print(" goes on out", file=sys.stdout)  # ruff:ignore[print]  # test output
         print(" goes on err", file=sys.stderr)  # ruff:ignore[print]  # test output
         return 0

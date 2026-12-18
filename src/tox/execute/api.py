@@ -221,7 +221,7 @@ class Execute(ABC):
 
     def __init__(  # keeps the signature
         self,
-        colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> None:
         self._colored = colored
 
@@ -229,7 +229,7 @@ class Execute(ABC):
     def call(
         self,
         request: ExecuteRequest,
-        show: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        show: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         out_err: OutErr,
         env: ToxEnv,
     ) -> Generator[ExecuteStatus, None, None]:
@@ -327,10 +327,10 @@ class Outcome:
     OK = 0
     FAILED = 1  #: exit code reported when a ``!`` command exits with :attr:`OK`
 
-    def __init__(  # ruff:ignore[too-many-arguments]  # public signature
+    def __init__(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         request: ExecuteRequest,
-        show_on_standard: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        show_on_standard: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         exit_code: int | None,
         out: str,
         err: str,

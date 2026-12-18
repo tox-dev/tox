@@ -363,7 +363,7 @@ class ToxParser(ArgumentParserWithEnvAndConfig):
                     for a_args, _, a_kwargs in arguments:
                         defaults[self._dest_from(a_args, a_kwargs)] = a_kwargs.get("default")
 
-    def _add_env_arguments(  # ruff:ignore[no-self-use]  # override keeps self
+    def _add_env_arguments(  # ruff:ignore[unused-self]  # override keeps self
         self,
         sub_parser: ToxParser,
         defaults: dict[
