@@ -19,6 +19,7 @@ __lazy_modules__ = [
     f"{__spec__.parent}.subprocess_adapter",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
+import logging
 import os
 import sys
 from abc import ABC
@@ -102,6 +103,15 @@ class VirtualEnv(Python, ABC):
     def runs_on_platform(self) -> str:
         return sys.platform
 
+    def _env_flag(self, name: str) -> bool:
+        value = self.environment_variables.get(name, "False")
+        try:
+            return StrConvert().to_bool(value)
+        except TypeError:
+            # an environment variable meant for virtualenv is ignored, as one tox cannot read, rather than failing tox
+            logging.warning("%s %r is not a boolean, ignoring it", name, value)
+            return False
+
     @override
     def register_config(self) -> None:
         super().register_config()
@@ -109,20 +119,15 @@ class VirtualEnv(Python, ABC):
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
-                self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False"),
-            ),
+            default=lambda conf, name: self._env_flag("VIRTUALENV_SYSTEM_SITE_PACKAGES"),  # ruff:ignore[unused-lambda-argument]
             desc="create virtual environments that also have access to globally installed packages.",
         )
         self.conf.add_config(
             keys=["always_copy", "alwayscopy"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
-                self.environment_variables.get(
-                    "VIRTUALENV_COPIES",
-                    self.environment_variables.get("VIRTUALENV_ALWAYS_COPY", "False"),
-                ),
+            default=lambda conf, name: self._env_flag(  # ruff:ignore[unused-lambda-argument]
+                "VIRTUALENV_COPIES" if "VIRTUALENV_COPIES" in self.environment_variables else "VIRTUALENV_ALWAYS_COPY",
             ),
             desc="force virtualenv to always copy rather than symlink",
         )
@@ -130,9 +135,7 @@ class VirtualEnv(Python, ABC):
             keys=["download"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
-                self.environment_variables.get("VIRTUALENV_DOWNLOAD", "False"),
-            ),
+            default=lambda conf, name: self._env_flag("VIRTUALENV_DOWNLOAD"),  # ruff:ignore[unused-lambda-argument]
             desc="true if you want virtualenv to upgrade pip/wheel/setuptools to the latest version",
         )
         self.conf.add_config(

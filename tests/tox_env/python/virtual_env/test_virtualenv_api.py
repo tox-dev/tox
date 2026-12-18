@@ -919,3 +919,23 @@ def test_package_root_discovery_does_not_depend_on_env_order(tox_project: ToxPro
     result = project.run("c", "-e", envs, "-k", "package")
     result.assert_success()
     assert result.env_conf("preflight")["package"] == "skip"
+
+
+@pytest.mark.parametrize(
+    ("variable", "key"),
+    [
+        pytest.param("VIRTUALENV_SYSTEM_SITE_PACKAGES", "system_site_packages", id="system-site-packages"),
+        pytest.param("VIRTUALENV_COPIES", "always_copy", id="copies"),
+        pytest.param("VIRTUALENV_ALWAYS_COPY", "always_copy", id="always-copy"),
+        pytest.param("VIRTUALENV_DOWNLOAD", "download", id="download"),
+    ],
+)
+def test_virtualenv_invalid_bool_env_var_ignored(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, variable: str, key: str
+) -> None:
+    monkeypatch.setenv(variable, "maybe")
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", key)
+
+    result.assert_success()
+    assert f"{key} = False" in result.out
+    assert result.out.count(f"{variable} 'maybe' is not a boolean, ignoring it") == 1
