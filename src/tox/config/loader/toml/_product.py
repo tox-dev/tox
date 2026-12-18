@@ -94,7 +94,11 @@ def _expand_range(range_dict: dict[str, TomlTypes]) -> list[str]:
     if stop is not None and type(stop) is not int:
         msg = f"range 'stop' must be an integer, got {type(stop).__name__}"
         raise TypeError(msg)
-    minors = open_minor_range(start, stop) if start is None or stop is None else range(start, stop + 1)
+    if start is None or stop is None:
+        minors = open_minor_range(start, stop)
+    else:  # like the INI ``{13-10}``, a closed range counts down when ``start`` is past ``stop``
+        direction = 1 if start <= stop else -1
+        minors = list(range(start, stop + direction, direction))
     return [f"{prefix}{i}" for i in minors]
 
 

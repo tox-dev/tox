@@ -303,6 +303,17 @@ def test_expand_range_closed() -> None:
     assert expand_factor_group({"prefix": "py3", "start": 12, "stop": 14}) == ["py312", "py313", "py314"]
 
 
+@pytest.mark.parametrize(
+    ("group", "expected"),
+    [
+        pytest.param({"prefix": "py3", "start": 14, "stop": 12}, ["py314", "py313", "py312"], id="descending"),
+        pytest.param({"prefix": "py3", "start": 13, "stop": 13}, ["py313"], id="single"),
+    ],
+)
+def test_expand_range_closed_matches_ini(group: TomlTypes, expected: list[str]) -> None:
+    assert expand_factor_group(group) == expected
+
+
 def test_expand_range_open_stop() -> None:
     result = expand_factor_group({"prefix": "py3", "start": 12})
     assert result == [f"py3{i}" for i in range(12, LATEST_PYTHON_MINOR_MAX + 1)]
