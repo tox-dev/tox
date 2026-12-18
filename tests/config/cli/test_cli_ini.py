@@ -273,6 +273,7 @@ def exhaustive_ini(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
         recreate = true
         no_test = true
         parallel = 3
+        cpus_per_worker = 2
         parallel_live = True
         override =
             a=b
@@ -306,6 +307,7 @@ def test_ini_exhaustive_parallel_values(
         package_only=False,
         no_recreate_pkg=False,
         parallel=3,
+        cpus_per_worker=2,
         parallel_live=True,
         parallel_no_spinner=False,
         quiet=1,

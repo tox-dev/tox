@@ -96,6 +96,13 @@ def parallel_flags(
         const="auto" if no_args else None,
     )
     our.add_argument(
+        "--cpus-per-worker",
+        of_type=int,
+        type=int,
+        metavar="N",
+        help="pin each parallel worker to N distinct CPUs from the allowed set (Linux only)",
+    )
+    our.add_argument(
         "-o",
         "--parallel-live",
         action="store_true",
@@ -124,7 +131,11 @@ def parse_num_processes(str_value: str) -> int | None:
     if str_value == "all":
         return None
     if str_value == "auto":
-        return auto_detect_cpus()
+        try:
+            return auto_detect_cpus()
+        except OSError as exception:
+            msg = f"could not detect available CPUs: {exception}"
+            raise ArgumentTypeError(msg) from exception
     try:
         value = int(str_value)
     except ValueError as exc:

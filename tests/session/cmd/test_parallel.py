@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import os
 import sys
 from argparse import ArgumentTypeError
 from signal import SIGINT
 from subprocess import PIPE, Popen
 from textwrap import dedent
+from threading import Barrier
 from time import sleep
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from tox.plugin import impl
+from tox.pytest import register_inline_plugin
 from tox.session.cmd.run import parallel
 from tox.session.cmd.run.parallel import parse_num_processes
 from tox.tox_env.api import ToxEnv
@@ -17,6 +21,7 @@ from tox.tox_env.errors import Fail
 from tox.util.cpu import auto_detect_cpus
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from pytest_mock import MockerFixture
@@ -56,6 +61,130 @@ def test_parallel_zero_turns_off(tox_project: ToxProjectCreator, mocker: MockerF
     project.run("p", "-p", "0")
 
     assert execute.call_args.kwargs["max_workers"] == 1
+
+
+_NEEDS_TWO_CPUS: Final[pytest.MarkDecorator] = pytest.mark.skipif(
+    sys.platform != "linux" or not hasattr(os, "sched_setaffinity") or len(os.sched_getaffinity(0)) < 2,
+    reason="requires two CPUs with Linux affinity support",
+)
+
+
+@pytest.fixture
+def worker_cpus() -> Iterator[list[int]]:
+    original = os.sched_getaffinity(0)
+    cpus = [min(original), max(original)]
+    os.sched_setaffinity(0, cpus)
+    try:
+        yield cpus
+    finally:
+        os.sched_setaffinity(0, original)
+
+
+@pytest.fixture
+def cpu_count_from_affinity(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A Python -X cpu_count override takes precedence over the affinity mask.
+    monkeypatch.setattr(os, "process_cpu_count", lambda: len(os.sched_getaffinity(0)), raising=False)
+
+
+@_NEEDS_TWO_CPUS
+@pytest.mark.usefixtures("cpu_count_from_affinity")
+@pytest.mark.parametrize(
+    ("args", "workers"),
+    [
+        pytest.param(("-p", "auto"), 2, id="auto"),
+        pytest.param(("p", "-p", "all"), 2, id="all"),
+        pytest.param(("-p", "3"), 2, id="cap"),
+        pytest.param(("p", "-p", "1"), 1, id="smaller-limit"),
+    ],
+)
+def test_parallel_worker_affinity(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, worker_cpus: list[int], args: tuple[str, ...], workers: int
+) -> None:
+    barrier = Barrier(workers, timeout=10)
+
+    @impl
+    def tox_before_run_commands() -> None:
+        barrier.wait()
+
+    register_inline_plugin(mocker, tox_before_run_commands)
+    ini = """
+    [tox]
+    no_package = true
+    env_list = a,b,c,d
+    [testenv]
+    commands = python -c 'import os, pathlib; pathlib.Path("{env_name}").write_text(str(os.sched_getaffinity(0)))'
+    """
+    project = tox_project({"tox.ini": ini})
+    project.run(*args, "--cpus-per-worker", "1").assert_success()
+    masks = sorted((project.path / name).read_text() for name in ("a", "b", "c", "d"))
+    assert masks == sorted([str({cpu}) for cpu in worker_cpus[:workers]] * (4 // workers))
+    assert os.sched_getaffinity(0) == set(worker_cpus)
+
+
+@_NEEDS_TWO_CPUS
+def test_worker_uses_only_full_groups(tox_project: ToxProjectCreator) -> None:
+    cpus = sorted(os.sched_getaffinity(0))
+    size = len(cpus) // 2 + 1
+    ini = """
+    [tox]
+    no_package = true
+    env_list = a,b
+    [testenv]
+    parallel_show_output = true
+    commands = python -c 'import os; print(sorted(os.sched_getaffinity(0)))'
+    """
+    outcome = tox_project({"tox.ini": ini}).run("p", "--cpus-per-worker", str(size))
+    outcome.assert_success()
+    assert outcome.out.splitlines().count(str(cpus[:size])) == 2
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        pytest.param(("--cpus-per-worker", "1"), "requires parallel mode", id="sequential"),
+        pytest.param(("-p", "0", "--cpus-per-worker", "1"), "requires parallel mode", id="off"),
+        pytest.param(("p", "--cpus-per-worker", "0"), "must be a positive integer", id="zero"),
+        pytest.param(("p", "--cpus-per-worker", "-1"), "must be a positive integer", id="negative"),
+    ],
+)
+def test_invalid_worker_cpus(tox_project: ToxProjectCreator, args: tuple[str, ...], message: str) -> None:
+    outcome = tox_project({"tox.ini": ""}).run(*args)
+    outcome.assert_failed()
+    assert f"--cpus-per-worker {message}" in outcome.out
+
+
+def test_worker_affinity_unavailable(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(os, "sched_setaffinity", raising=False)
+    outcome = tox_project({"tox.ini": ""}).run("p", "--cpus-per-worker", "1")
+    outcome.assert_failed()
+    assert "--cpus-per-worker requires Linux CPU affinity support" in outcome.out
+
+
+@_NEEDS_TWO_CPUS
+@pytest.mark.usefixtures("worker_cpus")
+def test_worker_cpus_exceed_affinity(tox_project: ToxProjectCreator) -> None:
+    outcome = tox_project({"tox.ini": ""}).run("p", "--cpus-per-worker", "3")
+    outcome.assert_failed()
+    assert "--cpus-per-worker requests 3 CPUs, but only 2 are available" in outcome.out
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="requires Linux affinity support")
+@pytest.mark.usefixtures("cpu_count_from_affinity")
+@pytest.mark.parametrize(
+    ("function", "limit", "message"),
+    [
+        pytest.param("sched_getaffinity", "auto", "detect available CPUs", id="auto"),
+        pytest.param("sched_getaffinity", "1", "read CPU affinity", id="read"),
+        pytest.param("sched_setaffinity", "1", "set CPU affinity", id="set"),
+    ],
+)
+def test_worker_affinity_error(
+    tox_project: ToxProjectCreator, mocker: MockerFixture, function: str, limit: str, message: str
+) -> None:
+    mocker.patch.object(os, function, autospec=True, side_effect=OSError("denied"))
+    outcome = tox_project({"tox.ini": ""}).run("-p", limit, "--cpus-per-worker", "1")
+    outcome.assert_failed()
+    assert f"could not {message}: denied" in outcome.out + outcome.err
 
 
 def test_parallel_general(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, mocker: MockerFixture) -> None:

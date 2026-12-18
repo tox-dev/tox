@@ -796,7 +796,9 @@ class Parsed(Namespace):
     #: whether missing interpreters are skipped, ``config`` defers to the configuration
     skip_missing_interpreters: Literal["config", "true", "false"] | bool  # devenv forces False after parsing
     #: the number of environments run in parallel
-    parallel: int
+    parallel: int | None
+    #: the number of CPUs reserved for each parallel worker
+    cpus_per_worker: int | None
     #: whether the output of parallel environments is shown live
     parallel_live: bool
     #: whether the spinner is disabled in parallel mode
