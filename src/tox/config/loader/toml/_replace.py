@@ -138,20 +138,9 @@ class Unroll:
         return value  # int, float or bool: no reference or substitution possible
 
     def _replace_list(self, value: list[TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
-        # need to inspect every entry of the list to check for reference.
         res_list: Final[list[TomlTypes]] = []
-        program_depth: Final[int | None] = self._program_depth
-        for val in value:  # apply replacement for every entry
-            self._program_depth = self._entry_program_depth(program_depth, val, res_list)
-            entry = (
-                InstallPlaceholder(val)
-                if self.install_template and type(val) is str and val in InstallPlaceholder.VALUES
-                else val
-            )
-            try:
-                got = self(entry, depth, skip_str=skip_str)
-            finally:
-                self._program_depth = program_depth
+        for val in value:
+            got = self._replace_entry(val, depth, res_list, skip_str=skip_str)
             if isinstance(got, SetEnvReference):
                 if got.shape != ("array" if (isinstance(val, dict) and bool(val.get("extend"))) else "table"):
                     msg = "set_env arrays require table references or array references with extend=true"
@@ -173,6 +162,16 @@ class Unroll:
             else:
                 res_list.extend(cast("list[Any]", got))
         return res_list
+
+    def _replace_entry(self, entry: TomlTypes, depth: int, before: list[TomlTypes], *, skip_str: bool) -> TomlTypes:
+        if self.install_template and type(entry) is str and entry in InstallPlaceholder.VALUES:
+            entry = InstallPlaceholder(entry)
+        program_depth = self._program_depth
+        self._program_depth = self._entry_program_depth(program_depth, entry, before)
+        try:
+            return self(entry, depth, skip_str=skip_str)
+        finally:
+            self._program_depth = program_depth
 
     @staticmethod
     def _entry_program_depth(depth: int | None, entry: TomlTypes, before: list[TomlTypes]) -> int | None:

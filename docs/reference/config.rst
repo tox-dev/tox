@@ -2615,6 +2615,10 @@ Pip installer
     the package(s) to install.  You should also accept ``{opts}`` -- it will contain index server options such as
     ``--pre`` (configured as ``pip_pre``).
 
+    In TOML, write ``{opts}`` and ``{packages}`` as separate list entries. They also work in lists included with
+    ``replace = "ref"`` or selected with ``replace = "if"``. Tox passes matching text from an environment
+    variable as a literal argument.
+
     .. note::
 
        You can also provide arbitrary commands to the ``install_command``. Please take care that these commands can be
