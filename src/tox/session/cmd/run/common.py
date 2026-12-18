@@ -222,6 +222,7 @@ def _install_package_path(value: str) -> Path:
 
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
+_AFFINITY_UNAVAILABLE: Final[str] = "--cpus-per-worker requires Linux CPU affinity support"
 
 
 def execute(  # keeps the signature
@@ -444,9 +445,8 @@ def _worker_cpu_groups(options: Parsed, max_workers: int) -> deque[list[int]] | 
     if size < 1:
         msg = "--cpus-per-worker must be a positive integer"
         raise HandledError(msg)
-    if sys.platform != "linux" or not hasattr(os, "sched_setaffinity") or not hasattr(os, "sched_getaffinity"):
-        msg = "--cpus-per-worker requires Linux CPU affinity support"
-        raise HandledError(msg)
+    if sys.platform != "linux" or not hasattr(os, "sched_getaffinity"):
+        raise HandledError(_AFFINITY_UNAVAILABLE)
     try:
         cpus = sorted(os.sched_getaffinity(0))
     except OSError as exception:
@@ -507,6 +507,8 @@ def _pin_worker(groups: deque[list[int]] | None) -> Generator[None, None, None]:
     if groups is None:
         yield
         return
+    if not hasattr(os, "sched_setaffinity"):
+        raise HandledError(_AFFINITY_UNAVAILABLE)
     cpus = groups.popleft()
     try:
         try:

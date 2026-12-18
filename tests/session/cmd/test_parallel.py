@@ -153,9 +153,12 @@ def test_invalid_worker_cpus(tox_project: ToxProjectCreator, args: tuple[str, ..
     assert f"--cpus-per-worker {message}" in outcome.out
 
 
-def test_worker_affinity_unavailable(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delattr(os, "sched_setaffinity", raising=False)
-    outcome = tox_project({"tox.ini": ""}).run("p", "--cpus-per-worker", "1")
+@pytest.mark.parametrize("function", ["sched_getaffinity", "sched_setaffinity"])
+def test_worker_affinity_unavailable(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, function: str
+) -> None:
+    monkeypatch.delattr(os, function, raising=False)
+    outcome = tox_project({"tox.ini": ""}).run("-p", "1", "--cpus-per-worker", "1")
     outcome.assert_failed()
     assert "--cpus-per-worker requires Linux CPU affinity support" in outcome.out
 
