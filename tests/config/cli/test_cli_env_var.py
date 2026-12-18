@@ -71,6 +71,7 @@ def test_verbose_no_test(mocker: MockerFixture) -> None:
         hash_seed=mocker.ANY,
         discover=[],
         parallel=0,
+        cpus_per_worker=None,
         parallel_live=False,
         parallel_no_spinner=False,
         pre=False,
@@ -100,6 +101,7 @@ def test_env_var_exhaustive_parallel_values(
     monkeypatch.setenv("TOX_RECREATE", "yes")
     monkeypatch.setenv("TOX_NO_TEST", "yes")
     monkeypatch.setenv("TOX_PARALLEL", "3")
+    monkeypatch.setenv("TOX_CPUS_PER_WORKER", "2")
     monkeypatch.setenv("TOX_PARALLEL_LIVE", "no")
     monkeypatch.setenv("TOX_OVERRIDE", "a=b;c=d")
     monkeypatch.setenv("TOX_DISCOVER", "/foo/bar;/bar/baz;/baz/foo")
@@ -128,6 +130,7 @@ def test_env_var_exhaustive_parallel_values(
         override=[Override("a=b"), Override("c=d")],
         package_only=False,
         parallel=3,
+        cpus_per_worker=2,
         parallel_live=False,
         parallel_no_spinner=False,
         pre=False,

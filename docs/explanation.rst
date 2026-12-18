@@ -658,6 +658,14 @@ tox allows running environments in parallel mode via the ``parallel`` sub-comman
     container's cpuset),
   - or pass an integer to set that limit.
 
+- On Linux, use ``--cpus-per-worker N`` to give each active worker a separate group of ``N`` logical CPUs. Commands
+  inherit the worker's CPU affinity. Without this option, all workers share the CPUs available to tox.
+
+  For example, ``taskset -c 0-6 tox -p auto --cpus-per-worker 2`` runs at most three environments at once. The first
+  three workers use CPUs 0-1, 2-3 and 4-5. CPU 6 stays unused because it cannot form a full group. As each environment
+  finishes, its group becomes available to the next one. The same limit applies to ``-p all`` and larger numeric limits.
+  A smaller numeric limit still applies. tox reports an error if it cannot form even one group.
+
 - Parallel mode displays a progress spinner while running environments in parallel, and reports outcome as soon as
   environments complete. To run without the spinner, use ``--parallel-no-spinner``.
 - Parallel mode by default shows output only of failed environments and ones marked as :ref:`parallel_show_output` ``=
