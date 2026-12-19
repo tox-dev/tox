@@ -1718,8 +1718,8 @@ Run
     :default: {tox_root}
     :version_added: 0.5
 
-    Change to this working directory when executing the test command. If the directory does not exist yet, it will be
-    created (required for Windows to be able to execute any command).
+    tox runs test commands in this directory and creates it if needed. If creation fails, tox reports the path and the
+    operating system error. The environment fails with exit code 1 before any test commands run.
 
 .. conf::
     :keys: args_are_paths
