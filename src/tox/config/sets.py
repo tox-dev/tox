@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "copy",
     "pathlib",
     "tox.report",
     f"{__spec__.parent}.loader.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -11,6 +12,7 @@ __lazy_modules__ = [
 
 import sys
 from abc import ABC, abstractmethod
+from copy import copy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast, get_origin, overload
 
@@ -20,7 +22,7 @@ from tox.util.typing_compat import override
 from .loader.replacer import MatchError
 from .of_type import ConfigConstantDefinition, ConfigDefinition, ConfigDynamicDefinition, ConfigLoadArgs
 from .set_env import SetEnv, SetEnvRaw, SetEnvReference, SetEnvValue
-from .types import EnvList
+from .types import Command, EnvList
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
@@ -573,6 +575,20 @@ class EnvConfigSet(ConfigSet):
             factory=self._set_env_definition.factory,
         )
         return configured(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name))
+
+    def configured_install_command(self, chain: list[str]) -> Command:
+        """Load the template before the source environment replaces its pip options.
+
+        :param chain: the chain of configuration keys the load belongs to
+
+        :returns: the install command with its placeholders
+
+        """
+        definition: ConfigDefinition[Command] = copy(self._defined["install_command"])
+        if isinstance(definition, ConfigDynamicDefinition):
+            definition.invalidate_cache()
+            definition.post_process = None
+        return definition(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name))
 
 
 __all__ = [

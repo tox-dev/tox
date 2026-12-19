@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING, Final
 from packaging.requirements import Requirement
 
 from tox.config.set_env import SetEnv
-from tox.config.types import Command, EnvList
+from tox.config.types import Command, EnvList, InstallCommandText
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 
-from .replacer import Arguments, HostText, RequirementLines, quote_args
+from .replacer import Arguments, HostText, InstallHostText, RequirementLines, quote_args
 
 if TYPE_CHECKING:
     from typing_extensions import TypeIs
@@ -106,7 +106,23 @@ def _is_command_argument_value(
     )
 
 
+def stringify_install_command(command: Command) -> InstallCommandText:
+    """Keep authored placeholders distinct from literal arguments across an INI reference.
+
+    :param command: the referenced template
+
+    :returns: the encoded template for the command parser
+
+    """
+    encoded = Command(
+        [InstallCommandText.encode_fragment(arg) for arg in command.raw_args], parse_dash=command.ignore_exit_code
+    )
+    text = stringify(encoded)[0]
+    return InstallHostText(text, spans=text.spans) if isinstance(text, HostText) else InstallCommandText(text)
+
+
 __all__ = [
     "stringify",
+    "stringify_install_command",
     "stringify_reference",
 ]

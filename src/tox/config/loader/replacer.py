@@ -1028,7 +1028,9 @@ _WITHIN_PROGRAM_PATTERN: Final[re.Pattern[str]] = re.compile(r"\S\s")
 _ESCAPE_WITHIN_QUOTE_PATTERN: Final[re.Pattern[str]] = re.compile(r'\\(?!\#)|"')
 
 
-class _InstallHostText(HostText, InstallCommandText):
+class InstallHostText(HostText, InstallCommandText):
+    """An encoded install template with spans that mark substituted dashes."""
+
     __slots__ = ()
 
 
@@ -1218,7 +1220,7 @@ class _CommandLinesReplacer(Replacer):
             result.append(text)
         joined = HostText.from_parts(result)
         if self.install_template and isinstance(joined, HostText):
-            return _InstallHostText(joined, spans=joined.spans)
+            return InstallHostText(joined, spans=joined.spans)
         return InstallCommandText(joined) if self.install_template else joined
 
     def _quoted_fragment(self, part: str | _Replaced) -> str:
@@ -1702,6 +1704,7 @@ __all__ = [
     "Arguments",
     "ConfigDefault",
     "HostText",
+    "InstallHostText",
     "LoadedText",
     "MatchArg",
     "MatchError",

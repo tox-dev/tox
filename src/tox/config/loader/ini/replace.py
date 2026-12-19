@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Final
 
 from tox.config.loader.api import apply_overrides_to_raw
 from tox.config.loader.replacer import ConfigDefault, HostText, RawText, ReplaceReference
-from tox.config.loader.stringify import stringify_reference
+from tox.config.loader.stringify import stringify_install_command, stringify_reference
 from tox.config.of_type import ConfigDynamicDefinition
 from tox.config.sets import EnvConfigSet
 from tox.config.source.ini_section import PKG_ENV_PREFIX, TEST_ENV_PREFIX
@@ -84,6 +84,14 @@ class ReplaceReferenceIni(ReplaceReference):
                     return self._section_proxy_value(src, key, conf_args)
                 if isinstance(src, EnvConfigSet) and key in {"set_env", "setenv"}:
                     return src.set_env_lines(conf_args.chain)
+                if (
+                    isinstance(src, EnvConfigSet)
+                    and key == "install_command"
+                    and self.command
+                    and conf_args.chain
+                    and conf_args.chain[-1].endswith(".install_command")
+                ):
+                    return stringify_install_command(src.configured_install_command(conf_args.chain))
                 return stringify_reference(
                     src.load(key, conf_args.chain), constant=src.is_constant(key), glob_pattern=conf_args.glob_pattern
                 )
