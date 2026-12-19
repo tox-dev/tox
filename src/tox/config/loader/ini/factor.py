@@ -204,19 +204,19 @@ def check_range_substitutions(value: str, inline: list[tuple[int, int]]) -> None
     for match in _EXPAND_RANGES_PATTERN.finditer(value):
         if "-" not in match["src"]:
             continue
-        # An empty replacement at either boundary can expose an open range.
-        index = bisect_left(inline, match.start("src"), key=itemgetter(1))
-        if index < len(inline) and inline[index][0] <= match.end("src"):
+        # An empty replacement can expose a range even across spaces.
+        index = bisect_left(inline, match.start(), key=itemgetter(1))
+        if index < len(inline) and inline[index][0] <= match.end("trailing"):
             msg = "a substitution within an entry cannot form a numeric range"
             raise ValueError(msg)
 
 
 _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
-        (?: (?<= [{,] )                     # any range inside a group or after a comma
-          | (?: ^ | (?<= [}\n] ) ) (?= \s* \d )  # a leading dash here is a factor separator
+        (?: (?<= [{,] )
+          | (?: ^ | (?<= [}\n] ) ) (?= [^\S\n]* \d )  # a leading dash here is a factor separator
         )
-        (?P<space> \s* )
+        (?P<space> [^\S\n]* )
         (?P<src>                # outer capture group
             (?:
                 (?P<start> \d+ ) - (?P<end> \d+ ) # closed range: start-end
@@ -224,11 +224,11 @@ _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
                 (?P<open_start> \d+ ) -  # right-open range: start-
             )
             |
-            - (?P<open_end> \d+ )  # left-open range: -end
+            - (?P<open_end> \d+ )
             |
             \d+                 # single number
         )
-        (?P<trailing> [ \t]* ) (?: , | \} )  # followed by comma or closing brace
+        (?P<trailing> [^\S\n]* ) (?: , | \} )
         """,
     flags=re.VERBOSE,
 )

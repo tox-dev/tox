@@ -575,6 +575,8 @@ def test_replace_within_env_list_entry_cannot_add_environment(
         pytest.param("16-{env:DB}, lint", "", id="open-end"),
         pytest.param("unit-{mysql,{env:DB}-16}", "17", id="group"),
         pytest.param("unit-{mysql, {env:DB}-16 }", "17", id="group-with-spaces"),
+        pytest.param("py3{{env:DB} -13}", "", id="empty-before-spaced-range"),
+        pytest.param("py3{11-13 {env:DB}}", "", id="empty-after-spaced-range"),
         pytest.param("{py,docs}{env:DB}, lint", "1-2", id="after-group"),
         pytest.param("{env:MISSING:{env:DB}}-16, lint", "17", id="default"),
         pytest.param("{[base]db}-16, lint", "17", id="reference"),
@@ -588,6 +590,12 @@ def test_replace_within_env_list_entry_cannot_form_range(
     monkeypatch.setenv("DB", value)
     with pytest.raises(HandledError, match=r"replace failed in tox\.env_list .* cannot form a numeric range"):
         tox_ini_conf(f"[tox]\nenv_list = {env_list}\n[base]\ndb = {{env:DB}}\nname = {{env:DB}}-16").core["env_list"]
+
+
+def test_replace_keeps_leading_dash_on_next_line(tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DB", "13")
+    config = tox_ini_conf("[tox]\nenv_list = lint,\n    -{env:DB},docs")
+    assert config.core["env_list"] == EnvList(["lint", "-13", "docs"])
 
 
 def test_replace_keeps_whole_ranges(tox_ini_conf: ToxIniCreator, monkeypatch: pytest.MonkeyPatch) -> None:
