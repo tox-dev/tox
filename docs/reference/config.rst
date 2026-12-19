@@ -2406,6 +2406,10 @@ tox rejects a wheel if a ``.dist-info`` metadata entry it reads declares more th
 Python virtual environment
 ==========================
 
+The ``system_site_packages``, ``always_copy`` and ``download`` settings can take their defaults from the environment
+variables listed below. If the selected variable contains an invalid boolean such as ``maybe``, tox warns and uses
+``False``. An explicit setting in your tox configuration takes precedence.
+
 .. conf::
     :keys: system_site_packages, sitepackages
     :default: False

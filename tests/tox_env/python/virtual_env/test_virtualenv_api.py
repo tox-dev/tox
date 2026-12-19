@@ -919,3 +919,37 @@ def test_package_root_discovery_does_not_depend_on_env_order(tox_project: ToxPro
     result = project.run("c", "-e", envs, "-k", "package")
     result.assert_success()
     assert result.env_conf("preflight")["package"] == "skip"
+
+
+@pytest.mark.parametrize(
+    ("variable", "key"),
+    [
+        pytest.param("VIRTUALENV_SYSTEM_SITE_PACKAGES", "system_site_packages", id="system-site-packages"),
+        pytest.param("VIRTUALENV_COPIES", "always_copy", id="copies"),
+        pytest.param("VIRTUALENV_ALWAYS_COPY", "always_copy", id="always-copy"),
+        pytest.param("VIRTUALENV_DOWNLOAD", "download", id="download"),
+    ],
+)
+def test_virtualenv_invalid_bool_env_var_ignored(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, variable: str, key: str
+) -> None:
+    monkeypatch.delenv("VIRTUALENV_COPIES", raising=False)
+    monkeypatch.setenv(variable, "maybe")
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", key, "--format", "json")
+
+    result.assert_success()
+    assert json.loads(result.out) == {"env": {"py": {key: False}}}
+    assert result.err == f"py: WARNING: ignoring invalid boolean {variable}, using False\n"
+    assert "maybe" not in result.out + result.err
+
+
+def test_virtualenv_copies_takes_precedence_over_invalid_always_copy(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIRTUALENV_COPIES", "true")
+    monkeypatch.setenv("VIRTUALENV_ALWAYS_COPY", "maybe")
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", "always_copy")
+
+    result.assert_success()
+    assert "always_copy = True" in result.out
+    assert "VIRTUALENV_ALWAYS_COPY" not in result.out + result.err

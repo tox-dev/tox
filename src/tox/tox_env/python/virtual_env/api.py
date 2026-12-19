@@ -108,31 +108,21 @@ class VirtualEnv(Python, ABC):
         self.conf.add_config(
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
-            # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
-                self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False"),
-            ),
+            default=lambda _conf, _name: self._env_flag("VIRTUALENV_SYSTEM_SITE_PACKAGES"),
             desc="create virtual environments that also have access to globally installed packages.",
         )
         self.conf.add_config(
             keys=["always_copy", "alwayscopy"],
             of_type=bool,
-            # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
-                self.environment_variables.get(
-                    "VIRTUALENV_COPIES",
-                    self.environment_variables.get("VIRTUALENV_ALWAYS_COPY", "False"),
-                ),
+            default=lambda _conf, _name: self._env_flag(
+                "VIRTUALENV_COPIES" if "VIRTUALENV_COPIES" in self.environment_variables else "VIRTUALENV_ALWAYS_COPY",
             ),
             desc="force virtualenv to always copy rather than symlink",
         )
         self.conf.add_config(
             keys=["download"],
             of_type=bool,
-            # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
-                self.environment_variables.get("VIRTUALENV_DOWNLOAD", "False"),
-            ),
+            default=lambda _conf, _name: self._env_flag("VIRTUALENV_DOWNLOAD"),
             desc="true if you want virtualenv to upgrade pip/wheel/setuptools to the latest version",
         )
         self.conf.add_config(
@@ -144,6 +134,14 @@ class VirtualEnv(Python, ABC):
             "incompatible with the installed virtualenv. Left empty it is derived automatically: tox pins an "
             "older virtualenv only when the installed one can no longer create the targeted Python version.",
         )
+
+    def _env_flag(self, name: str) -> bool:
+        value = self.environment_variables.get(name, "False")
+        try:
+            return StrConvert.to_bool(value)
+        except TypeError:
+            self.log_handler.stderr.write(f"{self.conf.name}: WARNING: ignoring invalid boolean {name}, using False\n")
+            return False
 
     def _default_virtualenv_spec(  # override signature
         self,
