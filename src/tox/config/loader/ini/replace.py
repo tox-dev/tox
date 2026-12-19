@@ -10,6 +10,7 @@ __lazy_modules__ = [
     "tox.config.of_type",
     "tox.config.sets",
     "tox.config.source.ini_section",
+    "tox.config.types",
     "tox.tox_env.python.pip.req_file",
 ]
 
