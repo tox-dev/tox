@@ -73,7 +73,7 @@ def parallel_flags(
     our: ArgumentParser,
     default_parallel: int | str,
     # keeps the existing signature
-    no_args: bool = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+    no_args: bool = False,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
 ) -> None:
     """Add the flags that control how many environments run in parallel.
 
@@ -94,6 +94,13 @@ def parallel_flags(
         metavar="VAL",
         nargs="?" if no_args else None,
         const="auto" if no_args else None,
+    )
+    our.add_argument(
+        "--cpus-per-worker",
+        of_type=int,
+        type=int,
+        metavar="N",
+        help="pin each parallel worker to N distinct CPUs from the allowed set (Linux only)",
     )
     our.add_argument(
         "-o",
@@ -124,7 +131,11 @@ def parse_num_processes(str_value: str) -> int | None:
     if str_value == "all":
         return None
     if str_value == "auto":
-        return auto_detect_cpus()
+        try:
+            return auto_detect_cpus()
+        except OSError as exception:
+            msg = f"could not detect available CPUs: {exception}"
+            raise ArgumentTypeError(msg) from exception
     try:
         value = int(str_value)
     except ValueError as exc:

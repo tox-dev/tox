@@ -85,7 +85,7 @@ metadata_files: Final[MappingProxyType[str, str]] = MappingProxyType({
 
 
 def get_requires_for_build_wheel(  # interface signature
-    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-argument]  # interface signature
+    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-parameter]  # interface signature
 ) -> list[str]:
     return []  # pragma: no cover # only executed in non-host pythons
 
@@ -102,7 +102,7 @@ if os.environ.get("BACKEND_HAS_EDITABLE"):
 
 def build_wheel(
     wheel_directory: str,
-    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-argument]  # interface signature
+    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-parameter]  # interface signature
     metadata_directory: str | None = None,
 ) -> str:
     base_name = f"{name}-{version}-py{sys.version_info[0]}-none-any.whl"
@@ -126,7 +126,7 @@ def build_wheel(
 
 def build_sdist(  # interface signature
     sdist_directory: str,
-    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-argument]  # interface signature
+    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-parameter]  # interface signature
 ) -> str:
     result = f"{name}-{version}.tar.gz"  # pragma: win32 cover
     with tarfile.open(str(Path(sdist_directory) / result), "w:gz") as tar:  # pragma: win32 cover
@@ -137,6 +137,6 @@ def build_sdist(  # interface signature
 
 
 def get_requires_for_build_sdist(  # interface signature
-    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-argument]  # interface signature
+    config_settings: dict[str, str] | None = None,  # ruff:ignore[unused-function-parameter]  # interface signature
 ) -> list[str]:
     return []  # pragma: no cover # only executed in non-host pythons

@@ -250,8 +250,9 @@ tox discovers package dependency changes (via :PEP:`621` or :PEP:`517`
 ``prepare_metadata_for_build_wheel``/``build_wheel`` metadata). When new dependencies are added they are installed on
 the next run. When a dependency is removed the entire environment is automatically recreated. This also works for
 ``requirements`` files within :ref:`deps`. Turning :ref:`pip_pre` on or off also recreates the environment, as pip would
-otherwise keep the versions it already installed. In most cases you should never need to use the ``--recreate`` flag --
-tox detects changes and applies them automatically.
+otherwise keep the versions it already installed. So does adding, changing or dropping a ``--force-dep`` requirement in
+an environment that lists :ref:`deps`. In most cases you should never need to use the ``--recreate`` flag -- tox detects
+changes and applies them automatically.
 
 .. _pylock-explanation:
 
@@ -656,6 +657,14 @@ tox allows running environments in parallel mode via the ``parallel`` sub-comman
   - ``auto`` to limit it to the number of CPUs tox may run on, which respects the CPU affinity mask (``taskset``, a
     container's cpuset),
   - or pass an integer to set that limit.
+
+- On Linux, use ``--cpus-per-worker N`` to give each active worker a separate group of ``N`` logical CPUs. Commands
+  inherit the worker's CPU affinity. Without this option, all workers share the CPUs available to tox.
+
+  For example, ``taskset -c 0-6 tox -p auto --cpus-per-worker 2`` runs at most three environments at once. The first
+  three workers use CPUs 0-1, 2-3 and 4-5. CPU 6 stays unused because it cannot form a full group. As each environment
+  finishes, its group becomes available to the next one. The same limit applies to ``-p all`` and larger numeric limits.
+  A smaller numeric limit still applies. tox reports an error if it cannot form even one group.
 
 - Parallel mode displays a progress spinner while running environments in parallel, and reports outcome as soon as
   environments complete. To run without the spinner, use ``--parallel-no-spinner``.

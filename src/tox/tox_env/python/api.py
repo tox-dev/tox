@@ -256,7 +256,7 @@ class Python(ToxEnv, ABC):
         cls,
         env_name: str,
         base_pythons: list[str],
-        ignore_base_python_conflict: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        ignore_base_python_conflict: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> list[str]:
         try:
             env_base_python = cls.extract_base_python(env_name)
@@ -366,7 +366,7 @@ class Python(ToxEnv, ABC):
 
     def _base_python_default(  # override signature
         self,
-        conf: Config,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config,  # ruff:ignore[unused-method-parameter]  # override signature
         env_name: str | None,  # override signature
     ) -> list[str]:
         self._base_python_explicitly_set = False
@@ -729,7 +729,7 @@ def add_skip_missing_interpreters_to_core(core: CoreConfigSet, options: Parsed) 
 
 
 # option parser fixes the callback signature
-def _skip_missing_interpreters_post_process(options: Parsed, value: bool) -> bool:  # ruff:ignore[boolean-type-hint-positional-argument]
+def _skip_missing_interpreters_post_process(options: Parsed, value: bool) -> bool:  # ruff:ignore[boolean-annotated-positional-parameter]
     if getattr(options, "skip_missing_interpreters", "config") != "config":
         return StrConvert().to_bool(str(options.skip_missing_interpreters))
     return value
@@ -745,8 +745,8 @@ def add_skip_missing_interpreters_to_env(conf: EnvConfigSet, core: CoreConfigSet
     """
 
     def _default_skip_missing(  # interface signature
-        conf: Config,  # ruff:ignore[unused-function-argument]  # interface signature
-        env_name: str | None,  # ruff:ignore[unused-function-argument]  # interface signature
+        conf: Config,  # ruff:ignore[unused-function-parameter]  # interface signature
+        env_name: str | None,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> bool:
         return core.get("skip_missing_interpreters", bool)
 

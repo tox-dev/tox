@@ -232,6 +232,46 @@ def test_pip_install_command_toml_template_reference_keeps_slots(tox_project: To
     assert installer.build_install_cmd(["packaging"]) == ["echo", "packaging", "tail"]
 
 
+@pytest.mark.parametrize(
+    ("install_command", "expected"),
+    [
+        pytest.param(
+            '{ replace = "ref", of = ["env_run_base", "install_command"] }',
+            ["echo", "--pre", "packaging", "tail"],
+            id="ref-of",
+        ),
+        pytest.param(
+            '[{ replace = "ref", of = ["env_run_base", "install_command"], extend = true }, "more"]',
+            ["echo", "--pre", "packaging", "tail", "more"],
+            id="ref-of-extend",
+        ),
+        pytest.param(
+            '{ replace = "if", condition = "factor.py", then = ["echo", "{opts}", "{packages}", "tail"] }',
+            ["echo", "--pre", "packaging", "tail"],
+            id="if",
+        ),
+    ],
+)
+def test_pip_install_command_toml_replacement_keeps_slots(
+    tox_project: ToxProjectCreator, install_command: str, expected: list[str]
+) -> None:
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": f"""
+        [env_run_base]
+        pip_pre = true
+        install_command = ["echo", "{{opts}}", "{{packages}}", "tail"]
+
+        [env.py]
+        install_command = {install_command}
+        """,
+    }).run("l")
+    outcome.assert_success()
+
+    installer = outcome.state.envs["py"].installer
+    assert isinstance(installer, Pip)
+    assert installer.build_install_cmd(["packaging"]) == expected
+
+
 def test_pip_install_slot_skips_literals(tox_project: ToxProjectCreator) -> None:
     outcome = tox_project({"tox.ini": "[testenv]\n" r"install_command=echo \{opts\} \{packages\} {packages} tail"}).run(
         "l"
@@ -1507,7 +1547,7 @@ def test_pip_req_path(tox_project: ToxProjectCreator) -> None:
 
 def test_deps_remove_recreate(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=skip\ndeps=wheel\n setuptools"})
-    execute_calls = proj.patch_execute(lambda request: 0)  # ruff:ignore[unused-lambda-argument]  # callback signature
+    execute_calls = proj.patch_execute(lambda request: 0)  # ruff:ignore[unused-lambda-parameter]  # callback signature
     proj.run("r").assert_success()
     assert execute_calls.call_count == 1
 
@@ -3043,3 +3083,63 @@ def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreato
     result = project.run("r")
     result.assert_success()
     assert "py: recreate env because pip_pre changed" in result.out
+
+
+_FORCED_URL: Final[str] = "helper @ https://user:hunter2@example.invalid/helper-1.0-py3-none-any.whl"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "installs"),
+    [
+        pytest.param([], ["helper<2"], [["helper<2"]], id="add"),
+        pytest.param(["aaa<2", "helper<2"], ["aaa<2", "helper<1.5"], [["helper<1.5", "aaa<2"]], id="change"),
+        pytest.param(["helper<2"], [], [["helper>=1"]], id="remove"),
+        pytest.param(["helper<2"], ["helper<2"], [], id="same"),
+        pytest.param([], [_FORCED_URL], [[str(Requirement(_FORCED_URL))]], id="url-credentials"),
+    ],
+)
+def test_force_dep_change_recreates(
+    tox_project: ToxProjectCreator, first: list[str], second: list[str], installs: list[list[str]]
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip\ndeps = helper>=1"})
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("le", "-e", "py", *(f"--force-dep={dep}" for dep in first)).assert_success()
+    env = project.path / ".tox" / "py"
+    (marker := env / "marker").touch()
+    execute_calls.reset_mock()
+
+    result = project.run("le", "-e", "py", *(f"--force-dep={dep}" for dep in second))
+    result.assert_success()
+    assert [i[0][3].cmd[5:] for i in execute_calls.call_args_list if i[0][3].run_id == "install_deps"] == installs
+    assert marker.exists() == (not installs)
+    info = (env / ".tox-info.json").read_text()
+    assert ('"force_dep":' in info, "hunter2" in info + result.out) == (bool(second), False)
+
+
+def test_force_dep_change_keeps_packaging_env(tox_project: ToxProjectCreator, demo_pkg_inline_wheel: Path) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage = external\ndeps = helper>=1\n"
+        "[testenv:.pkg_external]\ndeps = helper<2\npackage_glob = *.whl\ncommands = python -c pass",
+    })
+    (project.path / demo_pkg_inline_wheel.name).write_bytes(demo_pkg_inline_wheel.read_bytes())
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("le", "-e", "py").assert_success()
+    (marker := project.path / ".tox" / ".pkg_external" / "marker").touch()
+
+    result = project.run("le", "-e", "py", "--force-dep=helper<2")
+
+    result.assert_success()
+    assert "py: recreate env because" in result.out
+    assert marker.exists()
+
+
+@pytest.mark.parametrize("pin", ["helper<2", "tox<4.14"])
+def test_force_dep_keeps_provision_env(tox_project: ToxProjectCreator, pin: str) -> None:
+    project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
+    project.patch_execute(lambda _request: 0)
+    project.run("le").assert_success()
+    (marker := project.path / ".tox" / ".tox" / "marker").touch()
+
+    project.run("le", f"--force-dep={pin}").assert_success()
+
+    assert marker.exists()

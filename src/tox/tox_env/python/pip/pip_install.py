@@ -47,7 +47,13 @@ from tox.execute.request import StdinSource
 from tox.tox_env.errors import Fail, Recreate
 from tox.tox_env.installer import InstallArguments, Installer
 from tox.tox_env.python.api import Python
-from tox.tox_env.python.package import EditableLegacyPackage, EditablePackage, SdistPackage, WheelPackage
+from tox.tox_env.python.package import (
+    EditableLegacyPackage,
+    EditablePackage,
+    PythonPackageToxEnv,
+    SdistPackage,
+    WheelPackage,
+)
 from tox.tox_env.python.pylock import Pylock
 from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
@@ -73,7 +79,7 @@ class PythonInstallerListDependencies(Installer[Python], ABC):
 
     """
 
-    def __init__(self, tox_env: Python, with_list_deps: bool = True) -> None:  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]  # public signature
+    def __init__(self, tox_env: Python, with_list_deps: bool = True) -> None:  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]  # public signature
         self._with_list_deps = with_list_deps
         super().__init__(tox_env)
 
@@ -154,8 +160,8 @@ class Pip(PythonInstallerListDependencies):
 
     def default_install_command(  # override signature
         self,
-        conf: Config,  # ruff:ignore[unused-method-argument]  # override signature
-        env_name: str | None,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config,  # ruff:ignore[unused-method-parameter]  # override signature
+        env_name: str | None,  # ruff:ignore[unused-method-parameter]  # override signature
     ) -> Command:
         # Python 2 spells isolation as -E
         """Get the default command that installs packages with pip.
@@ -269,6 +275,7 @@ class Pip(PythonInstallerListDependencies):
             "constraints": new_constraints,
             "constraint_options": constraint_options,
             **self._install_options(),
+            **self._forced_root_pins(arguments),
         }
         if pins := self._masked_pins(arguments):
             new["masked_pins"] = sorted(pins)
@@ -288,6 +295,7 @@ class Pip(PythonInstallerListDependencies):
                         msg = f"constraint options changed: old={old_constraint_options} new={constraint_options}"
                         raise Recreate(msg)
                     self._recreate_if_pip_pre_changed(old)
+                    self._recreate_if_force_dep_changed(old, new)
                 if args := arguments.as_root_args:  # pragma: no branch  # other outcome untested
                     args.extend(self.constraints.as_root_args)
                     self._execute_installer(args, of_type, redactors=(arguments.redact, self.constraints.redact))
@@ -328,6 +336,19 @@ class Pip(PythonInstallerListDependencies):
             "PIP_TRUSTED_HOST",
         })
         return {k: v for k, v in self._env.environment_variables.items() if k in pip_resolution_env_vars}
+
+    def _forced_root_pins(self, arguments: PythonDeps) -> dict[str, JsonValue]:
+        # Packaging and provisioning share the CLI options but install their own requirements.
+        if isinstance(self._env, PythonPackageToxEnv) or self._env.name == self._env.core["provision_tox_env"]:
+            return {}
+        if not arguments.requirements:
+            return {}
+        forced = {str(req) for req in getattr(self._env.options, "force_dep", [])}
+        if not forced:
+            return {}
+        # A forced URL may contain credentials.
+        pins = sorted(forced.intersection(arguments.as_root_args))
+        return {"force_dep": hashlib.sha256("\n".join(pins).encode()).hexdigest()}
 
     def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:
         masked_pins: dict[str, str] = {}
@@ -380,6 +401,12 @@ class Pip(PythonInstallerListDependencies):
     def _recreate_if_pip_pre_changed(self, old: dict[str, JsonValue] | None) -> None:
         if old is not None and old.get("pip_pre", False) != self._env.conf["pip_pre"]:
             msg = "pip_pre changed"
+            raise Recreate(msg)
+
+    @staticmethod
+    def _recreate_if_force_dep_changed(old: dict[str, JsonValue], new: dict[str, JsonValue]) -> None:
+        if old.get("force_dep") != new.get("force_dep"):
+            msg = "--force-dep changed"
             raise Recreate(msg)
 
     def _execute_installer(

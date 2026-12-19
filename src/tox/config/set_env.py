@@ -140,7 +140,7 @@ class SetEnv:
         _args: ConfigLoadArgs,
         /,
         *,
-        recursive: bool = True,  # ruff:ignore[unused-static-method-argument]  # interface signature
+        recursive: bool = True,  # ruff:ignore[unused-static-method-parameter]  # interface signature
     ) -> str:
         if isinstance(value, str):  # without a loader there is nothing to substitute
             return value

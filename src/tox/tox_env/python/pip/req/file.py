@@ -141,7 +141,7 @@ class RequirementsFile:
     def __init__(
         self,
         path: Path,
-        constraint: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        constraint: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         environment_provider: EnvironmentProvider | None = None,
     ) -> None:
         self._path = path
@@ -181,7 +181,7 @@ class RequirementsFile:
     def _parse_requirements(  # keeps the signature
         self,
         opt: Namespace,
-        recurse: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        recurse: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> list[ParsedRequirement]:
         result: list[ParsedRequirement] = []
         found: set[str] = set()
@@ -202,8 +202,8 @@ class RequirementsFile:
     def _parse_and_recurse(
         self,
         filename: str,
-        constraint: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
-        recurse: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        constraint: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
+        recurse: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         include_chain: tuple[str, ...] = (),
     ) -> Iterator[_ParsedLine]:
         for line in self._parse_file(filename, constraint):
@@ -224,7 +224,7 @@ class RequirementsFile:
     def _parse_file(  # keeps the signature
         self,
         url: str,
-        constraint: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        constraint: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> Iterator[_ParsedLine]:
         for line_number, line in self._pre_process(self._get_file_content(url)):
             args_str, opts = self._parse_line(line)
@@ -249,7 +249,7 @@ class RequirementsFile:
         for line_number, line in lines_enum:
             if not line.endswith("\\") or _COMMENT_RE.match(line):
                 if _COMMENT_RE.match(line):
-                    line = f" {line}"  # ruff:ignore[redefined-loop-name] # this ensures comments are always matched later
+                    line = f" {line}"  # ruff:ignore[redefined-for-or-with-target] # this ensures comments are always matched later
                 if new_line:
                     new_line.append(line)
                     assert primary_line_number is not None  # ruff:ignore[assert]  # invariant, narrows type
@@ -515,7 +515,7 @@ class RequirementsFile:
             if not names:
                 delattr(base_opt, name)
 
-    def _key_func(  # ruff:ignore[no-self-use]  # override keeps self
+    def _key_func(  # ruff:ignore[unused-self]  # override keeps self
         self, line: ParsedRequirement
     ) -> tuple[int, tuple[int, str, str]]:
         order: dict[type, int] = {Requirement: 0, Path: 1, str: 2}
@@ -545,7 +545,7 @@ class RequirementsFile:
         return self._as_root_args
 
     # one dispatch over all pip option groups
-    def _option_groups(self, opt: Namespace) -> Iterator[tuple[str, ...]]:  # ruff:ignore[no-self-use]  # override keeps self
+    def _option_groups(self, opt: Namespace) -> Iterator[tuple[str, ...]]:  # ruff:ignore[unused-self]  # override keeps self
         for req in getattr(opt, "requirements", []):
             yield "-r", req
         for req in getattr(opt, "constraints", []):
@@ -573,7 +573,7 @@ class _ParsedLine:
         lineno: int,
         args: str,
         opts: Namespace,
-        constraint: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        constraint: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> None:
         self.filename = filename
         self.lineno = lineno
@@ -708,7 +708,7 @@ def _local_requirement(req: str, from_file: str) -> str:
     path = root / req
     if (match := _EXTRA_PATH.fullmatch(path.name)) and path.resolve() != root:
         for extra in match["extras"].split(","):
-            extra = extra.strip()  # ruff:ignore[redefined-loop-name]  # loop rebinding intended
+            extra = extra.strip()  # ruff:ignore[redefined-for-or-with-target]  # loop rebinding intended
             if not extra:
                 continue
             if not _EXTRA_ELEMENT.fullmatch(extra):

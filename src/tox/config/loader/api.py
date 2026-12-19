@@ -203,7 +203,7 @@ class Loader(Convert[T]):
         """Return the section of the configuration from where the values are extracted."""
         return self._section
 
-    def load(  # ruff:ignore[too-many-arguments]  # public signature
+    def load(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         key: str,
         of_type: type[V] | UnionType,
@@ -279,14 +279,14 @@ class Loader(Convert[T]):
         """
         raise NotImplementedError
 
-    def build(  # ruff:ignore[too-many-arguments]  # public signature
+    def build(  # ruff:ignore[too-many-parameters]  # public signature
         self,
-        key: str,  # ruff:ignore[unused-method-argument]  # override signature
+        key: str,  # ruff:ignore[unused-method-parameter]  # override signature
         of_type: type[V] | UnionType,
         factory: Factory[V],
-        conf: Config | None,  # ruff:ignore[unused-method-argument]  # override signature
+        conf: Config | None,  # ruff:ignore[unused-method-parameter]  # override signature
         raw: T,
-        args: ConfigLoadArgs,  # ruff:ignore[unused-method-argument]  # override signature
+        args: ConfigLoadArgs,  # ruff:ignore[unused-method-parameter]  # override signature
     ) -> V:
         """Materialize the raw configuration value from the loader.
 

@@ -47,7 +47,7 @@ class LocalSubProcessPep517Executor(Execute):
 
     def __init__(  # keeps the signature
         self,
-        colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         cmd: Sequence[str],
         env: dict[str, str],
         cwd: Path,  # keeps the signature

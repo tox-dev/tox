@@ -34,7 +34,7 @@ repos:
       - id: validate-pyproject
         priority: 8
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: "9026c9127e153371d7a78dfcb0c45ae2046a3d10" # frozen: v0.17.6
+    rev: "38633d9dcfcefeec97cfd6ca7d3466f08dd696d4" # frozen: v0.17.7
     hooks:
       - id: ruff-check
         priority: 5
@@ -52,7 +52,7 @@ repos:
       - id: simplint
         priority: 6
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: "9026c9127e153371d7a78dfcb0c45ae2046a3d10" # frozen: v0.17.6
+    rev: "38633d9dcfcefeec97cfd6ca7d3466f08dd696d4" # frozen: v0.17.7
     hooks:
       - id: ruff-format
         priority: 7

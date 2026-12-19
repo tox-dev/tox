@@ -59,7 +59,7 @@ def depends(state: State) -> int:
                 packager_list.append(  # ruff:ignore[manual-list-comprehension]  # keeps partial results
                     pkg_env.name
                 )
-        except Exception as exception:  # ruff:ignore[blind-except]  # failure must not stop run
+        except Exception as exception:  # ruff:ignore[catch-exception-or-base-exception]  # failure must not stop run
             packager_list.append(f"... ({exception})")
         if names := " | ".join(packager_list):
             print(f" ~ {names}", end="")  # ruff:ignore[print]  # terminal output

@@ -363,7 +363,8 @@ The output format can be changed with ``--format`` and written to a file with ``
     tox config -e 3.13 --format json -o config.json
     tox config -e 3.13 --format toml -o config.toml
 
-This is useful for debugging configuration issues and for programmatic consumption.
+Check for sensitive values before sharing output. tox :ref:`masks <howto_logging>` URL credentials and values such as
+``API_TOKEN`` in ``set_env``, but a secret under a name like ``DATA`` can still appear.
 
 ************
  Next steps

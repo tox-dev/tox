@@ -41,7 +41,7 @@ def virtualenv_opt(monkeypatch: MonkeyPatch, mocker: MockerFixture) -> VirtualEn
         "tox.tox_env.python.virtual_env.api.session_via_cli",
         autospec=True,
         # side_effect signature fixed by session_via_cli
-        side_effect=lambda args, options, setup_logging, env: session_via_cli(  # ruff:ignore[unused-lambda-argument]
+        side_effect=lambda args, options, setup_logging, env: session_via_cli(  # ruff:ignore[unused-lambda-parameter]
             args,
             opts,
             setup_logging,
@@ -933,9 +933,23 @@ def test_package_root_discovery_does_not_depend_on_env_order(tox_project: ToxPro
 def test_virtualenv_invalid_bool_env_var_ignored(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, variable: str, key: str
 ) -> None:
+    monkeypatch.delenv("VIRTUALENV_COPIES", raising=False)
     monkeypatch.setenv(variable, "maybe")
-    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", key)
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", key, "--format", "json")
 
     result.assert_success()
-    assert f"{key} = False" in result.out
-    assert result.out.count(f"{variable} 'maybe' is not a boolean, ignoring it") == 1
+    assert json.loads(result.out) == {"env": {"py": {key: False}}}
+    assert result.err == f"py: WARNING: ignoring invalid boolean {variable}, using False\n"
+    assert "maybe" not in result.out + result.err
+
+
+def test_virtualenv_copies_takes_precedence_over_invalid_always_copy(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIRTUALENV_COPIES", "true")
+    monkeypatch.setenv("VIRTUALENV_ALWAYS_COPY", "maybe")
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("c", "-e", "py", "-k", "always_copy")
+
+    result.assert_success()
+    assert "always_copy = True" in result.out
+    assert "VIRTUALENV_ALWAYS_COPY" not in result.out + result.err

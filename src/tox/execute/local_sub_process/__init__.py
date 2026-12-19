@@ -124,7 +124,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
         out: SyncWrite,
         err: SyncWrite,
         # keeps the existing signature
-        on_exit_drain: bool = True,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        on_exit_drain: bool = True,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
     ) -> None:
         super().__init__(request, options, out, err)
         self.process: Popen[bytes] | None = None
@@ -174,7 +174,7 @@ class LocalSubProcessExecuteInstance(ExecuteInstance):
             error = str(exception)
             if isinstance(exception.filename, str):
                 error = error.replace(repr(exception.filename), repr(redact_argv([exception.filename])[0]))
-            logging.error(  # ruff:ignore[error-instead-of-exception]  # expected error log
+            logging.error(  # ruff:ignore[logging-error-instead-of-exception]  # expected error log
                 "Exception running subprocess %s", error
             )
             return LocalSubprocessExecuteFailedStatus(self.options, self._out, self._err, exception)

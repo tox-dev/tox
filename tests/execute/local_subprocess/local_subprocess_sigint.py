@@ -81,7 +81,7 @@ try:
         _wait_for_exit(status)
     _STATUS_OUTCOME = status.outcome
 except Exception as exception:  # pragma: no cover  # untested error path
-    logging.exception(exception)  # ruff:ignore[verbose-log-message] # pragma: no cover  # untested error path
+    logging.exception(exception)  # ruff:ignore[redundant-exception-in-logging-message] # pragma: no cover  # untested error path
 finally:
     logging.info("done")
     logging.shutdown()

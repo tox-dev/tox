@@ -955,7 +955,7 @@ def test_req_over_http_has_req(tmp_path: Path, mocker: MockerFixture) -> None:
     @contextmanager
     def enter(  # interface signature
         request: Request,
-        timeout: float | None = None,  # ruff:ignore[unused-function-argument]  # interface signature
+        timeout: float | None = None,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> Generator[IO[bytes], None, None]:
         if request.full_url == "https://root.org/a.txt":
             yield BytesIO(b"-r b.txt")

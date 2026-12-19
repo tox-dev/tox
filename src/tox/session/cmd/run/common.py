@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "collections",
     "colorama",
     "concurrent.futures",
-    "contextlib",
     "fnmatch",
     "pathlib",
     "signal",
@@ -26,11 +26,13 @@ __lazy_modules__ = [
 
 import logging
 import os
+import sys
 import time
 from argparse import Action, ArgumentError, ArgumentParser, ArgumentTypeError, Namespace
+from collections import deque
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from fnmatch import fnmatchcase
 from pathlib import Path
 from signal import SIGINT, SIGTERM, default_int_handler, signal
@@ -56,7 +58,7 @@ from tox.util.venv_redirect import normalize_venv_path, record_venv_redirect, ve
 from .single import ToxEnvRunResult, run_one
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Generator, Iterator, Sequence
     from types import FrameType
 
     from tox.config.cli.parser import Parsed
@@ -220,13 +222,14 @@ def _install_package_path(value: str) -> Path:
 
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
+_AFFINITY_UNAVAILABLE: Final[str] = "--cpus-per-worker requires Linux CPU affinity support"
 
 
 def execute(  # keeps the signature
     state: State,
     max_workers: int | None,
-    has_spinner: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    has_spinner: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> int:
     """Run the selected environments, with a limit on how many run at the same time.
 
@@ -316,7 +319,7 @@ def _env_dirs(state: State) -> dict[str, Path]:
 class _ToxSpinner(Spinner):
     def __init__(  # keeps the signature
         self,
-        enabled: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        enabled: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         state: State,
         total: int,  # keeps the signature
     ) -> None:
@@ -332,12 +335,12 @@ class _ToxSpinner(Spinner):
     def update_spinner(  # keeps the signature
         self,
         result: ToxEnvRunResult,
-        success: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        success: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> None:
         ((self.skip if result.skipped else self.succeed) if success else self.fail)(result.name)
 
 
-def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
+def _queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
     state: State,
     to_run_list: list[str],
     results: list[ToxEnvRunResult],
@@ -346,7 +349,7 @@ def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
     done: Event,
     max_workers: int | None,
     spinner: _ToxSpinner,
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     error: list[BaseException],
 ) -> None:
     try:
@@ -355,7 +358,7 @@ def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
             # selection does not raise ValueError from ThreadPoolExecutor
             workers = max(1, len(to_run_list)) if max_workers is None else max_workers
             _do_queue_and_wait(state, to_run_list, results, future_to_env, interrupt, workers, spinner, live)
-        except BaseException as exception:  # ruff:ignore[blind-except] # re-raised in the main thread
+        except BaseException as exception:  # ruff:ignore[catch-exception-or-base-exception] # re-raised in the main thread
             error.append(exception)
     finally:
         try:
@@ -365,7 +368,7 @@ def _queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
             done.set()
 
 
-def _do_queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
+def _do_queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
     state: State,
     to_run_list: list[str],
     results: list[ToxEnvRunResult],
@@ -373,20 +376,24 @@ def _do_queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
     interrupt: Event,
     max_workers: int,
     spinner: _ToxSpinner,
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> None:
     options = state._options  # ruff:ignore[private-member-access]  # internal access
+    cpu_groups = _worker_cpu_groups(options.parsed, max_workers)
+    if cpu_groups is not None:
+        max_workers = len(cpu_groups)
     with spinner:
         completed: set[str] = set()
         envs_to_run_generator = _ready_to_run_envs(state, to_run_list, completed)
 
         def _run(tox_env: RunToxEnv) -> ToxEnvRunResult:
             spinner.add(tox_env.conf.name)
-            return run_one(
-                tox_env,
-                options.parsed.no_test or options.parsed.package_only,
-                suspend_display=live is False,
-            )
+            with _pin_worker(cpu_groups):
+                return run_one(
+                    tox_env,
+                    options.parsed.no_test or options.parsed.package_only,
+                    suspend_display=live is False,
+                )
 
         env_list: list[str] = []
         stop_scheduling = False
@@ -427,6 +434,29 @@ def _do_queue_and_wait(  # ruff:ignore[too-many-arguments]  # public signature
                     _handle_one_run_done(result, spinner, state, live)
                 if final_run:
                     break
+
+
+def _worker_cpu_groups(options: Parsed, max_workers: int) -> deque[list[int]] | None:
+    if (size := getattr(options, "cpus_per_worker", None)) is None:
+        return None
+    if options.parallel == 0:
+        msg = "--cpus-per-worker requires parallel mode (-p)"
+        raise HandledError(msg)
+    if size < 1:
+        msg = "--cpus-per-worker must be a positive integer"
+        raise HandledError(msg)
+    if sys.platform != "linux" or not hasattr(os, "sched_getaffinity"):
+        raise HandledError(_AFFINITY_UNAVAILABLE)
+    try:
+        cpus = sorted(os.sched_getaffinity(0))
+    except OSError as exception:
+        msg = f"could not read CPU affinity: {exception}"
+        raise HandledError(msg) from exception
+    if size > len(cpus):
+        msg = f"--cpus-per-worker requests {size} CPUs, but only {len(cpus)} are available"
+        raise HandledError(msg)
+    workers = min(max_workers, len(cpus) // size)
+    return deque(cpus[start : start + size] for start in range(0, workers * size, size))
 
 
 def _ready_to_run_envs(state: State, to_run: list[str], completed: set[str]) -> Iterator[list[str]]:
@@ -470,6 +500,26 @@ def run_order(state: State, to_run: list[str]) -> tuple[list[str], dict[str, set
         msg = f"circular dependency detected between environments: {exception}"
         raise HandledError(msg) from exception
     return order, todo
+
+
+@contextmanager
+def _pin_worker(groups: deque[list[int]] | None) -> Generator[None, None, None]:
+    if groups is None:
+        yield
+        return
+    if not hasattr(os, "sched_setaffinity"):
+        raise HandledError(_AFFINITY_UNAVAILABLE)
+    cpus = groups.popleft()
+    try:
+        try:
+            # On Linux pid 0 pins only this pool thread. Its child processes inherit the mask across exec.
+            os.sched_setaffinity(0, cpus)
+        except OSError as exception:
+            msg = f"could not set CPU affinity: {exception}"
+            raise HandledError(msg) from exception
+        yield
+    finally:
+        groups.append(cpus)
 
 
 def _envs_to_queue(env_list: list[str], *, sequential_fail_fast: bool, interrupt: Event) -> list[str]:
@@ -540,7 +590,7 @@ def _handle_one_run_done(
     result: ToxEnvRunResult,
     spinner: _ToxSpinner,
     state: State,
-    live: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> None:
     success = result.code == Outcome.OK
     spinner.update_spinner(result, success)
@@ -691,7 +741,7 @@ def _warn_unused_config(state: State) -> None:
 
 
 def _print_unused(  # keeps the signature
-    is_colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    is_colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     section: str,
     unused: list[str],  # keeps the signature
 ) -> None:

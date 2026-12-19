@@ -59,7 +59,7 @@ else:
 
 def setup_report(  # keeps the signature
     verbosity: int,
-    is_colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+    is_colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
 ) -> ToxHandler:
     """Set up the logging of tox.
 
@@ -102,7 +102,7 @@ class ToxHandler(_STREAM_HANDLER_BASE):
     def __init__(  # keeps the signature
         self,
         level: int,
-        is_colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        is_colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         out_err: OutErr,  # keeps the signature
     ) -> None:
         self._local = _LogThreadLocal(out_err)
@@ -119,7 +119,7 @@ class ToxHandler(_STREAM_HANDLER_BASE):
 
     def _setup_level(  # keeps the signature
         self,
-        is_colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        is_colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         level: int,  # keeps the signature
     ) -> None:
         self.setLevel(level)
@@ -131,7 +131,7 @@ class ToxHandler(_STREAM_HANDLER_BASE):
     def _get_formatter(  # keeps the signature
         level: int,
         enabled_level: int,
-        is_colored: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        is_colored: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> logging.Formatter:
         color = ""
         if is_colored:
@@ -199,7 +199,7 @@ class ToxHandler(_STREAM_HANDLER_BASE):
     @contextmanager
     def suspend_out_err(  # keeps the signature
         self,
-        yes: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        yes: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         out_err: OutErr | None = None,  # keeps the signature
     ) -> Generator[OutErr, None, None]:
         """Suspend the output of the environment, or resume it, for the duration of the block.
@@ -318,7 +318,7 @@ class _LogThreadLocal(local):
     @contextmanager
     def suspend_out_err(  # keeps the signature
         self,
-        yes: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        yes: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         out_err: OutErr | None = None,  # keeps the signature
     ) -> Generator[OutErr, None, None]:
         previous_out, previous_err = self.out_err

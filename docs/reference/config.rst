@@ -152,7 +152,8 @@ Platform factors work in any environment without requiring the platform name in 
     to ``py312``, ``py313``, ``py314``. Open-ended ranges expand to the `supported CPython versions
     <https://devguide.python.org/versions/>`_ at the time of the tox release: ``py3{10-}`` expands up to the latest
     supported version, ``py3{-13}`` expands down to the oldest supported one. The compact forms ``py{310-}`` and
-    ``py{-313}`` select the same environments.
+    ``py{-313}`` select the same environments. Spaces around each range are ignored, so ``py3{ 12-14 }`` expands like
+    ``py3{12-14}``.
 
 **Generative section names** -- INI section headers can use the same curly-brace expansion:
 
@@ -2405,6 +2406,10 @@ tox rejects a wheel if a ``.dist-info`` metadata entry it reads declares more th
 Python virtual environment
 ==========================
 
+The ``system_site_packages``, ``always_copy`` and ``download`` settings can take their defaults from the environment
+variables listed below. If the selected variable contains an invalid boolean such as ``maybe``, tox warns and uses
+``False``. An explicit setting in your tox configuration takes precedence.
+
 .. conf::
     :keys: system_site_packages, sitepackages
     :default: False
@@ -2623,6 +2628,10 @@ Pip installer
     dependencies (defined with :ref:`deps`). Must contain the substitution key ``{packages}`` which will be replaced by
     the package(s) to install.  You should also accept ``{opts}`` -- it will contain index server options such as
     ``--pre`` (configured as ``pip_pre``).
+
+    In TOML, write ``{opts}`` and ``{packages}`` as separate list entries. They also work in lists included with
+    ``replace = "ref"`` or selected with ``replace = "if"``. Tox passes matching text from an environment
+    variable as a literal argument.
 
     .. note::
 
@@ -3699,6 +3708,9 @@ only one axis:
         { prefix = "3.", start = 10 },
         "lint",
     ]
+
+With both bounds set, tox counts from ``start`` to ``stop`` and includes both. For example, ``{ prefix = "py3", start =
+13, stop = 11 }`` generates ``py313``, ``py312``, ``py311`` in that order, just like ``py3{13-11}`` in INI.
 
 ``{ prefix = "3.", start = 10 }`` is equivalent to ``3.{10-}`` in INI. For compact names, use ``{ prefix = "py", start =
 310 }``, equivalent to ``py{310-}``.

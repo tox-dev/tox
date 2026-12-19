@@ -6,6 +6,38 @@
 
 .. towncrier release notes start
 
+.. _release-4-71-0:
+
+*********************
+ 4.71.0 (2026-12-18)
+*********************
+
+.. _release-4-71-0-added:
+
+Added
+-----
+
+- On Linux, use ``tox -p auto --cpus-per-worker 2`` to give each parallel worker two CPUs of its own. tox reuses CPU
+  groups as environments finish and limits concurrency to the number of groups available (:pr:`4783`) by
+  :user:`gaborbernat`. (:issue:`4780`)
+- TOML ranges can now count down. For example, ``{ prefix = "py3", start = 13, stop = 11 }`` generates ``py313``,
+  ``py312``, ``py311`` in that order (:pr:`4782`) by :user:`DheerajPiduru52` and :user:`gaborbernat`.
+
+.. _release-4-71-0-fixed:
+
+Fixed
+-----
+
+- Keep the ``{opts}`` and ``{packages}`` slots of a TOML ``install_command`` that is built from a ``ref`` with ``of`` or
+  from an ``if`` replacement, instead of passing them to the installer as literal arguments (:pr:`4781`) by
+  :user:`yunustopalogullari-sudo` and :user:`gaborbernat`.
+- Mask URL credentials, sensitive inline flags and secret environment variables in ``tox config`` output (:pr:`4776`) by
+  :user:`Eruditi` and :user:`gaborbernat`.
+- ``--force-dep`` now reaches the :ref:`deps` of an existing environment: tox recreates it when you add, change or drop
+  a forced requirement, instead of keeping the versions it installed before. If you drop ``--force-dep`` right after
+  upgrading from a version that did not record it, run with ``-r`` once (:pr:`4778`) by :user:`ynaamane` and
+  :user:`gaborbernat`.
+
 .. _release-4-70-0:
 
 *********************
