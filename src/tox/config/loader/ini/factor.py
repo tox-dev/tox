@@ -219,7 +219,7 @@ _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
         (?P<space> [^\S\n]* )
         (?P<src>                # outer capture group
             (?:
-                (?P<start> \d+ ) - (?P<end> \d+ ) # closed range: start-end
+                (?P<start> \d+ ) [^\S\n]* - [^\S\n]* (?P<end> \d+ ) # closed range: start-end
                 |
                 (?P<open_start> \d+ ) -  # right-open range: start-
             )
