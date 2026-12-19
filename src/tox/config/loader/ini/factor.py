@@ -146,7 +146,7 @@ def expand_ranges(value: str) -> str:
             expansion = ",".join(map(str, open_minor_range(stop=int(open_end))))
         else:  # a single number, leave untouched
             return match.group()
-        return f"{match['space']}{expansion}{delimiter}"
+        return f"{match['space']}{expansion}{match['trailing']}{delimiter}"
 
     return _EXPAND_RANGES_PATTERN.sub(_expand, value)
 
@@ -204,16 +204,19 @@ def check_range_substitutions(value: str, inline: list[tuple[int, int]]) -> None
     for match in _EXPAND_RANGES_PATTERN.finditer(value):
         if "-" not in match["src"]:
             continue
-        # An empty replacement at either boundary can expose an open range.
-        index = bisect_left(inline, match.start("src"), key=itemgetter(1))
-        if index < len(inline) and inline[index][0] <= match.end("src"):
+        # An empty replacement can expose a range even across spaces.
+        index = bisect_left(inline, match.start(), key=itemgetter(1))
+        if index < len(inline) and inline[index][0] <= match.end("trailing"):
             msg = "a substitution within an entry cannot form a numeric range"
             raise ValueError(msg)
 
 
 _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
-        (?<! [^,{}\n] ) (?P<space> \s* )  # a range starts an entry or follows a brace group
+        (?: (?<= [{,] )
+          | (?: ^ | (?<= [}\n] ) ) (?= [^\S\n]* \d )  # a leading dash here is a factor separator
+        )
+        (?P<space> [^\S\n]* )
         (?P<src>                # outer capture group
             (?:
                 (?P<start> \d+ ) - (?P<end> \d+ ) # closed range: start-end
@@ -221,11 +224,11 @@ _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
                 (?P<open_start> \d+ ) -  # right-open range: start-
             )
             |
-            (?<= [{,] ) - (?P<open_end> \d+ )  # left-open range: -end (preceded by { or ,)
+            - (?P<open_end> \d+ )
             |
             \d+                 # single number
         )
-        (?: , | \} )            # followed by comma or closing brace
+        (?P<trailing> [^\S\n]* ) (?: , | \} )
         """,
     flags=re.VERBOSE,
 )
