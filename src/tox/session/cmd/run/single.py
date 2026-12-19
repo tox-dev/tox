@@ -107,7 +107,7 @@ def _run_commands(  # keeps the signature
         try:
             chdir.mkdir(exist_ok=True, parents=True)
         except OSError as exception:
-            msg = f"cannot create change_dir {chdir}: {exception}"
+            msg = f"cannot create change_dir {chdir}: {exception.strerror}"
             raise HandledError(msg) from exception
         ignore_errors = tox_env.conf.get("ignore_errors", bool)
         retry_count = tox_env.conf.get("commands_retry", int)

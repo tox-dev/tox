@@ -981,20 +981,27 @@ def test_unexpected_run_error_reports_internal_error(tox_project: ToxProjectCrea
     assert "plugin failed" in outcome.out + outcome.err
 
 
-def test_change_dir_parent_is_a_file(tox_project: ToxProjectCreator) -> None:
-    ini = "[testenv]\npackage=skip\nchange_dir={toxinidir}/blocker/sub\ncommands=python --version"
+@pytest.mark.parametrize(
+    "directory",
+    [pytest.param("blocker", id="file"), pytest.param("blocker/sub", id="parent-is-file")],
+)
+def test_change_dir_blocked_by_file(tox_project: ToxProjectCreator, directory: str) -> None:
+    ini = f"[testenv]\npackage = skip\nchange_dir = {{tox_root}}/{directory}\ncommands = python --version"
     project = tox_project({"tox.ini": ini, "blocker": ""})
 
-    result = project.run("r")
+    outcome = project.run("r")
 
-    result.assert_failed(code=1)
-    assert "internal error" not in result.out + result.err
-    assert "Traceback" not in result.out + result.err
-    assert f"cannot create change_dir {project.path / 'blocker' / 'sub'}:" in result.out
+    outcome.assert_failed(code=1)
+    assert "internal error" not in outcome.out + outcome.err
+    assert "Traceback" not in outcome.out + outcome.err
+    path = project.path / directory
+    with pytest.raises(OSError, match="blocker") as error:
+        path.mkdir(parents=True, exist_ok=True)
+    assert f"cannot create change_dir {path}: {error.value.strerror}" in outcome.out
+    assert outcome.out.count(str(path)) == 1
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
-@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores directory permissions")
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="POSIX directory permissions")
 def test_change_dir_read_only_parent_does_not_stop_other_envs(tox_project: ToxProjectCreator) -> None:
     ini = dedent(
         """
@@ -1004,7 +1011,7 @@ def test_change_dir_read_only_parent_does_not_stop_other_envs(tox_project: ToxPr
         package = skip
         commands = python --version
         [testenv:a]
-        change_dir = {toxinidir}/ro/sub
+        change_dir = {tox_root}/ro/sub
         """
     )
     project = tox_project({"tox.ini": ini})
@@ -1012,14 +1019,16 @@ def test_change_dir_read_only_parent_does_not_stop_other_envs(tox_project: ToxPr
     read_only.mkdir()
     read_only.chmod(0o500)
     try:
-        result = project.run("r")
+        with pytest.raises(PermissionError) as error:
+            (read_only / "sub").mkdir()
+        outcome = project.run("r")
     finally:
         read_only.chmod(0o700)
 
-    result.assert_failed(code=1)
-    assert "internal error" not in result.out + result.err
-    assert f"cannot create change_dir {read_only / 'sub'}:" in result.out
-    assert "b: OK" in result.out
+    outcome.assert_failed(code=1)
+    assert "internal error" not in outcome.out + outcome.err
+    assert f"cannot create change_dir {read_only / 'sub'}: {error.value.strerror}" in outcome.out
+    assert "b: OK" in outcome.out
 
 
 def test_result_json_marks_skipped(tox_project: ToxProjectCreator) -> None:
