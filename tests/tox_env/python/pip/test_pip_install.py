@@ -215,6 +215,19 @@ def test_pip_install_command_substituted_dash(tox_project: ToxProjectCreator, mo
     assert installer.build_install_cmd(["packaging"]) == ["-", "--pre", "packaging", "tail"]
 
 
+def test_pip_install_command_ini_section_reference_keeps_slots(tox_project: ToxProjectCreator) -> None:
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "tox.ini": "[tox]\nskipsdist=true\n"
+        "[testenv:py{3,310}]\ninstall_command=echo {opts} {packages} tail\n"
+        "[testenv:ref3]\ninstall_command={[testenv:py3]install_command}\ndeps=packaging",
+    }).run("l")
+    outcome.assert_success()
+
+    installer = outcome.state.envs["ref3"].installer
+    assert isinstance(installer, Pip)
+    assert installer.build_install_cmd(["packaging"]) == ["echo", "packaging", "tail"]
+
+
 def test_pip_install_command_toml_template_reference_keeps_slots(tox_project: ToxProjectCreator) -> None:
     outcome: Final[ToxRunOutcome] = tox_project({
         "tox.toml": """

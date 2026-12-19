@@ -20,11 +20,12 @@ from re import Pattern
 from typing import TYPE_CHECKING, Final
 
 from tox.config.loader.api import apply_overrides_to_raw
-from tox.config.loader.replacer import ConfigDefault, HostText, RawText, ReplaceReference
+from tox.config.loader.replacer import ConfigDefault, HostText, RawText, ReplaceReference, quote_args
 from tox.config.loader.stringify import stringify_reference
 from tox.config.of_type import ConfigDynamicDefinition
 from tox.config.sets import EnvConfigSet
 from tox.config.source.ini_section import PKG_ENV_PREFIX, TEST_ENV_PREFIX
+from tox.config.types import InstallCommand, InstallCommandText, InstallPlaceholder
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
 
@@ -84,9 +85,18 @@ class ReplaceReferenceIni(ReplaceReference):
                     return self._section_proxy_value(src, key, conf_args)
                 if isinstance(src, EnvConfigSet) and key in {"set_env", "setenv"}:
                     return src.set_env_lines(conf_args.chain)
-                return stringify_reference(
-                    src.load(key, conf_args.chain), constant=src.is_constant(key), glob_pattern=conf_args.glob_pattern
-                )
+                loaded = src.load(key, conf_args.chain)
+                if self.command and key == "install_command" and isinstance(loaded, InstallCommand):
+                    # keep the {opts}/{packages} slots typed when an install command is referenced from another section
+                    return InstallCommandText(
+                        " ".join(
+                            InstallCommandText.encode_fragment(InstallPlaceholder(str(arg)))
+                            if str(arg) in InstallPlaceholder.VALUES
+                            else quote_args([str(arg)])
+                            for arg in loaded.args
+                        )
+                    )
+                return stringify_reference(loaded, constant=src.is_constant(key), glob_pattern=conf_args.glob_pattern)
             except KeyError:  # if fails, keep trying maybe another source can satisfy
                 pass
         raise KeyError(key)
