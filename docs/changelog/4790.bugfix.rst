@@ -1,0 +1,2 @@
+Preserve ``{opts}`` and ``{packages}`` when an INI environment references the ``install_command`` of a generated
+environment such as ``[testenv:py{3,310}]``.

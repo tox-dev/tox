@@ -114,6 +114,14 @@ def test_pip_install_empty_command_error(tox_project: ToxProjectCreator) -> None
         ),
         pytest.param(
             {
+                "tox.ini": "[testenv:py{3,310}]\ninstall_command=echo {opts} prefix={packages} {packages} tail\n"
+                "[testenv:py]\npip_pre=true\ninstall_command={[testenv:py3]install_command}"
+            },
+            [],
+            id="ini-generative-reference",
+        ),
+        pytest.param(
+            {
                 "tox.ini": "[base]\nslot={packages}\n[testenv]\npip_pre=true\n"
                 'install_command=echo {env:TOX_TEST_UNSET:{opts}} prefix={packages} "{[base]slot}" tail'
             },
@@ -184,6 +192,13 @@ def test_pip_install_command_escaped_braces_are_literal(tox_project: ToxProjectC
         ),
         pytest.param(
             {
+                "tox.ini": "[testenv:py{3,310}]\ninstall_command=echo {env:OPT} {opts} {env:PKG} {packages} tail\n"
+                "[testenv:py]\ninstall_command={[testenv:py3]install_command}"
+            },
+            id="ini-generative-reference",
+        ),
+        pytest.param(
+            {
                 "tox.toml": '[env.py]\ninstall_command=["echo", {replace="env", name="OPT"}, "{opts}", '
                 '{replace="env", name="PKG"}, "{packages}", "tail"]'
             },
@@ -203,12 +218,27 @@ def test_pip_install_command_env_literals(
     assert installer.build_install_cmd(["packaging"]) == ["echo", "{opts}", "{packages}", "packaging", "tail"]
 
 
-def test_pip_install_command_substituted_dash(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "ini",
+    [
+        pytest.param(
+            '[base]\ntemplate="{env:PROGRAM}" {opts} {packages} tail\n'
+            "[testenv]\npip_pre=true\ninstall_command={[base]template}",
+            id="raw",
+        ),
+        pytest.param(
+            '[testenv:py{3,310}]\ninstall_command="{env:PROGRAM}" {opts} {packages} tail\n'
+            "[testenv:{middle,other}]\ninstall_command={[testenv:py3]install_command}\n"
+            "[testenv:py]\npip_pre=true\ninstall_command={[testenv:middle]install_command}",
+            id="nested",
+        ),
+    ],
+)
+def test_pip_install_command_substituted_dash(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, ini: str
+) -> None:
     monkeypatch.setenv("PROGRAM", "-")
-    outcome = tox_project({
-        "tox.ini": '[base]\ntemplate="{env:PROGRAM}" {opts} {packages} tail\n'
-        "[testenv]\npip_pre=true\ninstall_command={[base]template}"
-    }).run("l")
+    outcome = tox_project({"tox.ini": ini}).run("l")
     outcome.assert_success()
     installer = outcome.state.envs["py"].installer
     assert isinstance(installer, Pip)
