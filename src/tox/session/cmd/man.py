@@ -30,7 +30,7 @@ def tox_add_option(parser: ToxParser) -> None:
     parser.add_command("man", [], "Set up tox man page for current shell", setup_man, inherit=frozenset({CORE}))
 
 
-def setup_man(state: State) -> int:  # ruff:ignore[unused-function-argument]  # interface signature
+def setup_man(state: State) -> int:  # ruff:ignore[unused-function-parameter]  # interface signature
     """Show where the tox man page is, and how to install it for the current shell.
 
     :param state: the state of the run

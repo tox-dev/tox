@@ -61,9 +61,9 @@ def register_env_select_flags(
     parser: ArgumentParser,
     default: CliEnv | None,
     # keeps the existing signature
-    multiple: bool = True,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+    multiple: bool = True,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
     # keeps the existing signature
-    group_only: bool = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+    group_only: bool = False,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
 ) -> argparse._ActionsContainer:
     """Register environment selection flags.
 
@@ -226,9 +226,9 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
 
 
 def _env_completer(
-    prefix: str,  # ruff:ignore[unused-function-argument]  # interface signature
-    action: Action,  # ruff:ignore[unused-function-argument]  # interface signature
-    parser: ArgumentParser,  # ruff:ignore[unused-function-argument]  # interface signature
+    prefix: str,  # ruff:ignore[unused-function-parameter]  # interface signature
+    action: Action,  # ruff:ignore[unused-function-parameter]  # interface signature
+    parser: ArgumentParser,  # ruff:ignore[unused-function-parameter]  # interface signature
     parsed_args: Namespace,
 ) -> list[str]:
     from tox.plugin.manager import MANAGER  # ruff:ignore[import-outside-top-level]  # circular import
@@ -616,7 +616,7 @@ class EnvSelector:
         start_defined = set(self._defined_envs_)
         try:
             run_env.package_env = self._build_pkg_env(pkg_name_type, name, env_name_to_active)
-        except Exception as exception:  # ruff:ignore[blind-except]  # failure must not stop run
+        except Exception as exception:  # ruff:ignore[catch-exception-or-base-exception]  # failure must not stop run
             # if it's not a run environment, wait to see if ends up being a packaging one -> rollback
             failed[name] = exception
             # only remove envs created during this attempt: pre-existing ones (e.g. a shared package
@@ -634,7 +634,7 @@ class EnvSelector:
                     del self._defined_envs_[env.name]  # pragma: no cover  # untested error path
                     for pkg_env in other_env_info.env.package_envs:  # pragma: no cover  # setup not built by tests
                         self._pkg_env_counter[pkg_env.name] -= 1  # pragma: no cover  # setup not built by tests
-        except Exception:  # ruff:ignore[blind-except]  # failure must not stop run
+        except Exception:  # ruff:ignore[catch-exception-or-base-exception]  # failure must not stop run
             assert self._defined_envs_[name].package_skip is not None  # ruff:ignore[assert]  # invariant, narrows type
 
     def _build_pkg_env(self, name_type: tuple[str, str], run_env_name: str, active: dict[str, bool]) -> PackageToxEnv:
@@ -671,7 +671,7 @@ class EnvSelector:
         packager: str,
         name: str,
         run_env_name: str,
-        is_active: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        is_active: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
     ) -> PackageToxEnv:
         assert self._defined_envs_ is not None  # ruff:ignore[assert]  # invariant, narrows type
         if name in set(self._state.conf.core.get("env_list", EnvList).envs):
@@ -859,7 +859,7 @@ class EnvSelector:
 
     def _mark_provision(  # keeps the signature
         self,
-        on: bool,  # ruff:ignore[boolean-type-hint-positional-argument]  # keeps the signature
+        on: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
         provision_tox_env: str,  # keeps the signature
     ) -> None:
         self._provision = on, provision_tox_env

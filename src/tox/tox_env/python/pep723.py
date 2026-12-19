@@ -87,7 +87,7 @@ class Pep723Mixin(Python, RunToxEnv):
 
         def default_commands(  # interface signature
             conf: Config,
-            env_name: str | None,  # ruff:ignore[unused-function-argument]  # interface signature
+            env_name: str | None,  # ruff:ignore[unused-function-parameter]  # interface signature
         ) -> list[Command]:
             if script := self.conf["script"]:
                 args = ["python", str(self.core.get("tox_root", Path) / script)]

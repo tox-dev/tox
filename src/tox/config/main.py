@@ -59,7 +59,7 @@ class Config:
 
     """
 
-    def __init__(  # ruff:ignore[too-many-arguments]  # <- no way around many args
+    def __init__(  # ruff:ignore[too-many-parameters]  # <- no way around many args
         self,
         config_source: Source,
         options: Parsed,
@@ -303,7 +303,7 @@ class Config:
         self,
         item: str,
         # keeps the existing signature
-        package: bool | None = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        package: bool | None = False,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
         loaders: Sequence[Loader[Any]]  # simplint: ignore[imprecise-annotation]  # loaders read raw values of any type
         | None = None,
     ) -> EnvConfigSet:

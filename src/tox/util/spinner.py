@@ -75,10 +75,10 @@ class Spinner:
     def __init__(
         self,
         # keeps the existing signature
-        enabled: bool = True,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        enabled: bool = True,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
         refresh_rate: float = 0.1,
         # keeps the existing signature
-        colored: bool = True,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+        colored: bool = True,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
         stream: IO[str] | None = None,
         total: int | None = None,
     ) -> None:

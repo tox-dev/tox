@@ -663,9 +663,9 @@ class Replacer:  # simplint: ignore[unexported-public-name] internal replacer
         replacement.conf_args = self.conf_args.copy(glob_pattern=True)
         return replacement
 
-    def _flatten_arg(  # ruff:ignore[no-self-use]  # override keeps self
+    def _flatten_arg(  # ruff:ignore[unused-self]  # override keeps self
         self,
-        value: MatchArg,  # ruff:ignore[unused-method-argument]  # override signature
+        value: MatchArg,  # ruff:ignore[unused-method-parameter]  # override signature
         replaced: Sequence[str],
     ) -> str:
         return HostText.from_parts(replaced)

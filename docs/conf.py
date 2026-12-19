@@ -147,14 +147,14 @@ def setup(app: Sphinx) -> None:
     inject_into_ssl()
 
 
-def process_signature(  # ruff:ignore[too-many-arguments]  # public signature
-    app: Sphinx,  # ruff:ignore[unused-function-argument]  # interface signature
+def process_signature(  # ruff:ignore[too-many-parameters]  # public signature
+    app: Sphinx,  # ruff:ignore[unused-function-parameter]  # interface signature
     objtype: str,
-    name: str,  # ruff:ignore[unused-function-argument]  # interface signature
-    obj: Any,  # ruff:ignore[unused-function-argument]  # interface signature
+    name: str,  # ruff:ignore[unused-function-parameter]  # interface signature
+    obj: Any,  # ruff:ignore[unused-function-parameter]  # interface signature
     options: Options,
-    args: str | None,  # ruff:ignore[unused-function-argument]  # interface signature
-    retann: str | None,  # ruff:ignore[unused-function-argument]  # interface signature
+    args: str | None,  # ruff:ignore[unused-function-parameter]  # interface signature
+    retann: str | None,  # ruff:ignore[unused-function-parameter]  # interface signature
 ) -> tuple[None, None] | None:
     # skip-member is not checked for class level docs, so disable via signature processing
     if objtype == "class" and (exclude := options.get("exclude-members")) and "__init__" in exclude:

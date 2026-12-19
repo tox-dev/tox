@@ -133,7 +133,7 @@ class PackageToxEnv(ToxEnv, ABC):
         raise NotImplementedError
 
     # base hook, subclasses override it
-    def register_run_env(self, run_env: RunToxEnv) -> Generator[tuple[str, str], PackageToxEnv, None]:  # ruff:ignore[unused-method-argument, no-self-use]
+    def register_run_env(self, run_env: RunToxEnv) -> Generator[tuple[str, str], PackageToxEnv, None]:  # ruff:ignore[unused-method-parameter, unused-self]
         """Register a run environment that uses the packages of this environment.
 
         :param run_env: the run environment

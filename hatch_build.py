@@ -11,8 +11,8 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 class CustomBuildHook(BuildHookInterface):
     def initialize(  # override signature
         self,
-        version: str,  # ruff:ignore[unused-method-argument]  # override signature
-        build_data: dict[str, Any],  # ruff:ignore[unused-method-argument]  # override signature  # simplint: ignore[imprecise-annotation]  # hatchling passes build data of any shape
+        version: str,  # ruff:ignore[unused-method-parameter]  # override signature
+        build_data: dict[str, Any],  # ruff:ignore[unused-method-parameter]  # override signature  # simplint: ignore[imprecise-annotation]  # hatchling passes build data of any shape
     ) -> None:
         if self.target_name == "wheel":
             root = Path(self.root)

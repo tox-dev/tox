@@ -74,7 +74,7 @@ class EnvironmentDirectoryPattern(str):  # ruff:ignore[subclass-builtin]  # exec
 class ExecuteRequest:
     """Defines a commands execution request."""
 
-    def __init__(  # ruff:ignore[too-many-arguments]  # public signature
+    def __init__(  # ruff:ignore[too-many-parameters]  # public signature
         self,
         cmd: Sequence[str | Path],
         cwd: Path,

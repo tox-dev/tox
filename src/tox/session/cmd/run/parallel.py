@@ -73,7 +73,7 @@ def parallel_flags(
     our: ArgumentParser,
     default_parallel: int | str,
     # keeps the existing signature
-    no_args: bool = False,  # ruff:ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+    no_args: bool = False,  # ruff:ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
 ) -> None:
     """Add the flags that control how many environments run in parallel.
 

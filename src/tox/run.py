@@ -38,7 +38,7 @@ def run(args: Sequence[str] | None = None) -> None:
             result = main(sys.argv[1:] if args is None else args)
     except Exception as exception:
         if isinstance(exception, HandledError):
-            logging.error(  # ruff:ignore[error-instead-of-exception]  # expected error log
+            logging.error(  # ruff:ignore[logging-error-instead-of-exception]  # expected error log
                 "%s| %s", type(exception).__name__, exception
             )
             result = -2

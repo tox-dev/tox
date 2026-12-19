@@ -54,7 +54,7 @@ def test_external_runner_cli_choice(tox_project: ToxProjectCreator, mocker: Mock
 
     def fake_load_entrypoints(  # interface signature
         self: pluggy.PluginManager,
-        name: str,  # ruff:ignore[unused-function-argument]  # interface signature
+        name: str,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> None:
         self.register(ExternalPlugin(), name="external_plugin")
 
@@ -188,7 +188,7 @@ def test_plugin_can_set_core_conf(
     @impl
     def tox_add_core_config(  # interface signature
         core_conf: CoreConfigSet,
-        state: State,  # ruff:ignore[unused-function-argument]  # interface signature
+        state: State,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> None:
         core_conf.loaders.insert(0, MemoryLoader(**{dir_name: tmp_path}))
 
@@ -255,7 +255,7 @@ def test_plugin_can_read_ini_alias_before_runner_registration(
 def test_plugin_can_read_env_list(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     @impl
     def tox_add_core_config(  # interface signature
-        core_conf: CoreConfigSet,  # ruff:ignore[unused-function-argument]  # interface signature
+        core_conf: CoreConfigSet,  # ruff:ignore[unused-function-parameter]  # interface signature
         state: State,  # interface signature
     ) -> None:
         logging.warning("All envs: %s", ", ".join(state.envs.iter(only_active=False)))
@@ -279,7 +279,7 @@ def test_plugin_can_read_env_list(tox_project: ToxProjectCreator, mocker: Mocker
 def test_plugin_can_read_sections(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     @impl
     def tox_add_core_config(  # interface signature
-        core_conf: CoreConfigSet,  # ruff:ignore[unused-function-argument]  # interface signature
+        core_conf: CoreConfigSet,  # ruff:ignore[unused-function-parameter]  # interface signature
         state: State,  # interface signature
     ) -> None:
         logging.warning("Sections: %s", ", ".join(i.key for i in state.conf.sections()))
@@ -301,7 +301,7 @@ def test_plugin_injects_invalid_python_run(tox_project: ToxProjectCreator, mocke
     @impl
     def tox_add_env_config(  # interface signature
         env_conf: EnvConfigSet,
-        state: State,  # ruff:ignore[unused-function-argument]  # interface signature
+        state: State,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> None:
         env_conf.loaders.insert(0, MemoryLoader(deps=[1]))
         with pytest.raises(HandledError, match=r"failed to load py\.deps: deps expected"):
@@ -319,7 +319,7 @@ def test_plugin_extend_pass_env(
     @impl
     def tox_add_env_config(  # interface signature
         env_conf: EnvConfigSet,
-        state: State,  # ruff:ignore[unused-function-argument]  # interface signature
+        state: State,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> None:
         env_conf["pass_env"].append("MAGIC_*")
 
@@ -346,7 +346,7 @@ def test_plugin_extend_set_env(tox_project: ToxProjectCreator, mocker: MockerFix
     @impl
     def tox_add_env_config(  # interface signature
         env_conf: EnvConfigSet,
-        state: State,  # ruff:ignore[unused-function-argument]  # interface signature
+        state: State,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> None:
         env_conf["set_env"].update({"MAGI_CAL": "magi_cal"})
 
@@ -387,8 +387,8 @@ def test_plugin_config_frozen_past_add_env(tox_project: ToxProjectCreator, mocke
     @impl
     def tox_after_run_commands(  # interface signature
         tox_env: ToxEnv,
-        exit_code: int,  # ruff:ignore[unused-function-argument]  # interface signature
-        outcomes: list[Outcome],  # ruff:ignore[unused-function-argument]  # interface signature
+        exit_code: int,  # ruff:ignore[unused-function-parameter]  # interface signature
+        outcomes: list[Outcome],  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> None:
         _cannot_extend_config(tox_env.conf)
         _cannot_extend_config(tox_env.core)
@@ -420,7 +420,7 @@ def test_disable_external_plugins(
         @staticmethod
         @impl
         def tox_add_option(  # interface signature
-            parser: ToxParser,  # ruff:ignore[unused-static-method-argument]  # interface signature
+            parser: ToxParser,  # ruff:ignore[unused-static-method-parameter]  # interface signature
         ) -> None:
             logging.warning("dummy plugin A called")
 
@@ -428,13 +428,13 @@ def test_disable_external_plugins(
         @staticmethod
         @impl
         def tox_add_option(  # interface signature
-            parser: ToxParser,  # ruff:ignore[unused-static-method-argument]  # interface signature
+            parser: ToxParser,  # ruff:ignore[unused-static-method-parameter]  # interface signature
         ) -> None:
             logging.warning("dummy plugin B called")
 
     def fake_load_entrypoints(  # interface signature
         self: pluggy.PluginManager,
-        name: str,  # ruff:ignore[unused-function-argument]  # interface signature
+        name: str,  # ruff:ignore[unused-function-parameter]  # interface signature
     ) -> None:
         self.register(DummyPluginA(), name="dummy_plugin_a")
         self.register(DummyPluginB(), name="dummy_plugin_b")
