@@ -256,6 +256,16 @@ def test_factor_config_no_env_list_creates_env(tox_ini_conf: ToxIniCreator) -> N
             "{py-1-3,x}",
             id="range after a factor separator inside braces is not a range",
         ),
+        pytest.param(
+            "py3{12 - 14}",
+            "py3{12,13,14}",
+            id="spaces around the range dash are ignored",
+        ),
+        pytest.param(
+            "py3{ 12 - 14 }",
+            "py3{ 12,13,14 }",
+            id="spaces around the range and its dash are ignored",
+        ),
     ],
 )
 def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
@@ -420,6 +430,11 @@ def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
             "py3{10-11, 13-14}",
             ["py310", "py311", "py313", "py314"],
             id="Expand a range that follows a comma and whitespace",
+        ),
+        pytest.param(
+            "py3{10 - 12}",
+            ["py310", "py311", "py312"],
+            id="Expand a range whose dash has spaces around it",
         ),
     ],
 )
