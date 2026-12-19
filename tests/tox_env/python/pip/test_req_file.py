@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import sys
 from argparse import Namespace
@@ -570,13 +571,21 @@ def test_deps_quoted_path_with_space(tmp_path: Path, option: str) -> None:
     assert PythonDeps(f'{option} "a b/req.txt"', tmp_path).as_root_args == [option, "a b/req.txt"]
 
 
-@_BACKSLASH_ESCAPE
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        pytest.param("--editable=. ; python_version<'3.12'", ["-e", ". ; python_version<3.12"], id="editable-marker"),
-        pytest.param("--editable=./my project", ["-e", "./my project"], id="editable-long"),
-        pytest.param("-e=./my project", ["-e", "./my project"], id="editable-short"),
+        pytest.param("--editable=. ; python_version<'3.12'", ["-e", ". ; python_version<'3.12'"], id="editable-marker"),
+        pytest.param('-r="my req.txt"', ["-r", "my req.txt"], id="quoted-short"),
+        pytest.param('--find-links="build - wheels"', ["-f", "build - wheels"], id="quoted-dash"),
+        pytest.param(
+            r"--requirement=my\ dir/my req.txt",
+            ["-r", r"my\ dir/my req.txt" if sys.platform == "win32" else "my dir/my req.txt"],
+            id="mixed-escapes",
+        ),
+        pytest.param("--requirement=my req.txt # note", ["-r", "my req.txt"], id="comment"),
+        pytest.param("--find-links=wheels -r my.txt", ["-r", "my.txt", "-f", "wheels"], id="next-option"),
+        pytest.param("--editable=./my project", ["-e", f".{os.sep}my project"], id="editable-long"),
+        pytest.param("-e=./my project", ["-e", f".{os.sep}my project"], id="editable-short"),
         pytest.param("--find-links=./my wheels\npytest", ["pytest", "-f", "./my wheels"], id="find-links"),
         pytest.param("--requirement=my req.txt", ["-r", "my req.txt"], id="requirement-long"),
         pytest.param("-r=my req.txt", ["-r", "my req.txt"], id="requirement-short"),
