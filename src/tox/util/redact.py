@@ -101,8 +101,15 @@ def redact_argv(argv: Sequence[str]) -> list[str]:
 
     """
     result: list[str] = []
+    mask_next: bool = False
     for token in argv:
         redacted_token: str = _redact_url_userinfo(token)
+        # A bare flag such as ``--token`` takes the next argument as its value, unless that argument is another flag.
+        mask_this: bool = mask_next and not token.startswith("-")
+        mask_next = _is_bare_secret_flag(token)
+        if mask_this:
+            result.append("*" * len(redacted_token))
+            continue
         # The URL mask keeps the length but can cover a flag name, so look for the flag before and after masking.
         # A fused token has no reliable flag-value boundary, so the mask runs from the first secret flag to the end.
         mask_from: int = min(
@@ -115,6 +122,19 @@ def redact_argv(argv: Sequence[str]) -> list[str]:
         )
         result.append(f"{redacted_token[:mask_from]}{'*' * (len(redacted_token) - mask_from)}")
     return result
+
+
+def _is_bare_secret_flag(token: str) -> bool:
+    """Check whether ``token`` is a secret flag whose value is the following argument.
+
+    :param token: one command line argument
+
+    :returns: whether the next argument holds this flag's value
+
+    """
+    if not token.startswith("-") or "=" in token:
+        return False
+    return bool(_SECRET_ENV_VAR_REGEX.match(token))
 
 
 def _redact_url_userinfo(token: str) -> str:
