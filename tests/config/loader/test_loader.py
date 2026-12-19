@@ -141,10 +141,12 @@ def test_tox_override_space_after_separator(tox_project: ToxProjectCreator, monk
         pytest.param("ns.k+=blue", "red", "red\nblue", id="str-append"),
         pytest.param("ns.k=a=1", {"b": "2"}, {"a": "1"}, id="dict-replace"),
         pytest.param("ns.k+=a=1", {"b": "2"}, {"b": "2", "a": "1"}, id="dict-append"),
+        pytest.param("ns.k=true", False, True, id="bool-true"),
+        pytest.param("ns.k=off", True, False, id="bool-false"),
     ],
 )
 def test_apply_overrides_to_raw(
-    override: str, raw: list[str] | dict[str, str] | str, expected: list[str] | dict[str, str] | str
+    override: str, raw: list[str] | dict[str, str] | str | bool, expected: list[str] | dict[str, str] | str | bool
 ) -> None:
     assert apply_overrides_to_raw([Override(override)], "k", raw) == expected
 
