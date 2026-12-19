@@ -81,6 +81,10 @@ def redact_value(name: str, value: str) -> str:
     return value
 
 
+# Capture each run of spaces so it survives redaction without creating empty arguments between words.
+_SPACES: Final[re.Pattern[str]] = re.compile(r"( +)")
+
+
 def redact_text(text: str) -> str:
     """Redact the secrets in free text, such as an error message that quotes a configuration value.
 
@@ -89,7 +93,9 @@ def redact_text(text: str) -> str:
     :returns: the text with each space-separated word redacted as :func:`redact_argv` redacts an argument
 
     """
-    return " ".join(redact_argv(text.split(" ")))
+    parts: list[str] = _SPACES.split(text)
+    parts[::2] = redact_argv(parts[::2])
+    return "".join(parts)
 
 
 def redact_argv(argv: Sequence[str]) -> list[str]:
@@ -103,13 +109,12 @@ def redact_argv(argv: Sequence[str]) -> list[str]:
     result: list[str] = []
     mask_next: bool = False
     for token in argv:
-        redacted_token: str = _redact_url_userinfo(token)
-        # A bare flag such as ``--token`` takes the next argument as its value, unless that argument is another flag.
-        mask_this: bool = mask_next and not token.startswith("-")
-        mask_next = _is_bare_secret_flag(token)
-        if mask_this:
-            result.append("*" * len(redacted_token))
+        if mask_next and not token.startswith("-"):
+            result.append("*" * len(token))
+            mask_next = False
             continue
+        mask_next = token.startswith("-") and "=" not in token and bool(_SECRET_ENV_VAR_REGEX.match(token))
+        redacted_token: str = _redact_url_userinfo(token)
         # The URL mask keeps the length but can cover a flag name, so look for the flag before and after masking.
         # A fused token has no reliable flag-value boundary, so the mask runs from the first secret flag to the end.
         mask_from: int = min(
@@ -122,19 +127,6 @@ def redact_argv(argv: Sequence[str]) -> list[str]:
         )
         result.append(f"{redacted_token[:mask_from]}{'*' * (len(redacted_token) - mask_from)}")
     return result
-
-
-def _is_bare_secret_flag(token: str) -> bool:
-    """Check whether ``token`` is a secret flag whose value is the following argument.
-
-    :param token: one command line argument
-
-    :returns: whether the next argument holds this flag's value
-
-    """
-    if not token.startswith("-") or "=" in token:
-        return False
-    return bool(_SECRET_ENV_VAR_REGEX.match(token))
 
 
 def _redact_url_userinfo(token: str) -> str:
