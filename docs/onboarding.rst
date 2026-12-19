@@ -812,8 +812,8 @@ root logger and provides:
 - **Colored formatters** where Error = red, Warning = cyan, Info = white.
 - **Per-environment context** where ``with_context(name)`` sets the current env name for the log prefix
   (magenta-coloured).
-- **Command-echo pattern** where messages matching ``"%s%s> %s"`` get special color treatment (magenta env name, green
-  ``>``, reset for command text).
+- **Command-echo pattern** where messages matching ``"%s%s> %s"`` get special color treatment (normal intensity for the
+  second argument, dimmed ``>``, reset for command text).
 
 Journal system
 --------------
