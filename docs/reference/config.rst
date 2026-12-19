@@ -2180,6 +2180,10 @@ Python run
     - a `constraint file <https://pip.pypa.io/en/stable/user_guide/#constraints-files>`_ when the value starts with
       ``-c`` (followed by a file path or URL).
 
+    You can use ``=`` before a path with spaces, as in ``--requirement=my req.txt``. Quote the path if it contains
+    a space followed by a dash, as in ``--find-links="build - wheels"``. Also quote paths with spaces after the first
+    option on a line, as in ``--find-links=wheels --requirement="my req.txt"``.
+
     In ``deps``, a relative ``--find-links`` path starts at :ref:`tox_root`, including when the same line contains
     ``-r`` or ``-c``. For example, ``--find-links "wheels" -r requirements/test.txt`` uses ``{tox_root}/wheels``.
 

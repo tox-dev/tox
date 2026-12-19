@@ -28,6 +28,14 @@ from .req.file import (
     unprotect_env_variables,
 )
 
+_OPTION_END: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?<! [\\\s] )  # Only start at the first unescaped space to avoid rescanning long runs.
+    \s+
+    (?= [#-] )    # Leave comments and subsequent options for the requirements parser.
+    """,
+    re.VERBOSE,
+)
 _UNESCAPED_SPACE_RE: Final[re.Pattern[str]] = re.compile(
     r"""
     (?<! \\ )   # not preceded by backslash
@@ -102,6 +110,21 @@ class _PythonRequirementsFile(RequirementsFile):
         )
         if arg_match is not None:
             line = f"{arg_match} {line[len(arg_match) :]}"
+        option, separator, value = line.partition("=")
+        if separator and option in _ONE_ARG_ESCAPE:
+            # The requirements reader splits -rfile after -r, leaving a leading equals sign in the filename.
+            prefix = "-r " if option == "-r" else f"{option}="
+            if value[:1] in {"'", '"'}:
+                return f"{prefix}{value}"
+            boundary = _OPTION_END.search(value)
+            end = boundary.start() if boundary else len(value)
+            operand = value[:end]
+            if _UNESCAPED_SPACE_RE.search(operand):
+                # On Windows a backslash before a space can end a directory name.
+                if sys.platform != "win32":
+                    operand = operand.replace(r"\ ", " ")
+                operand = shlex.quote(operand)
+            return f"{prefix}{operand}{value[end:]}"
         escape_match = next(
             (e for e in _ONE_ARG_ESCAPE if line.startswith(e) and len(line) > len(e) and line[len(e)].isspace()), None
         )
