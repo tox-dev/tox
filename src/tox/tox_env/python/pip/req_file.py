@@ -103,12 +103,19 @@ class _PythonRequirementsFile(RequirementsFile):
         if arg_match is not None:
             line = f"{arg_match} {line[len(arg_match) :]}"
         escape_match = next(
-            (e for e in _ONE_ARG_ESCAPE if line.startswith(e) and len(line) > len(e) and line[len(e)].isspace()), None
+            (
+                e
+                for e in _ONE_ARG_ESCAPE
+                if line.startswith(e) and len(line) > len(e) and (line[len(e)].isspace() or line[len(e)] == "=")
+            ),
+            None,
         )
         # a quoted value already keeps its spaces, escaping inside the quotes would add literal backslashes
         if escape_match is not None and (value := line[len(escape_match) + 1 :]).lstrip()[:1] not in {"'", '"'}:
             escaped = _UNESCAPED_SPACE_RE.sub(r"\\\1", value)
-            line = f"{line[: len(escape_match)]} {escaped}"
+            # the requirement parser does not take "=" after a short option, so write those with a space
+            separator = "=" if line[len(escape_match)] == "=" and escape_match.startswith("--") else " "
+            line = f"{escape_match}{separator}{escaped}"
         return line
 
     @classmethod
