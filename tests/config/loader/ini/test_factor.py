@@ -214,6 +214,8 @@ def test_factor_config_no_env_list_creates_env(tox_ini_conf: ToxIniCreator) -> N
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
+        pytest.param(" -13,lint", " -13,lint", id="no left-open range at the start of a line"),
+        pytest.param("{py,db}-13,lint", "{py,db}-13,lint", id="factor separator after a brace group"),
         pytest.param("c++17-2, 3-4,lint", "c++17-2, 3,4,lint", id="literal-and-range"),
         pytest.param("test 3-4,lint", "test 3-4,lint", id="number-after-space"),
         pytest.param("x2-4y-{2-4}", "x2-4y-{2,3,4}", id="literal range text before an identical braced range"),
@@ -368,6 +370,17 @@ def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
         ),
         pytest.param("db{105-}", ["db105"], id="non-python-start"),
         pytest.param("db{-105}", [f"db{v}" for v in range(LATEST_PYTHON_MINOR_MIN, 106)], id="non-python-stop"),
+        pytest.param("py3{ 13-11 , 15 }", ["py313", "py312", "py311", "py315"], id="spaces around a closed range"),
+        pytest.param(
+            "py3{ -13 , 16 }",
+            [f"py3{v}" for v in range(LATEST_PYTHON_MINOR_MIN, 14)] + ["py316"],
+            id="spaces around a left-open range",
+        ),
+        pytest.param(
+            "py3{10, 14- }",
+            ["py310", *(f"py3{v}" for v in range(14, LATEST_PYTHON_MINOR_MAX + 1))],
+            id="spaces around a right-open range",
+        ),
         pytest.param("foo{a-}", ["fooa-"], id="Don't expand right-open range"),
         pytest.param("foo{-a}", ["foo-a"], id="Don't expand left-open range"),
         pytest.param("foo{a-11}", ["fooa-11"], id="Don't expand alpha-umerical range"),

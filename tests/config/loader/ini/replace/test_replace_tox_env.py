@@ -574,6 +574,7 @@ def test_replace_within_env_list_entry_cannot_add_environment(
         pytest.param("16-{env:DB}, lint", "17", id="end"),
         pytest.param("16-{env:DB}, lint", "", id="open-end"),
         pytest.param("unit-{mysql,{env:DB}-16}", "17", id="group"),
+        pytest.param("unit-{mysql, {env:DB}-16 }", "17", id="group-with-spaces"),
         pytest.param("{py,docs}{env:DB}, lint", "1-2", id="after-group"),
         pytest.param("{env:MISSING:{env:DB}}-16, lint", "17", id="default"),
         pytest.param("{[base]db}-16, lint", "17", id="reference"),
