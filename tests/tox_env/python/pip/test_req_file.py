@@ -572,6 +572,27 @@ def test_deps_quoted_path_with_space(tmp_path: Path, option: str) -> None:
 
 @_BACKSLASH_ESCAPE
 @pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param("--editable=. ; python_version<'3.12'", ["-e", ". ; python_version<3.12"], id="editable-marker"),
+        pytest.param("--editable=./my project", ["-e", "./my project"], id="editable-long"),
+        pytest.param("-e=./my project", ["-e", "./my project"], id="editable-short"),
+        pytest.param("--find-links=./my wheels\npytest", ["pytest", "-f", "./my wheels"], id="find-links"),
+        pytest.param("--requirement=my req.txt", ["-r", "my req.txt"], id="requirement-long"),
+        pytest.param("-r=my req.txt", ["-r", "my req.txt"], id="requirement-short"),
+        pytest.param(
+            "--constraint=my constraints.txt\npytest", ["pytest", "-c", "my constraints.txt"], id="constraint"
+        ),
+    ],
+)
+def test_deps_option_equals_operand_with_space(tmp_path: Path, raw: str, expected: list[str]) -> None:
+    (tmp_path / "my req.txt").write_text("pkg")
+    (tmp_path / "my constraints.txt").write_text("pkg==1")
+    assert PythonDeps(raw, tmp_path).as_root_args == expected
+
+
+@_BACKSLASH_ESCAPE
+@pytest.mark.parametrize(
     "reference",
     [pytest.param("{deps}", id="local"), pytest.param("{[testenv:inherits]deps}", id="inherited")],
 )
