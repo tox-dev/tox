@@ -6,6 +6,29 @@
 
 .. towncrier release notes start
 
+.. _release-4-71-1:
+
+*********************
+ 4.71.1 (2026-12-19)
+*********************
+
+.. _release-4-71-1-fixed:
+
+Fixed
+-----
+
+- Preserve ``{opts}`` and ``{packages}`` when an INI environment references the ``install_command`` of a generated
+  environment such as ``[testenv:py{3,310}]`` (:pr:`4791`) by :user:`gaborbernat`. (:issue:`4790`)
+- Accept paths with spaces in ``deps`` options such as ``--requirement=my req.txt`` and ``--find-links=local wheels``
+  (:pr:`4789`) by :user:`vinod-codes`.
+- Expand INI environment ranges with surrounding whitespace, such as ``py3{ 12-14 }`` and ``py3{ -13, 15 }``
+  (:pr:`4785`) by :user:`lvuping` and :user:`gaborbernat`.
+- Expand closed INI ranges with spaces on either side of the dash. For example, ``py3{10 - 12}`` now selects ``py310``,
+  ``py311`` and ``py312`` (:pr:`4786`) by :user:`Eruditi`.
+- Report the path and operating system error when tox cannot create ``change_dir`` for test commands. The environment
+  now fails with exit code 1 instead of printing an internal error and exiting with code 2 (:pr:`4787`) by
+  :user:`vinilpolepalli`.
+
 .. _release-4-71-0:
 
 *********************
