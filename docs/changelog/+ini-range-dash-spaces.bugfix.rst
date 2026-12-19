@@ -1,2 +1,2 @@
-Expand INI environment ranges whose dash has spaces around it, such as ``py3{10 - 12}``, instead of keeping them as a
-single environment name.
+Expand closed INI ranges with spaces on either side of the dash. For example, ``py3{10 - 12}`` now selects ``py310``,
+``py311`` and ``py312``.
