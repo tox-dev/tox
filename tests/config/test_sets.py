@@ -13,6 +13,7 @@ from tox.config.loader.memory import MemoryLoader
 from tox.config.main import Config
 from tox.config.sets import ConfigSet, EnvConfigSet
 from tox.config.source.api import Section
+from tox.config.types import Command
 from tox.report import HandledError
 from tox.util.typing_compat import override
 
@@ -45,6 +46,13 @@ def test_config_path(conf_builder: ConfBuilder) -> None:
     config_set.add_config(keys="path", of_type=Path, default=Path(), desc="path")
     path_materialize = config_set["path"]
     assert path_materialize == Path("path")
+
+
+def test_constant_install_command_reference(tox_ini_conf: ToxIniCreator) -> None:
+    env = tox_ini_conf("[testenv:py]").get_env("py")
+    command = Command(["custom-installer"])
+    env.add_constant(keys="install_command", value=command, desc="custom installer")
+    assert env.configured_install_command([]) == command
 
 
 def test_package_root_discovery_leaves_core_cache_empty(tox_ini_conf: ToxIniCreator) -> None:
