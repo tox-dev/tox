@@ -39,14 +39,6 @@ Executor = Callable[[ExecuteRequest, ContentHandler, ContentHandler], int]
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
 
 
-def _validate_timeout(key: str, value: float) -> float:
-    # a NaN timeout waits for the process to exit on its own, so tox would never escalate to the next signal
-    if not value >= 0:
-        msg = f"{key} must be 0 or more, got {value}"
-        raise Fail(msg)
-    return value
-
-
 class ExecuteOptions:
     """The options that control how a command execution is stopped and whether its output is captured.
 
@@ -56,7 +48,7 @@ class ExecuteOptions:
 
     def __init__(self, env: ToxEnv) -> None:
         self._env = env
-        # Load the timeouts now, so an invalid one fails before the command runs instead of on interrupt.
+        # Otherwise tox first reads these settings on interrupt.
         _ = (self.suicide_timeout, self.interrupt_timeout, self.terminate_timeout)
 
     @property
@@ -91,22 +83,30 @@ class ExecuteOptions:
             desc="timeout to allow process to exit before sending SIGINT",
             of_type=float,
             default=0.0,
-            post_process=partial(_validate_timeout, "suicide_timeout"),
+            post_process=partial(cls._validate_timeout, "suicide_timeout"),
         )
         env.conf.add_config(
             keys=["interrupt_timeout"],
             desc="timeout before sending SIGTERM after SIGINT",
             of_type=float,
             default=0.3,
-            post_process=partial(_validate_timeout, "interrupt_timeout"),
+            post_process=partial(cls._validate_timeout, "interrupt_timeout"),
         )
         env.conf.add_config(
             keys=["terminate_timeout"],
             desc="timeout before sending SIGKILL after SIGTERM",
             of_type=float,
             default=0.2,
-            post_process=partial(_validate_timeout, "terminate_timeout"),
+            post_process=partial(cls._validate_timeout, "terminate_timeout"),
         )
+
+    @staticmethod
+    def _validate_timeout(key: str, value: float) -> float:
+        # A comparison with < 0 would let NaN through.
+        if not value >= 0:
+            msg = f"{key} must be 0 or more, got {value}"
+            raise Fail(msg)
+        return value
 
 
 class ExecuteStatus(ABC):

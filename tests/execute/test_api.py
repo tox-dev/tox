@@ -22,10 +22,10 @@ def test_timeout_must_be_zero_or_more(tox_project: ToxProjectCreator, key: str, 
 [env_run_base]
 package = "skip"
 {key} = {value}
-commands = [["python", "-c", "print('marker-ran')"]]
+commands = [["python", "-c", "from pathlib import Path; Path('ran').touch()"]]
 """
     })
     result = proj.run("r", "-e", "py")
     result.assert_failed()
     assert f"{key} must be 0 or more, got {float(value)}" in result.out
-    assert "\nmarker-ran\n" not in result.out
+    assert not (proj.path / "ran").exists()
