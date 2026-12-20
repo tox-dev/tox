@@ -558,10 +558,10 @@ Source discovery
 The `discover_source() <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/discover.py>`_ function searches
 for configuration in this order:
 
-1. With ``--conf``, tox reads the specified file or searches only the specified directory. For a file with a name
-   other than those below, tox reads TOML if the name ends in ``.toml`` and INI otherwise.
-2. Without ``--conf``, tox starts in the current directory and walks up the directory tree. In each directory, it
-   uses the first matching configuration in this order:
+1. With ``--conf``, tox reads the specified file or searches only the specified directory. For a file with a name other
+   than those below, tox reads TOML if the name ends in ``.toml`` and INI otherwise.
+2. Without ``--conf``, tox starts in the current directory and walks up the directory tree. In each directory, it uses
+   the first matching configuration in this order:
 
    - ``tox.ini`` which uses `ToxIni <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/tox_ini.py>`_.
    - ``setup.cfg`` (with ``[tox:tox]``) which uses `SetupCfg
