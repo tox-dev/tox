@@ -158,8 +158,12 @@ class Pylock:
             env["extras"] = self.extras
         if groups:
             env["dependency_groups"] = groups
-        if pkg.marker is not None and not pkg.marker.evaluate(env, context="lock_file"):
-            return False
+        try:
+            if pkg.marker is not None and not pkg.marker.evaluate(env, context="lock_file"):
+                return False
+        except (KeyError, UndefinedComparison) as exc:
+            msg = f"invalid pylock file {self.path}: package {pkg.name!r} marker: {redact_argv([str(exc)])[0]}"
+            raise Fail(msg) from exc
         if pkg.requires_python is not None:
             return pkg.requires_python.contains(self._target_python_version(), prereleases=True)
         return True
