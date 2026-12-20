@@ -12,6 +12,7 @@ __lazy_modules__ = [
     f"{__spec__.parent}.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
+import re
 import shlex
 import sys
 from inspect import isclass
@@ -19,7 +20,7 @@ from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from packaging.requirements import InvalidRequirement, Requirement
+from packaging.requirements import Requirement
 
 from tox.config.types import Command, EnvList, InstallCommand, InstallCommandText
 from tox.util.typing_compat import override
@@ -31,6 +32,19 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from io import StringIO
     from typing import Final
+
+
+# In a shell pattern, a leading ] after [ or [! belongs to the character class.
+_GLOB_OR_COMMA: Final[re.Pattern[str]] = re.compile(r"\[!?+\]?+[^]]*\]|,")
+_REQUIREMENT_OR_COMMA: Final[re.Pattern[str]] = re.compile(
+    r"""
+        \[[^][]*\]         # extras can contain commas
+      | @ \s* [^,\s]*      # apostrophes in direct URLs do not open marker strings
+      | "[^"]*" | '[^']*'  # marker strings can contain brackets and commas
+      | , (?!\s*[<>=!~])   # a comparison operator continues the version constraints
+    """,
+    re.VERBOSE,
+)
 
 
 class StrConvert(Convert[str]):
@@ -70,53 +84,28 @@ class StrConvert(Convert[str]):
         of_type: type[Any],  # simplint: ignore[imprecise-annotation]  # converts strings into any configured type
     ) -> Iterator[str]:
         command = isclass(of_type) and issubclass(of_type, Command)
-        splitter = "\n" if command or "\n" in value else ","
-        for start, end in StrConvert._entry_spans(value, splitter, of_type):
+        ends: Iterator[int]
+        if command or "\n" in value:
+            ends = (index for index, char in enumerate(value) if char == "\n")
+        elif of_type is Requirement:
+            ends = (match.start() for match in _REQUIREMENT_OR_COMMA.finditer(value) if match[0] == ",")
+        else:
+            # Avoid scanning the same suffix for every unmatched opening bracket.
+            stop = value.rfind("]") + 1
+            ends = chain(
+                (match.start() for match in _GLOB_OR_COMMA.finditer(value, 0, stop) if match[0] == ","),
+                (index for index in range(stop, len(value)) if value[index] == ","),
+            )
+        start = 0
+        for end in chain(ends, (len(value),)):
             entry = (
                 value.fragment(start, end)
                 if (command or of_type is Requirement) and isinstance(value, HostText)
                 else value[start:end]
             )
+            start = end + 1
             if stripped := entry.strip():
                 yield stripped
-
-    @staticmethod
-    def _entry_spans(value: str, splitter: str, of_type: type[Any]) -> Iterator[tuple[int, int]]:
-        if splitter == "\n":
-            start = 0
-            for token in value.split(splitter):
-                yield start, start + len(token)
-                start += len(token) + len(splitter)
-            return
-        # A comma inside brackets belongs to the entry, as in the extras of a requirement
-        # (``requests[security,socks]``) or a glob character class in ``pass_env`` (``FOO_[A,B]``).
-        start = 0
-        depth = 0
-        for index, char in enumerate(value):
-            if char == "[":
-                depth += 1
-            elif char == "]":
-                depth = max(depth - 1, 0)
-            elif char == "," and depth == 0 and StrConvert._comma_separates(value, start, index, of_type):
-                yield start, index
-                start = index + 1
-        yield start, len(value)
-
-    @staticmethod
-    def _comma_separates(value: str, start: int, index: int, of_type: type[Any]) -> bool:
-        if of_type is not Requirement:
-            return True
-        # A comma can also join the version specifiers of one requirement, as in ``myplugin>=1,<2``,
-        # so only split where the text so far is a whole requirement and the next entry does not
-        # continue its specifier set.
-        candidate = value[start:index].strip()
-        if not candidate:
-            return True
-        try:
-            Requirement(candidate)
-        except InvalidRequirement:
-            return False
-        return value[index + 1 :].lstrip()[:1] not in {"<", ">", "=", "!", "~"}
 
     @staticmethod
     @override

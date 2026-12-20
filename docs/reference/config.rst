@@ -3489,10 +3489,15 @@ Here ``ci`` runs ``pip install ruff mypy``, then ``ruff check .`` and ``mypy src
 
 Every other list or set setting, such as :ref:`requires`, :ref:`base_python`, :ref:`pass_env`,
 :ref:`allowlist_externals` or :ref:`extras`, holds one entry per line or, when it has a single line, entries separated
-by commas. A substitution that is an entry by itself, as in ``make, {env:MORE_TOOLS}``, expands to as many entries as
-its value holds. One that shares its entry with other text, as in ``tox-uv=={env:TOX_UV_VERSION}``, supplies a part of
-that one entry, so tox fails when its value contains a line break or, when commas separate the entries, a comma. Text
-overrides supplied with ``-x`` or ``TOX_OVERRIDE`` follow the same rule.
+by commas. When the value stays on one line after substitution, commas inside a wildcard character class stay in the
+pattern, so ``pass_env = FOO_[A,B], BAR`` has two patterns. Commas can also separate extras or version constraints
+within a requirement. For example, ``requires = requests[security,socks], myplugin>=1,<2`` has two requirements. If a
+substitution can expand to multiple lines, write each requirement or pattern on its own line.
+
+A substitution that is an entry by itself, as in ``make, {env:MORE_TOOLS}``, expands to as many entries as its value
+holds. One that shares its entry with other text, as in ``tox-uv=={env:TOX_UV_VERSION}``, supplies a part of that one
+entry, so tox fails when its value contains a line break or, when commas separate the entries, a comma. Text overrides
+supplied with ``-x`` or ``TOX_OVERRIDE`` follow the same rule.
 
 .. _conditional-settings:
 
