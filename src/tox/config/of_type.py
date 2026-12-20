@@ -50,10 +50,6 @@ class ConfigDefinition(ABC, Generic[T]):  # ruff:ignore[eq-without-hash]  # muta
             return NotImplemented
         return (self.keys, self.desc) == (o.keys, o.desc)
 
-    @override
-    def __ne__(self, o: object) -> bool:
-        return not (self == o)
-
     @abstractmethod
     def overwrite(self, value: T) -> None:
         """Force the configuration to the given value, replacing any constant or already loaded one.

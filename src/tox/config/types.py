@@ -64,10 +64,6 @@ class Command:  # ruff:ignore[eq-without-hash]  # mutable value type
             other.invert_exit_code,
         )
 
-    @override
-    def __ne__(self, other: object) -> bool:
-        return not (self == other)
-
     @property
     def shell(self) -> str:
         """A shell representation of the command, platform dependent."""
@@ -166,10 +162,6 @@ class EnvList:  # ruff:ignore[eq-without-hash]  # mutable value type
         if not isinstance(other, EnvList):
             return NotImplemented
         return self.envs == other.envs
-
-    @override
-    def __ne__(self, other: object) -> bool:
-        return not (self == other)
 
     def __iter__(self) -> Iterator[str]:
         """:returns: iterator that goes through the defined env-list"""

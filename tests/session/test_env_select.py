@@ -123,6 +123,28 @@ def test_clienv_iadd_noop() -> None:
     assert list(cli_env) == ["a"]
 
 
+def test_clienv_ne_returns_not_implemented_and_delegates() -> None:
+    cli_env = CliEnv("py")
+
+    class Other:  # ruff:ignore[eq-without-hash]  # unhashed test double
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def __ne__(self, other: object) -> bool:
+            self.calls.append("ne")
+            return other is cli_env
+
+        def __eq__(self, other: object) -> bool:
+            msg = "unexpected __eq__ call"
+            raise AssertionError(msg)
+
+    other = Other()
+    assert type(cli_env).__ne__(cli_env, "other") is NotImplemented  # ruff:ignore[unnecessary-dunder-call]  # checks protocol
+    assert cli_env != "other"
+    assert (cli_env != other) is True
+    assert other.calls == ["ne"]
+
+
 def test_env_select_lazily_looks_at_envs() -> None:
     state = State(get_options(), [])
     env_selector = EnvSelector(state)

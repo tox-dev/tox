@@ -212,10 +212,6 @@ class CliEnv:  # ruff:ignore[eq-without-hash]  # mutable value type
             return NotImplemented
         return self._names == other._names
 
-    @override
-    def __ne__(self, other: object) -> bool:
-        return not (self == other)
-
     def __iadd__(self, other: CliEnv) -> Self:
         if other._names is not None:
             if self._names is None:

@@ -67,3 +67,30 @@ def tests_env_list_ne() -> None:
     env_1 = EnvList(["py39", "py38"])
     env_2 = EnvList(["py38", "py39"])
     assert env_1 != env_2
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(Command(["python"]), id="command"),
+        pytest.param(EnvList(["py312"]), id="env-list"),
+    ],
+)
+def test_value_ne_returns_not_implemented_and_delegates(value: object) -> None:
+    class Other:  # ruff:ignore[eq-without-hash]  # unhashed test double
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def __ne__(self, other: object) -> bool:
+            self.calls.append("ne")
+            return other is value
+
+        def __eq__(self, other: object) -> bool:
+            msg = "unexpected __eq__ call"
+            raise AssertionError(msg)
+
+    other = Other()
+    assert type(value).__ne__(value, "other") is NotImplemented  # ruff:ignore[unnecessary-dunder-call]  # checks protocol
+    assert value != "other"
+    assert (value != other) is True
+    assert other.calls == ["ne"]
