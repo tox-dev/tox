@@ -68,6 +68,36 @@ def test_override_not_equals_different_type() -> None:
     assert Override("a=b") != 1
 
 
+def test_override_distinguishes_append_and_escaped_dots() -> None:
+    assert Override("testenv.deps+=foo") != Override("testenv.deps=foo")
+    assert (Override("testenv.deps+=foo") == Override("testenv.deps=foo")) is False
+    assert Override("env.3\\.14.deps=foo") != Override("env.3.14.deps=foo")
+    assert (Override("env.3\\.14.deps=foo") == Override("env.3.14.deps=foo")) is False
+    assert Override("env.3\\.14.deps+=foo") == Override("env.3\\.14.deps+=foo")
+
+
+def test_override_ne_returns_not_implemented_and_delegates() -> None:
+    override = Override("a=b")
+
+    class Other:  # ruff:ignore[eq-without-hash]  # unhashed test double
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def __ne__(self, other: object) -> bool:
+            self.calls.append("ne")
+            return other is override
+
+        def __eq__(self, other: object) -> bool:
+            msg = "unexpected __eq__ call"
+            raise AssertionError(msg)
+
+    other = Other()
+    assert type(override).__ne__(override, "other") is NotImplemented  # ruff:ignore[unnecessary-dunder-call]  # checks protocol
+    assert override != "other"
+    assert (override != other) is True
+    assert other.calls == ["ne"]
+
+
 def test_override_repr() -> None:
     assert repr(Override("b.a=c")) == "Override('b.a=c')"
 

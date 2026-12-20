@@ -106,15 +106,12 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Override):
             return NotImplemented
-        return (self.namespace, self.key, self.value) == (
-            other.namespace,
+        return (self._namespace_parts, self.key, self.value, self.append) == (
+            other._namespace_parts,
             other.key,
             other.value,
+            other.append,
         )
-
-    @override
-    def __ne__(self, other: object) -> bool:
-        return not (self == other)
 
 
 class ConfigLoadArgs:
