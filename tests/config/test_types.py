@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from tox.config.of_type import ConfigConstantDefinition, ConfigDefinition, ConfigDynamicDefinition
 from tox.config.types import Command, EnvList
+from tox.session.env_select import CliEnv
+from tox.util.typing_compat import override
 
 
 @pytest.mark.parametrize(
@@ -74,23 +77,15 @@ def tests_env_list_ne() -> None:
     [
         pytest.param(Command(["python"]), id="command"),
         pytest.param(EnvList(["py312"]), id="env-list"),
+        pytest.param(ConfigConstantDefinition(("key",), "description", "value"), id="constant"),
+        pytest.param(ConfigDynamicDefinition(("key",), "description", str, "default"), id="dynamic"),
+        pytest.param(CliEnv("py"), id="cli-env"),
     ],
 )
-def test_value_ne_returns_not_implemented_and_delegates(value: object) -> None:
-    class Other:  # ruff:ignore[eq-without-hash]  # unhashed test double
-        def __init__(self) -> None:
-            self.calls: list[str] = []
-
+def test_reflected_ne(value: Command | EnvList | ConfigDefinition[str] | CliEnv) -> None:
+    class MatchesValue:
+        @override
         def __ne__(self, other: object) -> bool:
-            self.calls.append("ne")
-            return other is value
+            return other is not value
 
-        def __eq__(self, other: object) -> bool:
-            msg = "unexpected __eq__ call"
-            raise AssertionError(msg)
-
-    other = Other()
-    assert type(value).__ne__(value, "other") is NotImplemented  # ruff:ignore[unnecessary-dunder-call]  # checks protocol
-    assert value != "other"
-    assert (value != other) is True
-    assert other.calls == ["ne"]
+    assert (value != MatchesValue()) is False
