@@ -106,7 +106,8 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Override):
             return NotImplemented
-        return (self._namespace_parts, self.key, self.value, self.append) == (
+        return (self.namespace, self._namespace_parts, self.key, self.value, self.append) == (
+            other.namespace,
             other._namespace_parts,
             other.key,
             other.value,

@@ -6,6 +6,7 @@ import pytest
 
 from tox.config.cli.parse import get_options
 from tox.config.loader.api import Override, apply_overrides_to_raw
+from tox.util.typing_compat import override as override_method
 
 if TYPE_CHECKING:
     from tox.pytest import CaptureFixture, ToxProjectCreator, ToxRunOutcome
@@ -57,45 +58,39 @@ def test_override_multiple(flag: str) -> None:
 
 
 def test_override_equals() -> None:
-    assert Override("a=b") == Override("a=b")
+    assert Override(r"env.3\.14.deps +=foo") == Override(r"env.3\.14.deps+=foo")
 
 
-def test_override_not_equals() -> None:
-    assert Override("a=b") != Override("c=d")
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        pytest.param("a=b", "c=b", id="key"),
+        pytest.param("a=b", "a=c", id="value"),
+        pytest.param("testenv.deps+=foo", "testenv.deps=foo", id="append"),
+        pytest.param(r"env.3\.14.deps=foo", "env.3.14.deps=foo", id="escaped-dot"),
+    ],
+)
+def test_override_not_equals(left: str, right: str) -> None:
+    assert Override(left) != Override(right)
+
+
+def test_override_changed_namespace() -> None:
+    changed = Override("testenv.deps=foo")
+    changed.namespace = "testenv:py"
+    assert changed != Override("testenv.deps=foo")
 
 
 def test_override_not_equals_different_type() -> None:
     assert Override("a=b") != 1
 
 
-def test_override_distinguishes_append_and_escaped_dots() -> None:
-    assert Override("testenv.deps+=foo") != Override("testenv.deps=foo")
-    assert (Override("testenv.deps+=foo") == Override("testenv.deps=foo")) is False
-    assert Override("env.3\\.14.deps=foo") != Override("env.3.14.deps=foo")
-    assert (Override("env.3\\.14.deps=foo") == Override("env.3.14.deps=foo")) is False
-    assert Override("env.3\\.14.deps+=foo") == Override("env.3\\.14.deps+=foo")
-
-
-def test_override_ne_returns_not_implemented_and_delegates() -> None:
-    override = Override("a=b")
-
-    class Other:  # ruff:ignore[eq-without-hash]  # unhashed test double
-        def __init__(self) -> None:
-            self.calls: list[str] = []
-
+def test_override_delegates_inequality() -> None:
+    class MatchesOverride:
+        @override_method
         def __ne__(self, other: object) -> bool:
-            self.calls.append("ne")
-            return other is override
+            return not isinstance(other, Override)
 
-        def __eq__(self, other: object) -> bool:
-            msg = "unexpected __eq__ call"
-            raise AssertionError(msg)
-
-    other = Other()
-    assert type(override).__ne__(override, "other") is NotImplemented  # ruff:ignore[unnecessary-dunder-call]  # checks protocol
-    assert override != "other"
-    assert (override != other) is True
-    assert other.calls == ["ne"]
+    assert (Override("a=b") != MatchesOverride()) is False
 
 
 def test_override_repr() -> None:

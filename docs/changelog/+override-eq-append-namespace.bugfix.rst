@@ -1,2 +1,2 @@
-``Override`` equality now distinguishes replace (``=``) from append (``+=``) overrides and preserves escaped dots in
-namespaces, and ``!=`` delegates to ``object.__ne__`` so other types can handle reflected comparisons.
+Plugins comparing ``Override`` objects can now tell an append (``+=``) from a replacement (``=``) and a literal dot
+(``\.``) from a section separator. For other types, ``!=`` lets the other operand handle the comparison.
