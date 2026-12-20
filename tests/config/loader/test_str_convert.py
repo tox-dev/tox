@@ -6,6 +6,7 @@ from textwrap import dedent
 from typing import TYPE_CHECKING, Optional, TypeVar, Union
 
 import pytest
+from packaging.requirements import Requirement
 
 from tox.config.loader.str_convert import StrConvert
 from tox.config.types import Command, EnvList
@@ -68,12 +69,34 @@ from typing import Literal
         pytest.param("1", "1", str | None, id="str_1_to_str_or_none"),
         pytest.param("", None, list[str] | None, id="empty_to_list_str_or_none"),
         pytest.param("1,2", ["1", "2"], list[str] | None, id="str_1_2_to_list_str_or_none"),
+        pytest.param("FOO_[A,B], BAR", ["FOO_[A,B]", "BAR"], list[str], id="str_glob_class_comma_to_list_str"),
+        pytest.param(
+            "requests[security,socks], flask",
+            [Requirement("requests[security,socks]"), Requirement("flask")],
+            list[Requirement],
+            id="str_requirement_extras_comma_to_list",
+        ),
+        pytest.param(
+            "myplugin>=1,<2, flask",
+            [Requirement("myplugin>=1,<2"), Requirement("flask")],
+            list[Requirement],
+            id="str_requirement_specifier_comma_to_list",
+        ),
         pytest.param("1", "1", Literal["1", "2"], id="str_1_to_literal_1_2"),
     ],
 )
 def test_str_convert_ok(
     raw: str,
-    value: bool | float | str | set[str] | list[int | str] | dict[str | int, int] | Path | Command | EnvList | None,
+    value: bool
+    | float
+    | str
+    | set[str]
+    | list[int | str | Requirement]
+    | dict[str | int, int]
+    | Path
+    | Command
+    | EnvList
+    | None,
     of_type: type,
 ) -> None:
     result = StrConvert().to(raw, of_type, None)
