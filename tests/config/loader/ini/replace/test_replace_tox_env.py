@@ -573,6 +573,8 @@ def test_replace_within_env_list_entry_cannot_add_environment(
         pytest.param("unit\n    {env:DB}-16, lint", "17", id="next-line"),
         pytest.param("16-{env:DB}, lint", "17", id="end"),
         pytest.param("16-{env:DB}, lint", "", id="open-end"),
+        pytest.param("py3{{env:DB} -}", "13", id="spaced-open-end"),
+        pytest.param("py3{- {env:DB}}", "13", id="spaced-open-start"),
         pytest.param("unit-{mysql,{env:DB}-16}", "17", id="group"),
         pytest.param("unit-{mysql, {env:DB}-16 }", "17", id="group-with-spaces"),
         pytest.param("py3{{env:DB} -13}", "", id="empty-before-spaced-range"),

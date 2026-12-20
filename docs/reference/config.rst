@@ -3663,6 +3663,9 @@ will create the following envs:
 Negative ranges will also be expanded (``{3-1}`` -> ``{3,2,1}``). Non-numerical open ranges such as ``{a-}`` and
 ``{-b}`` will not be expanded.
 
+tox ignores spaces around the dash in both closed and open-ended ranges, such as ``py3{12 - 14}``, ``py3{12 -}`` and
+``py3{- 14}``.
+
 A range is recognized only where an environment or a brace item starts, so numbers following a name, a dot or a ``-``
 stay part of it: ``py313-django4-2`` and ``py-django-4-2`` each name one environment, and ``3.10-2`` keeps its version.
 Write ``py-django-{4-5}`` for a range after a ``-``. The same rule applies wherever tox reads factors, including ``-e``
