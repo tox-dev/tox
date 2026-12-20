@@ -558,16 +558,17 @@ Source discovery
 The `discover_source() <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/discover.py>`_ function searches
 for configuration in this order:
 
-1. If ``--conf`` is specified, it uses that file directly. A file with another name than the ones below is read as TOML
-   when it ends in ``.toml``, as INI otherwise.
-2. Otherwise, it walks up from CWD and, in each directory, checks these files in order and uses the first match:
+1. With ``--conf``, tox reads the specified file or searches only the specified directory. For a file with a name
+   other than those below, tox reads TOML if the name ends in ``.toml`` and INI otherwise.
+2. Without ``--conf``, tox starts in the current directory and walks up the directory tree. In each directory, it
+   uses the first matching configuration in this order:
 
    - ``tox.ini`` which uses `ToxIni <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/tox_ini.py>`_.
    - ``setup.cfg`` (with ``[tox:tox]``) which uses `SetupCfg
      <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/setup_cfg.py>`_.
-   - ``pyproject.toml`` (with ``[tool.tox]``) which uses `TomlPyProject
+   - ``pyproject.toml`` (with a key other than ``legacy_tox_ini`` under ``[tool.tox]``) which uses `TomlPyProject
      <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_pyproject.py>`_.
-   - ``pyproject.toml`` (with ``legacy_tox_ini`` under ``[tool.tox]``) which uses `LegacyToml
+   - ``pyproject.toml`` (with only ``legacy_tox_ini`` under ``[tool.tox]``) which uses `LegacyToml
      <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/legacy_toml.py>`_.
    - ``tox.toml`` which uses `TomlTox <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_tox.py>`_.
 
