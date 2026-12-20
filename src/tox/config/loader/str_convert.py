@@ -111,6 +111,7 @@ class StrConvert(Convert[str]):
         """
         install_template = isinstance(value, InstallCommandText)
         parse_dash = not isinstance(value, HostText) or not value.is_host_at(value.find("-"))
+        parse_bang = not isinstance(value, HostText) or not value.is_host_at(value.find("!"))
         if sys.platform == "win32":  # pragma: win32 cover
             value = StrConvert.protect_windows_path_backslashes(value)
         splitter = shlex.shlex(value, posix=True)
@@ -130,7 +131,7 @@ class StrConvert(Convert[str]):
         if install_template:
             args = [InstallCommandText.decode_argument(arg) for arg in args]
         command_type = InstallCommand if install_template else Command
-        if not args or not (command := command_type(args, parse_dash=parse_dash)).args:
+        if not args or not (command := command_type(args, parse_dash=parse_dash, parse_bang=parse_bang)).args:
             msg = f"attempting to parse {value!r} into a command failed"
             raise ValueError(msg)
         return command

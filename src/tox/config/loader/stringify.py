@@ -115,7 +115,9 @@ def stringify_install_command(command: Command) -> InstallCommandText:
 
     """
     encoded = Command(
-        [InstallCommandText.encode_fragment(arg) for arg in command.raw_args], parse_dash=command.ignore_exit_code
+        [InstallCommandText.encode_fragment(arg) for arg in command.raw_args],
+        parse_dash=command.ignore_exit_code,
+        parse_bang=command.invert_exit_code,
     )
     text = stringify(encoded)[0]
     return InstallHostText(text, spans=text.spans) if isinstance(text, HostText) else InstallCommandText(text)

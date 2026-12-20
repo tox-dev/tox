@@ -533,14 +533,14 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
 
     @classmethod
     def command_argument(cls, text: str) -> str:
-        """Keep substituted dashes distinct from exit-code prefixes.
+        """Keep substituted exit-code prefix characters distinct from authored prefixes.
 
         :param text: the rendered command argument
 
-        :returns: the text with its dashes marked as data
+        :returns: the text with its dashes and bangs marked as data
 
         """
-        spans = tuple((at, at + 1) for at, char in enumerate(text) if char == "-")
+        spans = tuple((at, at + 1) for at, char in enumerate(text) if char in "-!")
         return cls(text, spans=spans) if spans else str(text)
 
     def protect(self, protector: _HostValueProtector) -> str:
@@ -1209,9 +1209,9 @@ class _CommandLinesReplacer(Replacer):
             if isinstance(part, _Replaced):
                 text = self._install_fragment(part, self._replaced_text(part, quote, parts, at))
                 if quote:
-                    result.append(part.dash_origin(_escape_within_quote(quote, text), quoted=True))
+                    result.append(part.prefix_origin(_escape_within_quote(quote, text), quoted=True))
                     continue
-                text = part.dash_origin(text)
+                text = part.prefix_origin(text)
             else:
                 text = self._install_fragment(part, part)
             if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
@@ -1227,7 +1227,7 @@ class _CommandLinesReplacer(Replacer):
         if isinstance(part, str):
             return self._install_fragment(part, part)
         text = part.quoted_text if part.quoted_text is not None else part.text
-        return part.dash_origin(self._install_fragment(part, text), quoted=True)
+        return part.prefix_origin(self._install_fragment(part, text), quoted=True)
 
     def _install_fragment(self, part: str | _Replaced, text: str) -> str:
         if not self.install_template:
@@ -1279,7 +1279,7 @@ class _Replaced:
     def __str__(self) -> str:
         return self.text
 
-    def dash_origin(self, text: str, *, quoted: bool = False) -> str:
+    def prefix_origin(self, text: str, *, quoted: bool = False) -> str:
         if self.data:
             return HostText.command_argument(text)
         source = self.quoted_text if quoted and self.quoted_text is not None else self.text
@@ -1287,9 +1287,9 @@ class _Replaced:
             return text
         if source == text:
             return source
-        # Quoting and folding whitespace can move dashes, but keep their order.
-        before = (at for at, char in enumerate(source) if char == "-")
-        after = (at for at, char in enumerate(text) if char == "-")
+        # Quoting and folding whitespace can move prefix characters, but keep their order.
+        before = (at for at, char in enumerate(source) if char in "-!")
+        after = (at for at, char in enumerate(text) if char in "-!")
         spans = tuple((new, new + 1) for old, new in zip(before, after, strict=True) if source.is_host_at(old))
         return HostText(text, spans=spans) if spans else text
 
