@@ -83,12 +83,16 @@ def quickstart(state: State) -> int:
         refusal = _refusal(root, tox_ini)
         if refusal is None:
             root.mkdir(parents=True, exist_ok=True)
-            tox_ini.write_text(content, encoding="utf-8")
+            with tox_ini.open("x", encoding="utf-8") as config_file:
+                config_file.write(content)
     except HandledError as exception:
         refusal = f"{exception}, refusing to create {tox_ini}"
     except OSError as exception:
-        where = f": {exception.filename}" if exception.filename not in {None, str(tox_ini)} else ""
-        refusal = f"could not create {tox_ini}{where}: {exception.strerror}"
+        if isinstance(exception, FileExistsError) and exception.filename == str(tox_ini):
+            refusal = f"{tox_ini} already exist, refusing to overwrite"
+        else:
+            where = f": {exception.filename}" if exception.filename not in {None, str(tox_ini)} else ""
+            refusal = f"could not create {tox_ini}{where}: {exception.strerror}"
     if refusal is not None:
         print(refusal)  # ruff:ignore[print]  # terminal output
         return 1
