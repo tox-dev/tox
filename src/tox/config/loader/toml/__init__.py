@@ -33,6 +33,7 @@ from tox.config.loader.api import (
     Override,
 )
 from tox.config.loader.replacer import (
+    HostText,
     MatchError,
     MatchExpression,
     MatchRecursionError,
@@ -164,7 +165,10 @@ class TomlLoader(Loader[TomlTypes]):
         if self.on_env_list is not None and key in {"env_list", "envlist"} and unrolled != self.content.get("env_list"):
             self.on_env_list(unrolled)
         if install_template and isinstance(result, Command):
-            return cast("_T", InstallCommand(result.raw_args))
+            return cast(
+                "_T",
+                InstallCommand(result.raw_args, parse_dash=result.ignore_exit_code, parse_bang=result.invert_exit_code),
+            )
         # a set_env copied from a ref already resolves in the referenced environment, values and file selectors alike
         if delay_replace and conf is not None and not isinstance(unrolled, SetEnv):
             loader = self
@@ -254,7 +258,11 @@ class TomlLoader(Loader[TomlTypes]):
     @staticmethod
     @override
     def to_command(value: TomlTypes) -> Command:
-        if not (validated := validate(value, list[str])) or not (command := Command(args=validated)).args:
+        validated = validate(value, list[str])
+        # a prefix supplied by a substitution is the program name, only an authored one alters the exit code
+        substituted = bool(validated) and isinstance(validated[0], HostText) and validated[0].is_host_at(0)
+        command = Command(args=validated, parse_dash=not substituted, parse_bang=not substituted) if validated else None
+        if command is None or not command.args:
             msg = f"attempting to parse {validated!r} into a command failed"
             raise ValueError(msg)
         return command
