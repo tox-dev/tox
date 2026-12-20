@@ -533,11 +533,11 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
 
     @classmethod
     def command_argument(cls, text: str) -> str:
-        """Keep substituted exit-code prefix characters distinct from authored prefixes.
+        """Keep literal command arguments distinct from exit code prefixes.
 
         :param text: the rendered command argument
 
-        :returns: the text with its dashes and bangs marked as data
+        :returns: the text with ``-`` and ``!`` marked as data
 
         """
         spans = tuple((at, at + 1) for at, char in enumerate(text) if char in "-!")
@@ -1093,19 +1093,16 @@ class _CommandLinesReplacer(Replacer):
         if (expanded := self._expand_raw(replaced, conf_args)) is not None:
             return [expanded]
         if replaced is not None:
-            quoted_text: Final[str | None] = (
-                " ".join(pos_args)
-                if flattened_args[0] == "posargs"
+            quoted_text = None
+            data = flattened_args[0] in {"env", "glob"} or isinstance(replaced, Arguments)
+            if (
+                flattened_args[0] == "posargs"
                 and (pos_args := load_posargs(self.conf, self.conf_args, program_first=self.program)) is not None
-                else None
-            )
-            return [
-                _Replaced(
-                    text=replaced,
-                    quoted_text=quoted_text,
-                    data=flattened_args[0] in {"env", "posargs", "glob"} or isinstance(replaced, Arguments),
-                )
-            ]
+            ):
+                # A positional ! inverts the exit code. A dash can join the next fragment of a program name.
+                quoted_text = " ".join(pos_args)
+                data = pos_args[:1] != ("!",)
+            return [_Replaced(text=replaced, quoted_text=quoted_text, data=data)]
         if self.install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
             unresolved_parts: list[str | _Replaced] = [
                 _Replaced(text=InstallPlaceholder(literal), quoted_text=None, data=False)

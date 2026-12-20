@@ -1634,11 +1634,10 @@ Run
     The commands to be called for testing. Only execute if :ref:`commands_pre` succeed. Each line is interpreted as one
     command; however a command can be split over multiple lines by ending the line with the ``\`` character.
 
-    Commands will execute one by one in sequential fashion until one of them fails (their exit code is non-zero) or all
-    of them succeed. The exit code of a command may be ignored (meaning they are always considered successful) by
-    prefixing the command with a dash (``-``) - this is similar to how ``make`` recipe lines work. The outcome of the
-    environment is considered successful only if all commands (these + setup + teardown) succeeded (exit code ignored
-    via the ``-`` or success exit code value of zero).
+    Commands run in order until one fails. Prefix a command with ``-`` to ignore its exit code or with ``!`` to treat
+    a nonzero exit code as success and zero as failure. You can also pass ``!`` through
+    ``{posargs}``, as in ``tox run -- ! python --version``. If an environment variable supplies the program name, tox
+    treats a leading ``-`` or ``!`` as part of that name.
 
     .. note::
 

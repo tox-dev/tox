@@ -121,12 +121,11 @@ def test_command_dash(
         pytest.param("{env:BANG} unit-check", ["!", "unit-check"], False, id="env"),
         pytest.param('"{env:BANG}" unit-check', ["!", "unit-check"], False, id="quoted-env"),
         pytest.param('"{env:BANG}"', ["!"], False, id="literal-bang"),
-        pytest.param("{posargs}", ["!", "unit-check"], False, id="posargs"),
+        pytest.param("{posargs}", ["unit-check"], True, id="posargs"),
         pytest.param("{[base]dynamic}", ["!", "unit-check"], False, id="nested-env"),
         pytest.param("{[base]authored}", ["unit-check"], True, id="nested-authored"),
         pytest.param("{commands_pre}", ["unit-check"], True, id="registered-prefix"),
         pytest.param("{[base]commands}", ["unit-check"], True, id="referenced-prefix"),
-        pytest.param("{[base]literal}", ["!", "unit-check"], False, id="referenced-literal"),
     ],
 )
 def test_command_bang(
@@ -135,7 +134,6 @@ def test_command_bang(
     monkeypatch.setenv("BANG", "!")
     project = tox_project({
         "tox.ini": "[base]\ncommands=! unit-check\ndynamic={env:BANG} unit-check\nauthored=! unit-check\n"
-        "literal={env:BANG} unit-check\n"
         f"[testenv]\ncommands_pre=! unit-check\ncommands={line}"
     })
     state = project.run("c", "-e", "py", "-k", "commands", "--", "!", "unit-check").state
@@ -143,30 +141,11 @@ def test_command_bang(
     assert (command.args, command.invert_exit_code) == (args, invert)
 
 
-def test_toml_command_substituted_prefix(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
-    monkeypatch.setenv("BANG", "!")
-    monkeypatch.setenv("DASH", "-")
-    project = tox_project({
-        "tox.toml": "[env.base]\n"
-        'commands = [["{env:BANG}", "unit-check"], ["!", "unit-check"]]\n'
-        "[env.py]\n"
-        "commands = ["
-        '["{env:BANG}", "unit-check"], ["{env:DASH}", "unit-check"], ["!", "unit-check"], ["-", "unit-check"]'
-        "]\n"
-        "[env.ref]\n"
-        'commands = { replace = "ref", env = "base", key = "commands" }\n'
-    })
-    state = project.run("c", "-e", "py", "-k", "commands").state
-    commands = state.conf.get_env("py").get("commands", list[Command])
-    assert [(c.args, c.ignore_exit_code, c.invert_exit_code) for c in commands] == [
-        (["!", "unit-check"], False, False),
-        (["-", "unit-check"], False, False),
-        (["unit-check"], False, True),
-        (["unit-check"], True, False),
-    ]
-    state = project.run("c", "-e", "ref", "-k", "commands").state
-    referenced = state.conf.get_env("ref").get("commands", list[Command])
-    assert [(c.args, c.invert_exit_code) for c in referenced] == [(["!", "unit-check"], False), (["unit-check"], True)]
+def test_positional_dash_in_program_name(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ncommands={posargs}check"})
+    state = project.run("c", "-e", "py", "-k", "commands", "--", "-").state
+    (command,) = state.conf.get_env("py").get("commands", list[Command])
+    assert (command.args, command.ignore_exit_code) == (["-check"], False)
 
 
 @pytest.mark.parametrize(

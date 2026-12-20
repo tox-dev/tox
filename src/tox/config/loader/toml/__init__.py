@@ -259,10 +259,11 @@ class TomlLoader(Loader[TomlTypes]):
     @override
     def to_command(value: TomlTypes) -> Command:
         validated = validate(value, list[str])
-        # a prefix supplied by a substitution is the program name, only an authored one alters the exit code
         substituted = bool(validated) and isinstance(validated[0], HostText) and validated[0].is_host_at(0)
-        command = Command(args=validated, parse_dash=not substituted, parse_bang=not substituted) if validated else None
-        if command is None or not command.args:
+        if (
+            not validated
+            or not (command := Command(validated, parse_dash=not substituted, parse_bang=not substituted)).args
+        ):
             msg = f"attempting to parse {validated!r} into a command failed"
             raise ValueError(msg)
         return command

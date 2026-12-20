@@ -301,10 +301,10 @@ class Unroll:
 
     @staticmethod
     def _command_raw_args(command: Command) -> list[str]:
-        args = list(command.raw_args)
+        args = command.raw_args
         # keep a program named "-" or "!" distinct from an exit-code prefix when the command is referenced
-        if args and args[0] in {"-", "!"} and not (command.ignore_exit_code or command.invert_exit_code):
-            args[0] = HostText(args[0], spans=((0, 1),))
+        if not (command.ignore_exit_code or command.invert_exit_code) and args[0] in {"-", "!"}:
+            args[0] = HostText.command_argument(args[0])
         return args
 
     def _replace_ref_of(self, of: list[str], depth: int, *, skip_str: bool) -> TomlTypes:

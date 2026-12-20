@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from types import UnionType
 
     from tox.config.loader.toml import TomlTypes
+    from tox.pytest import ToxProjectCreator
 
 
 def test_handled_error_export() -> None:
@@ -299,3 +300,22 @@ def test_toml_loader_literal_from_env(
 ) -> None:
     monkeypatch.setenv("MODE", "fast")
     assert perform_load(value, of_type) == expected
+
+
+@pytest.mark.parametrize("prefix", ["-", "!"])
+@pytest.mark.parametrize("env", ["base", "ref"])
+def test_command_prefix(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, prefix: str, env: str) -> None:
+    monkeypatch.setenv("PREFIX", prefix)
+    project = tox_project({
+        "tox.toml": "[env.base]\n"
+        'commands = [["{env:PREFIX}", "unit-check"], [{replace="env", name="PREFIX"}, "unit-check"], '
+        f'["{prefix}", "unit-check"]]\n'
+        "[env.ref]\n"
+        'commands = { replace = "ref", env = "base", key = "commands" }\n'
+    })
+    commands = project.run("c", "-e", env, "-k", "commands").state.conf.get_env(env).get("commands", list[Command])
+    assert [(c.args, c.ignore_exit_code, c.invert_exit_code) for c in commands] == [
+        ([prefix, "unit-check"], False, False),
+        ([prefix, "unit-check"], False, False),
+        (["unit-check"], prefix == "-", prefix == "!"),
+    ]
