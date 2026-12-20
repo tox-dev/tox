@@ -13,11 +13,11 @@ Practical recipes for common tox tasks. Each section answers a specific "How do 
 Common commands
 ===============
 
-- Each tox subcommand has a 1 (or 2) letter shortcut, e.g. ``tox run`` = ``tox r``, ``tox config`` = ``tox c``.
+- Most tox subcommands have a 1 (or 2) letter shortcut, e.g. ``tox run`` = ``tox r``, ``tox config`` = ``tox c``.
 - Run all default environments: ``tox`` (runs everything in :ref:`env_list`).
 - Run a specific environment: ``tox run -e 3.13``.
 - Run multiple environments: ``tox run -e lint,3.13`` (sequential, in order).
-- Run environments in parallel: ``tox parallel -e 3.13,3.12`` (see :ref:`parallel_mode`).
+- Run environments in parallel: ``tox run-parallel -e 3.13,3.12`` (see :ref:`parallel_mode`).
 - Run all environments matching a label: ``tox run -m test`` (see :ref:`labels`).
 - Run all environments matching a factor: ``tox run -f django`` (runs all envs containing the ``django`` factor).
 - Inspect configuration: ``tox config -e 3.13 -k pass_env``.
