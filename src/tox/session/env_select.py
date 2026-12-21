@@ -259,7 +259,11 @@ class _CliLabelsAction(argparse.Action):
         option_string: str | None = None,
     ) -> None:
         namespace.factors = []
-        namespace.labels = values
+        # the first -m replaces any default from TOX_LABELS or the user config, later ones accumulate like -f
+        if namespace.labels is self.default:
+            namespace.labels = list(values) if values is not None else []
+        elif values is not None:
+            namespace.labels = [*namespace.labels, *values]
 
 
 class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
