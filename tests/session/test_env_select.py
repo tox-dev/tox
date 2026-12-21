@@ -185,6 +185,21 @@ def test_label_core_and_trait(tox_project: ToxProjectCreator) -> None:
     outcome.assert_out_err("py310\npy39\nflake8\ntype\n", "")
 
 
+def test_label_repeated_flag_accumulates(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("TOX_LABELS", "static")
+    ini = """
+        [tox]
+        env_list = py310, py39, flake8, type, docs
+        labels =
+            test = py310, py39
+            static = flake8, type
+            extra = docs
+        """
+    outcome = tox_project({"tox.ini": ini}).run("l", "--no-desc", "-m", "test", "-m", "extra")
+    outcome.assert_success()
+    outcome.assert_out_err("py310\npy39\ndocs\n", "")
+
+
 @pytest.mark.parametrize("command", ["l", "r"])
 def test_label_unknown_fails(tox_project: ToxProjectCreator, command: str) -> None:
     ini = """
