@@ -111,18 +111,22 @@ def test_config_in_toml_replace_from_section_absolute_nok(tox_project: ToxProjec
 
 
 @pytest.mark.parametrize(
-    ("posargs", "expected"),
+    ("default", "posargs", "expected"),
     [
-        pytest.param([], "python a b", id="default"),
-        pytest.param(["--"], "python", id="empty"),
-        pytest.param(["--", "c", "d"], "python c d", id="set"),
+        pytest.param('["a", "b"]', [], "python a b", id="default"),
+        pytest.param('["a", "b"]', ["--"], "python", id="empty"),
+        pytest.param('["a", "b"]', ["--", "c", "d"], "python c d", id="set"),
+        pytest.param('"xy"', ["--", "c"], "python c", id="unused-default"),
+        pytest.param('[{ replace = "if", condition = "factor.A", then = "a" }]', [], "python a", id="nested"),
     ],
 )
-def test_config_in_toml_replace_posargs(tox_project: ToxProjectCreator, posargs: list[str], expected: str) -> None:
+def test_config_in_toml_replace_posargs(
+    tox_project: ToxProjectCreator, default: str, posargs: list[str], expected: str
+) -> None:
     project = tox_project({
-        "pyproject.toml": """
+        "pyproject.toml": f"""
         [tool.tox.env.A]
-        commands = [["python", { replace = "posargs", default = ["a", "b"], extend = true } ]]
+        commands = [["python", {{ replace = "posargs", default = {default}, extend = true }}]]
         """
     })
     outcome = project.run("c", "-e", "A", "-k", "commands", *posargs)
@@ -133,12 +137,22 @@ def test_config_in_toml_replace_posargs(tox_project: ToxProjectCreator, posargs:
 @pytest.mark.parametrize(
     ("options", "message"),
     [
-        pytest.param('default = "xy", extend = true', "posargs default must be an array", id="default-string"),
-        pytest.param('default = ["xy"], extend = "false"', "replace extend must be a boolean", id="extend-string"),
-        pytest.param("extend = 0", "replace extend must be a boolean", id="extend-zero"),
+        pytest.param(
+            'replace = "posargs", default = "xy", extend = true',
+            "posargs default must be an array",
+            id="default-string",
+        ),
+        pytest.param(
+            'replace = "posargs", default = ["xy"], extend = "false"',
+            "replace extend must be a boolean",
+            id="extend-string",
+        ),
+        pytest.param(
+            'replace = "glob", pattern = "*.whl", extend = 0', "replace extend must be a boolean", id="extend-zero"
+        ),
     ],
 )
-def test_config_in_toml_replace_posargs_rejects_invalid_options(
+def test_config_in_toml_replace_rejects_invalid_options(
     tox_project: ToxProjectCreator,
     options: str,
     message: str,
@@ -146,28 +160,11 @@ def test_config_in_toml_replace_posargs_rejects_invalid_options(
     outcome = tox_project({
         "pyproject.toml": f"""\
         [tool.tox.env.A]
-        commands = [["python", {{ replace = "posargs", {options} }}]]
+        commands = [["python", {{ {options} }}]]
         """
     }).run("c", "-e", "A", "-k", "commands")
     outcome.assert_failed()
     assert f"failed to load A.commands: {message}" in outcome.out
-
-
-def test_config_in_toml_replace_posargs_accepts_nested_default(
-    tox_project: ToxProjectCreator,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("TOX_TEST_MISSING_POSARGS", raising=False)
-    outcome = tox_project({
-        "pyproject.toml": """\
-        [tool.tox.env.A]
-        commands = [["python", { replace = "posargs", default = [
-            { replace = "env", name = "TOX_TEST_MISSING_POSARGS", default = "fallback" },
-        ], extend = true }]]
-        """
-    }).run("c", "-e", "A", "-k", "commands")
-    outcome.assert_success()
-    outcome.assert_out_err("[testenv:A]\ncommands = python fallback\n", "")
 
 
 @pytest.mark.parametrize(
