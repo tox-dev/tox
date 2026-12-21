@@ -63,19 +63,23 @@ def _completion_args() -> tuple[tuple[str, ...], bool]:
         from argcomplete import lexers  # ruff:ignore[import-outside-top-level]  # avoids an import cycle
     except ImportError:
         raise SystemExit(0) from None
-    if "COMP_LINE" not in os.environ or "COMP_POINT" not in os.environ:
-        raise SystemExit(0)
     from .completion import expand_completion_line  # ruff:ignore[import-outside-top-level]  # only for completion
 
-    line = os.environ["COMP_LINE"]
-    point = int(os.environ["COMP_POINT"])
+    try:
+        line = os.environ["COMP_LINE"]
+        point = int(os.environ["COMP_POINT"])
+        skip = int(os.environ["_ARGCOMPLETE"])
+    except (KeyError, ValueError):
+        raise SystemExit(0) from None
+    if point < 0 or skip < 0:
+        raise SystemExit(0)
     prefix = expand_completion_line(line[:point])
     full_line = expand_completion_line(line)
     if prefix is None or full_line is None:
         return (), True
     quote, current, _, _, _ = lexers.split_line(line, point)
     _, _, _, words, _ = lexers.split_line(prefix)
-    typed = words[int(os.environ["_ARGCOMPLETE"]) :]
+    typed = words[skip:]
     if "--" in typed:
         return tuple(typed), False
     if current.startswith("-") and not current.startswith("--"):
