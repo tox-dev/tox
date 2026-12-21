@@ -1,2 +1,2 @@
-TOML replacements now require a boolean for ``extend`` and an array for a ``posargs`` default when tox uses it.
-Write ``extend = false`` without quotes and wrap a single argument in brackets, as in ``default = ["xy"]``.
+TOML replacements now require a boolean for ``extend`` and an array for a ``posargs`` default when tox uses it. Write
+``extend = false`` without quotes and wrap a single argument in brackets, as in ``default = ["xy"]``.
