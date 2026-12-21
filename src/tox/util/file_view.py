@@ -42,7 +42,7 @@ def create_session_view(package: Path, temp_path: Path, trust_root: Path) -> Pat
     ensure_private_dir(temp_path)
     if sys.platform != "win32":
         ensure_private_path(temp_path, trust_root, os.geteuid(), "package staging path")
-    file_id: Final[int] = max((int(entry.name) for entry in temp_path.iterdir() if entry.name.isnumeric()), default=0)
+    file_id: Final[int] = max((int(entry.name) for entry in temp_path.iterdir() if entry.name.isdecimal()), default=0)
     session_dir: Final[Path] = temp_path / str(file_id + 1)
     session_dir.mkdir(mode=0o700)
     session_package: Final[Path] = session_dir / package.name
