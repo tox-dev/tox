@@ -61,7 +61,7 @@ def test_quickstart_refuse(tox_project: ToxProjectCreator) -> None:
 
 def test_quickstart_refuse_config_created_during_setup(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     project = tox_project({})
-    root = project.path / "demo"
+    root = project.path / "parent" / "demo"
     tox_ini = root / "tox.ini"
     content = "[tox]\nenv_list = lint\n"
     original_mkdir = Path.mkdir
