@@ -3150,9 +3150,12 @@ You can reference positional arguments via the ``posargs`` replacement:
     [env.A]
     commands = [["python", { replace = "posargs", default = ["a", "b"], extend = true } ]]
 
-If the positional arguments are not set commands will become ``python a b``, otherwise will be ``python posarg-set``.
-The ``extend`` option instructs tox to unroll the positional arguments within the host structure. Without it the result
-would become ``["python", ["a", "b"]`` which would be invalid.
+If the positional arguments are not set, tox uses ``default`` and runs ``python a b``. The default must be an array when
+used, even for a single value such as ``["a"]``. For example, passing ``posarg-set`` on the command line runs ``python
+posarg-set`` instead.
+
+The ``extend`` option must be a TOML boolean. Setting ``extend = true`` unrolls the positional arguments within the host
+structure. Without it, the result would become ``["python", ["a", "b"]]``, which would be invalid.
 
 Positional arguments are passed through literally by default. Set ``substitute = true`` to expand tox substitutions
 within each argument, such as ``{env_name}`` for per-environment report paths:

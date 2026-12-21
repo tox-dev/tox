@@ -186,6 +186,9 @@ class Unroll:
         if (directive := self._directive(replace_type)) is None:
             # need to inspect every entry of the table to check for reference.
             return {key: self(val, depth, skip_str=skip_str) for key, val in value.items()}
+        if not isinstance(value.get("extend", False), bool):
+            msg = "replace extend must be a boolean"
+            raise TypeError(msg)
         marker = value.get("marker")
         result = directive(value, depth, skip_str=skip_str)
         return {"value": result, "marker": marker} if marker else result
@@ -206,7 +209,11 @@ class Unroll:
     def _replace_posargs(self, value: dict[str, TomlTypes], depth: int, *, skip_str: bool) -> TomlTypes:
         got_posargs = load_posargs(cast("Config", self.conf), self.args, program_first=self._program_depth == 1)
         if got_posargs is None:
-            return [self(v, depth, skip_str=skip_str) for v in cast("list[str]", value.get("default", []))]
+            default = value.get("default", [])
+            if not isinstance(default, list):
+                msg = "posargs default must be an array"
+                raise TypeError(msg)
+            return [self(v, depth, skip_str=skip_str) for v in default]
         if validate(value.get("substitute", False), bool):
             return [self(arg, depth, skip_str=skip_str) for arg in got_posargs]
         if self.requirement_type is not None:
