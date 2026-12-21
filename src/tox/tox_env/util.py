@@ -3,12 +3,14 @@ from __future__ import annotations  # simplint: ignore[catch-all-module]  # shar
 __lazy_modules__ = [
     "pathlib",
     "tox.config.types",
+    "tox.report",
 ]
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tox.config.types import Command
+from tox.report import HandledError
 
 if TYPE_CHECKING:
     from tox.config.sets import CoreConfigSet, EnvConfigSet
@@ -43,6 +45,25 @@ def add_change_dir_conf(config: EnvConfigSet, core: CoreConfigSet) -> None:
     )
 
 
+def create_change_dir(config: EnvConfigSet) -> Path:
+    """Create the ``change_dir`` of an environment when it does not exist yet.
+
+    :param config: the configuration of the environment
+
+    :returns: the directory the commands of the environment run in
+
+    :raises tox.report.HandledError: when the directory cannot be created
+
+    """
+    change_dir = config.get("change_dir", Path)
+    try:
+        change_dir.mkdir(exist_ok=True, parents=True)
+    except OSError as exception:
+        msg = f"cannot create change_dir {change_dir}: {exception.strerror}"
+        raise HandledError(msg) from exception
+    return change_dir
+
+
 def add_commands_conf(config: EnvConfigSet) -> None:
     """Add the ``commands`` setting to the configuration of an environment.
 
@@ -75,4 +96,5 @@ __all__ = [
     "add_change_dir_conf",
     "add_commands_conf",
     "add_ignore_errors_conf",
+    "create_change_dir",
 ]

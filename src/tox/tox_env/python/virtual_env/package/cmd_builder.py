@@ -38,7 +38,7 @@ from tox.tox_env.errors import Fail
 from tox.tox_env.python.package import PythonPackageToxEnv, SdistPackage, SelfRequirements, WheelPackage
 from tox.tox_env.python.pip.req_file import PythonDeps
 from tox.tox_env.python.virtual_env.api import VirtualEnv
-from tox.tox_env.util import add_change_dir_conf, add_commands_conf, add_ignore_errors_conf
+from tox.tox_env.util import add_change_dir_conf, add_commands_conf, add_ignore_errors_conf, create_change_dir
 from tox.util.typing_compat import override
 
 from .pyproject import Pep517VirtualEnvPackager
@@ -118,8 +118,7 @@ class VenvCmdBuilder(PythonPackageToxEnv, ABC):
         self.setup()
         if (path := getattr(self.options, "install_pkg", None)) is not None:
             return Path(path)
-        chdir = self.conf.get("change_dir", Path)
-        chdir.mkdir(exist_ok=True, parents=True)
+        chdir = create_change_dir(self.conf)
         if run_command_set(self, "commands", chdir, self.conf.get("ignore_errors", bool), []) != Outcome.OK:
             msg = "stopping as failed to build package"
             raise Fail(msg)

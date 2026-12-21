@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
-    "pathlib",
     "tox.config.types",
     "tox.execute.api",
     "tox.report",
     "tox.tox_env.errors",
     "tox.tox_env.python.virtual_env.package.pyproject",
+    "tox.tox_env.util",
     "tox.util.path",
 ]
 
 import logging
 import time
-from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple, cast
 
 from tox.config.types import Command
@@ -22,10 +21,12 @@ from tox.execute.api import Outcome, StdinSource
 from tox.report import HandledError
 from tox.tox_env.errors import Fail, Skip
 from tox.tox_env.python.virtual_env.package.pyproject import ToxBackendFailed
+from tox.tox_env.util import create_change_dir
 from tox.util.path import ForeignLinkError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from tox.tox_env.api import ToxEnv
     from tox.tox_env.runner import RunToxEnv
@@ -103,12 +104,7 @@ def _run_commands(  # keeps the signature
         # importing this here to avoid circular import
         from tox.plugin.manager import MANAGER  # ruff:ignore[import-outside-top-level]
 
-        chdir = tox_env.conf.get("change_dir", Path)
-        try:
-            chdir.mkdir(exist_ok=True, parents=True)
-        except OSError as exception:
-            msg = f"cannot create change_dir {chdir}: {exception.strerror}"
-            raise HandledError(msg) from exception
+        chdir = create_change_dir(tox_env.conf)
         ignore_errors = tox_env.conf.get("ignore_errors", bool)
         retry_count = tox_env.conf.get("commands_retry", int)
         interrupt_post_commands = tox_env.conf.get("interrupt_post_commands", bool)

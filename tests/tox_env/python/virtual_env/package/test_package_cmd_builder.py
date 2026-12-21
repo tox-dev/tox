@@ -492,3 +492,25 @@ def test_build_wheel_external_creates_change_dir(tox_project: ToxProjectCreator)
 
     assert build_dir.is_dir(), result.out
     assert "No such file or directory" not in result.out, result.out
+
+
+def test_build_wheel_external_change_dir_blocked_by_file(tox_project: ToxProjectCreator) -> None:
+    ini = """
+    [testenv]
+    package = external
+    [testenv:.pkg_external]
+    change_dir = {tox_root}/blocker/sub
+    commands = python -c 'print("building")'
+    """
+    project = tox_project({"tox.ini": ini, "blocker": ""})
+
+    result = project.run("r")
+
+    result.assert_failed(code=1)
+    assert "internal error" not in result.out + result.err
+    assert "Traceback" not in result.out + result.err
+    path = project.path / "blocker" / "sub"
+    with pytest.raises(OSError, match="blocker") as error:
+        path.mkdir(parents=True)
+    assert f"cannot create change_dir {path}: {error.value.strerror}" in result.out
+    assert "building" not in result.out
