@@ -284,7 +284,7 @@ class ToxProject:
             for elem in dir_path.relative_to(str(self.path)).parts:
                 into = into.setdefault(elem, {})
             for file_name in files:
-                into[file_name] = (dir_path / file_name).read_text()
+                into[file_name] = (dir_path / file_name).read_text(encoding="utf-8")
         return result
 
     def patch_execute(self, handle: Callable[[ExecuteRequest], int | None] | None = None) -> MagicMock:
