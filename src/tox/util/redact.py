@@ -43,21 +43,6 @@ _SECRET_KEYWORD_SET: Final[frozenset[str]] = frozenset(_SECRET_KEYWORDS)
 _NAME_PART_REGEX: Final[re.Pattern[str]] = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z][a-z]+|[A-Z]+|[a-z]+|[0-9]+")
 
 
-def _is_secret_name(name: str) -> bool:
-    return any(_is_secret_part(part.lower()) for part in _NAME_PART_REGEX.findall(name))
-
-
-def _is_secret_part(part: str) -> bool:
-    if part in _SECRET_KEYWORD_SET or (part.endswith("s") and part[:-1] in _SECRET_KEYWORD_SET):
-        return True
-    core = part.removesuffix("s").removesuffix("id")
-    reachable = {0}
-    for index in range(len(core)):
-        if index in reachable:
-            reachable.update(index + len(keyword) for keyword in _SECRET_KEYWORDS if core.startswith(keyword, index))
-    return len(core) in reachable and bool(core)
-
-
 # Error messages can quote input with repr, which escapes these whitespace characters.
 _ESCAPED_WHITESPACE_LOOKBEHIND: Final[str] = r"""
       (?<= \\[tnr] )
@@ -97,6 +82,21 @@ def redact_value(name: str, value: str) -> str:
     if _is_secret_name(name):
         return "*" * len(value)
     return value
+
+
+def _is_secret_name(name: str) -> bool:
+    return any(_is_secret_part(part.lower()) for part in _NAME_PART_REGEX.findall(name))
+
+
+def _is_secret_part(part: str) -> bool:
+    if part in _SECRET_KEYWORD_SET or (part.endswith("s") and part[:-1] in _SECRET_KEYWORD_SET):
+        return True
+    core = part.removesuffix("s").removesuffix("id")
+    reachable = {0}
+    for index in range(len(core)):
+        if index in reachable:
+            reachable.update(index + len(keyword) for keyword in _SECRET_KEYWORDS if core.startswith(keyword, index))
+    return len(core) in reachable and bool(core)
 
 
 def redact_text(text: str) -> str:

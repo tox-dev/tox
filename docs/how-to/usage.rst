@@ -37,17 +37,17 @@ Environment variables
 Logging
 =======
 
-tox logs command invocations inside ``.tox/<env_name>/log``. Environment variables whose names hold a sensitive
-word as a separate part (``access``, ``api``, ``auth``, ``authentication``, ``authorization``, ``client``, ``cred``,
+tox logs command invocations inside ``.tox/<env_name>/log``. Environment variables whose names hold a sensitive word as
+a separate part (``access``, ``api``, ``auth``, ``authentication``, ``authorization``, ``client``, ``cred``,
 ``credential``, ``credentials``, ``key``, ``oauth``, ``passwd``, ``password``, ``private``, ``pwd``, ``secret``,
-``token``), such as ``API_TOKEN``, are logged with their values redacted to prevent accidental secret leaking in
-CI/CD environments. A sensitive word inside another word does not count, so ``SPHINX_APIDOC_OPTIONS`` stays visible.
-tox also masks secret-looking inline ``--name=value`` flags in command displays, ``TOX_OVERRIDE`` help defaults, and
-warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, in
-missing ``requires`` messages, and in the warning that explains why an environment is recreated. Both also apply to
-errors about rejected command line arguments and to configuration errors that quote a value. Flag masking skips the
-space-separated ``--name value`` form. A configuration error caused by text that cannot be decoded or encoded, or by an
-unparsable line in the user configuration file, names the position of the fault without quoting the text.
+``token``), such as ``API_TOKEN``, are logged with their values redacted to prevent accidental secret leaking in CI/CD
+environments. A sensitive word inside another word does not count, so ``SPHINX_APIDOC_OPTIONS`` stays visible. tox also
+masks secret-looking inline ``--name=value`` flags in command displays, ``TOX_OVERRIDE`` help defaults, and warnings for
+invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, in missing
+``requires`` messages, and in the warning that explains why an environment is recreated. Both also apply to errors about
+rejected command line arguments and to configuration errors that quote a value. Flag masking skips the space-separated
+``--name value`` form. A configuration error caused by text that cannot be decoded or encoded, or by an unparsable line
+in the user configuration file, names the position of the fault without quoting the text.
 
 A ``:`` between ``://`` and an ``@`` marks a user name and password, so tox masks everything up to that ``@``, even an
 unencoded ``/``, ``?`` or ``#``. Whitespace counts as part of them only on one side of the ``:`` and with no ``/``
@@ -1873,8 +1873,8 @@ Environment variables whose names hold a sensitive word as a separate part (``ac
 ``authentication``, ``authorization``, ``client``, ``cred``, ``credential``, ``credentials``, ``key``, ``oauth``,
 ``passwd``, ``password``, ``private``, ``pwd``, ``secret``, ``token``), such as ``API_TOKEN``, are logged with their
 values redacted to prevent accidental secret leaking. A sensitive word inside another word does not count, so
-``SPHINX_APIDOC_OPTIONS`` stays visible. tox also masks URL userinfo in logged commands; :ref:`howto_logging` lists
-the cases it leaves visible.
+``SPHINX_APIDOC_OPTIONS`` stays visible. tox also masks URL userinfo in logged commands; :ref:`howto_logging` lists the
+cases it leaves visible.
 
 ***************************************
  Understand InvocationError exit codes
