@@ -13,7 +13,7 @@ from tox.util.ci import is_ci
     {
         "CI": "true",  # generic flag
         "TF_BUILD": "true",  # Azure Pipelines
-        "bamboo.buildKey": None,  # Bamboo
+        "bamboo_buildKey": None,  # Bamboo
         "BUILDKITE": "true",  # Buildkite
         "CIRCLECI": "true",  # Circle CI
         "CIRRUS_CI": "true",  # Cirrus CI
@@ -77,5 +77,12 @@ def test_is_ci_vendor_flag_value_case_insensitive(env_key: str, monkeypatch: pyt
     # the Azure Pipelines agent sets TF_BUILD=True, with a capital T
     monkeypatch.setattr(os, "environ", {})
     monkeypatch.setenv(env_key, "True")
+
+    assert is_ci()
+
+
+def test_is_ci_bamboo_exported_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(os, "environ", {})
+    monkeypatch.setenv("bamboo_buildKey", "PROJ-PLAN-JOB1")
 
     assert is_ci()
