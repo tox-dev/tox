@@ -40,7 +40,16 @@ _SECRET_KEYWORDS: Final[tuple[str, ...]] = (
     "token",
 )
 _SECRET_KEYWORD_SET: Final[frozenset[str]] = frozenset(_SECRET_KEYWORDS)
-_NAME_PART_REGEX: Final[re.Pattern[str]] = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z][a-z]+|[A-Z]+|[a-z]+|[0-9]+")
+_NAME_PART_REGEX: Final[re.Pattern[str]] = re.compile(
+    r"""
+    [A-Z]+(?=[A-Z][a-z])  # Keep the K in APIKey for the next word.
+    | [A-Z][a-z]+         # Keep Key together in apiKey.
+    | [A-Z]+              # Preserve uppercase names such as APIDOC.
+    | [a-z]+              # Preserve lowercase names such as apidoc.
+    | [0-9]+              # Separate version numbers from adjacent words.
+    """,
+    re.VERBOSE,
+)
 
 
 # Error messages can quote input with repr, which escapes these whitespace characters.
