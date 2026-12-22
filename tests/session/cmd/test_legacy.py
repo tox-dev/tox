@@ -342,6 +342,22 @@ def test_legacy_cli_flags(tox_project: ToxProjectCreator, mocker: MockerFixture)
     assert (v_env["VIRTUALENV_SYSTEM_SITE_PACKAGES"], v_env["VIRTUALENV_COPIES"]) == ("True", "True")
 
 
+def test_legacy_pre_overrides_conditional_set_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": """
+        [testenv]
+        package = skip
+        set_env =
+            PIP_PRE = 0; sys_platform == 'not-a-platform'
+            UNRELATED = hidden; sys_platform == 'not-a-platform'
+        """,
+    })
+    outcome = project.run("le", "--pre", "--showconfig", "-e", "py")
+    outcome.assert_success()
+    assert "  PIP_PRE=1\n" in outcome.out
+    assert "  UNRELATED=" not in outcome.out
+
+
 def test_legacy_force_dep_matches_normalized_name(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": "[testenv]\ndeps = Typing_Extensions>=4\npackage=skip"})
     execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
