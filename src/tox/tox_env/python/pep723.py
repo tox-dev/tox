@@ -188,7 +188,8 @@ class Pep723Mixin(Python, RunToxEnv):
                 self.core.get("tox_root", Path),
                 environment_provider=lambda: self.environment_variables,
             )
-            requirements.force({canonicalize_name(req.name): req for req in getattr(self.options, "force_dep", [])})
+            if forced := getattr(self.options, "force_dep", []):
+                requirements.force({canonicalize_name(req.name): req for req in forced})
             self._install(requirements, section, "deps")
 
 
