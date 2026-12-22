@@ -558,19 +558,23 @@ Source discovery
 The `discover_source() <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/discover.py>`_ function searches
 for configuration in this order:
 
-1. If ``--conf`` is specified, it uses that file directly. A file with another name than the ones below is read as TOML
-   when it ends in ``.toml``, as INI otherwise.
-2. Otherwise, it walks up from CWD looking for:
+1. With ``--conf``, tox reads the specified file or searches only the specified directory. For a file with a name other
+   than those below, tox reads TOML if the name ends in ``.toml`` and INI otherwise.
+2. Without ``--conf``, tox starts in the current directory and walks up the directory tree. In each directory, it uses
+   the first matching configuration in this order:
 
-   - ``tox.toml`` which uses `TomlTox <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_tox.py>`_.
-   - ``pyproject.toml`` (with ``[tool.tox]``) which uses `TomlPyProject
-     <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_pyproject.py>`_.
-   - ``tox.ini`` which uses `IniSource <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/ini.py>`_.
-   - ``setup.cfg`` (with ``[tox:tox]``) which uses `SetupCfgSource
+   - ``tox.ini`` which uses `ToxIni <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/tox_ini.py>`_.
+   - ``setup.cfg`` (with ``[tox:tox]``) which uses `SetupCfg
      <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/setup_cfg.py>`_.
+   - ``pyproject.toml`` (with a key other than ``legacy_tox_ini`` under ``[tool.tox]``) which uses `TomlPyProject
+     <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_pyproject.py>`_.
+   - ``pyproject.toml`` (with only ``legacy_tox_ini`` under ``[tool.tox]``) which uses `LegacyToml
+     <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/legacy_toml.py>`_.
+   - ``tox.toml`` which uses `TomlTox <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/toml_tox.py>`_.
 
-3. If nothing is found, it creates an empty `IniSource
-   <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/ini.py>`_ at CWD.
+3. If nothing is found, it assumes an empty `ToxIni
+   <https://github.com/tox-dev/tox/blob/main/src/tox/config/source/tox_ini.py>`_ in the ``--root`` directory or, without
+   ``--root``, in the nearest directory with a ``pyproject.toml``, falling back to CWD.
 
 Source hierarchy:
 
@@ -579,20 +583,26 @@ Source hierarchy:
     flowchart TD
         A["Source (ABC)<br/>source/api.py"]
         B["IniSource<br/>source/ini.py"]
-        C["SetupCfgSource<br/>source/setup_cfg.py"]
-        D["TomlSource<br/>source/toml_.py"]
-        E["PyProjectTomlSource<br/>source/pyproject.py"]
+        C["ToxIni<br/>source/tox_ini.py"]
+        D["SetupCfg<br/>source/setup_cfg.py"]
+        E["LegacyToml<br/>source/legacy_toml.py"]
+        F["TomlPyProject<br/>source/toml_pyproject.py"]
+        G["TomlTox<br/>source/toml_tox.py"]
 
         A --> B
-        A --> D
+        A --> F
         B --> C
-        D --> E
+        B --> D
+        B --> E
+        F --> G
 
         style A fill:#9B59B6,stroke:#6D3F8C,color:#fff
         style B fill:#4A90E2,stroke:#2E5C8A,color:#fff
         style C fill:#3498DB,stroke:#2574A9,color:#fff
-        style D fill:#5CB85C,stroke:#3D8B40,color:#fff
-        style E fill:#27AE60,stroke:#1E8449,color:#fff
+        style D fill:#3498DB,stroke:#2574A9,color:#fff
+        style E fill:#3498DB,stroke:#2574A9,color:#fff
+        style F fill:#5CB85C,stroke:#3D8B40,color:#fff
+        style G fill:#27AE60,stroke:#1E8449,color:#fff
 
 Loaders
 -------
