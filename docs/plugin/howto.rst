@@ -284,13 +284,13 @@ tox applies color automatically based on the log level (when color output is ena
 - **WARNING**: cyan
 - **INFO** and below: white
 
-There is a special convention for the ``WARNING`` level: if the message format string is ``"%s%s> %s"`` the second
-argument is rendered in a dimmed style and the ``>`` acts as a separator. This is the pattern tox itself uses to show
-the tox-environment prefix:
+There is a special convention for the ``WARNING`` level: if the message format string is ``"%s%s> %s"`` the first two
+arguments keep the warning color, the ``>`` separator is dimmed, and the third argument is printed without color. This
+is the pattern tox itself uses to echo each command it runs, such as ``commands[0]> pytest``:
 
 .. code-block:: python
 
-    # The second argument (plugin name) appears dimmed, followed by "> message"
+    # "my-plugin" keeps the warning color, the ">" is dimmed and the message is printed without color
     logging.warning("%s%s> %s", "", "my-plugin", "This is a warning message")
 
 For other levels (including ``ERROR``), the entire line is colored, so inline formatting is not possible.
@@ -328,7 +328,7 @@ Complete example
     def tox_before_run_commands(tox_env: ToxEnv) -> None:
         # Visible at -v or higher
         logger.info("preparing environment %s", tox_env.name)
-        # Visible by default, with dimmed plugin name prefix
+        # Visible by default, the plugin name is followed by a dimmed ">"
         logger.warning(
             "%s%s> %s", "", __package__, f"running pre-checks for {tox_env.name}"
         )
