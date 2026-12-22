@@ -6,6 +6,7 @@ __lazy_modules__ = [
     "logging",
     "packaging.requirements",
     "packaging.specifiers",
+    "packaging.utils",
     "packaging.version",
     "pathlib",
     "tomllib",
@@ -26,6 +27,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import Version
 
 from tox.config.types import Command
@@ -186,6 +188,7 @@ class Pep723Mixin(Python, RunToxEnv):
                 self.core.get("tox_root", Path),
                 environment_provider=lambda: self.environment_variables,
             )
+            requirements.force({canonicalize_name(req.name): req for req in getattr(self.options, "force_dep", [])})
             self._install(requirements, section, "deps")
 
 

@@ -21,7 +21,7 @@ __lazy_modules__ = [
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from packaging.requirements import InvalidRequirement, Requirement
+from packaging.requirements import Requirement
 from packaging.utils import NormalizedName, canonicalize_name
 
 from tox.config.cli.parser import DEFAULT_VERBOSITY, Parsed, ToxParser
@@ -181,22 +181,11 @@ def _handle_legacy_only_flags(option: Parsed, envs: EnvSelector) -> None:
                 env_conf.loaders.insert(0, MemoryLoader(**override))
             if set_env:
                 env_conf.get("set_env", SetEnv).update(set_env, override=True)
-            if forced:
+            if forced and "deps" in env_conf:
                 _force_root_deps(env_conf, forced)
 
 
 def _force_root_deps(env_conf: EnvConfigSet, forced: dict[NormalizedName, Requirement]) -> None:
-    as_root_args = env_conf.get("deps", PythonDeps).as_root_args
-    replaced: set[NormalizedName] = set()
-    for at, entry in enumerate(as_root_args):
-        # plain requirements sort first; after them come editables, options and option values that can read as a name
-        if entry.startswith("-"):
-            break
-        try:
-            req = Requirement(entry)
-        except InvalidRequirement:
-            continue
-        if (name := canonicalize_name(req.name)) in forced:
-            as_root_args[at] = str(forced[name])
-            replaced.add(name)
-    as_root_args.extend(str(forced_req) for name, forced_req in forced.items() if name not in replaced)
+    deps = env_conf.get("deps", PythonDeps)
+    replaced = deps.force(forced)
+    deps.as_root_args.extend(str(forced_req) for name, forced_req in forced.items() if name not in replaced)
