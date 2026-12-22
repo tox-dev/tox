@@ -1,0 +1,1 @@
+Read files in ``ToxProject.structure`` as UTF-8 so non-ASCII fixtures round-trip on Windows with a CP1252 locale.
