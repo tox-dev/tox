@@ -15,16 +15,23 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-# Based on the gitleaks ``generic-api-key`` rule. We err on the side of false positives because over-redaction is
-# reversible by the user but a leaked secret is not.
+# Based on the gitleaks ``generic-api-key`` rule.
 # See https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml#L587
+# A keyword only counts as a whole part of the name, split on separators and case changes, so
+# ``SPHINX_APIDOC_OPTIONS`` and ``AUTHOR_NAME`` stay visible while ``API_TOKEN`` and ``apiKey`` are masked.
+# Keywords joined without a separator, such as ``APIKEY``, count too.
 _SECRET_KEYWORDS: Final[tuple[str, ...]] = (
     "access",
     "api",
     "auth",
+    "authentication",
+    "authorization",
     "client",
     "cred",
+    "credential",
+    "credentials",
     "key",
+    "oauth",
     "passwd",
     "password",
     "private",
@@ -32,14 +39,25 @@ _SECRET_KEYWORDS: Final[tuple[str, ...]] = (
     "secret",
     "token",
 )
-_SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
-    r"""
-    .*                  # any prefix
-    ( {keywords} )      # one of the secret keywords
-    .*                  # any suffix
-    """.format(keywords="|".join(_SECRET_KEYWORDS)),
-    re.VERBOSE | re.IGNORECASE | re.DOTALL,  # a newline before a keyword must not expose its value
-)
+_SECRET_KEYWORD_SET: Final[frozenset[str]] = frozenset(_SECRET_KEYWORDS)
+_NAME_PART_REGEX: Final[re.Pattern[str]] = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z][a-z]+|[A-Z]+|[a-z]+|[0-9]+")
+
+
+def _is_secret_name(name: str) -> bool:
+    return any(_is_secret_part(part.lower()) for part in _NAME_PART_REGEX.findall(name))
+
+
+def _is_secret_part(part: str) -> bool:
+    if part in _SECRET_KEYWORD_SET or (part.endswith("s") and part[:-1] in _SECRET_KEYWORD_SET):
+        return True
+    core = part.removesuffix("s").removesuffix("id")
+    reachable = {0}
+    for index in range(len(core)):
+        if index in reachable:
+            reachable.update(index + len(keyword) for keyword in _SECRET_KEYWORDS if core.startswith(keyword, index))
+    return len(core) in reachable and bool(core)
+
+
 # Error messages can quote input with repr, which escapes these whitespace characters.
 _ESCAPED_WHITESPACE_LOOKBEHIND: Final[str] = r"""
       (?<= \\[tnr] )
@@ -70,13 +88,13 @@ _INLINE_FLAG_REGEX: Final[re.Pattern[str]] = re.compile(
 def redact_value(name: str, value: str) -> str:
     """Mask ``value`` if ``name`` looks like it identifies a secret.
 
-    :param name: the variable / option name to test against the secret keyword regex.
+    :param name: the variable / option name to test against the secret keywords.
     :param value: the value associated with ``name``; replaced with asterisks of the same length on a match.
 
     :returns: ``value`` unchanged, or a string of ``*`` of the same length when ``name`` matches.
 
     """
-    if _SECRET_ENV_VAR_REGEX.match(name):
+    if _is_secret_name(name):
         return "*" * len(value)
     return value
 
@@ -109,7 +127,7 @@ def redact_argv(argv: Sequence[str]) -> list[str]:
             (
                 match.end()
                 for match in chain(_INLINE_FLAG_REGEX.finditer(token), _INLINE_FLAG_REGEX.finditer(redacted_token))
-                if _SECRET_ENV_VAR_REGEX.match(match["flag"])
+                if _is_secret_name(match["flag"])
             ),
             default=len(redacted_token),
         )

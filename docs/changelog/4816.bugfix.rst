@@ -1,0 +1,2 @@
+Stop masking values whose names only hold a sensitive word inside another word, such as ``SPHINX_APIDOC_OPTIONS``; names
+such as ``API_TOKEN`` stay masked in ``tox config`` output and logs.

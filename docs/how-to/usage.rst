@@ -37,9 +37,11 @@ Environment variables
 Logging
 =======
 
-tox logs command invocations inside ``.tox/<env_name>/log``. Environment variables with names containing sensitive words
-(``access``, ``api``, ``auth``, ``client``, ``cred``, ``key``, ``passwd``, ``password``, ``private``, ``pwd``,
-``secret``, ``token``) are logged with their values redacted to prevent accidental secret leaking in CI/CD environments.
+tox logs command invocations inside ``.tox/<env_name>/log``. Environment variables whose names hold a sensitive
+word as a separate part (``access``, ``api``, ``auth``, ``authentication``, ``authorization``, ``client``, ``cred``,
+``credential``, ``credentials``, ``key``, ``oauth``, ``passwd``, ``password``, ``private``, ``pwd``, ``secret``,
+``token``), such as ``API_TOKEN``, are logged with their values redacted to prevent accidental secret leaking in
+CI/CD environments. A sensitive word inside another word does not count, so ``SPHINX_APIDOC_OPTIONS`` stays visible.
 tox also masks secret-looking inline ``--name=value`` flags in command displays, ``TOX_OVERRIDE`` help defaults, and
 warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, in
 missing ``requires`` messages, and in the warning that explains why an environment is recreated. Both also apply to
@@ -1867,10 +1869,12 @@ The ``--no-capture`` flag is mutually exclusive with ``--result-json`` (which re
 tox logs command invocations inside ``.tox/<env_name>/log``. Each execution is recorded in a file named
 ``<index>-<run_name>.log``, containing the command, environment variables, working directory, exit code, and output.
 
-Environment variables with names containing sensitive words (``access``, ``api``, ``auth``, ``client``, ``cred``,
-``key``, ``passwd``, ``password``, ``private``, ``pwd``, ``secret``, ``token``) are logged with their values redacted to
-prevent accidental secret leaking. tox also masks URL userinfo in logged commands; :ref:`howto_logging` lists the cases
-it leaves visible.
+Environment variables whose names hold a sensitive word as a separate part (``access``, ``api``, ``auth``,
+``authentication``, ``authorization``, ``client``, ``cred``, ``credential``, ``credentials``, ``key``, ``oauth``,
+``passwd``, ``password``, ``private``, ``pwd``, ``secret``, ``token``), such as ``API_TOKEN``, are logged with their
+values redacted to prevent accidental secret leaking. A sensitive word inside another word does not count, so
+``SPHINX_APIDOC_OPTIONS`` stays visible. tox also masks URL userinfo in logged commands; :ref:`howto_logging` lists
+the cases it leaves visible.
 
 ***************************************
  Understand InvocationError exit codes
