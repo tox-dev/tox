@@ -106,8 +106,8 @@ def test_show_config_repeated_key_flags(tox_project: ToxProjectCreator, config_f
     project = tox_project({"tox.ini": "[testenv]\ndescription = example"})
     args = ("c", "-e", "py", "--format", config_format)
     grouped = project.run(*args, "-k", "env_name", "description", "type")
-    repeated = project.run(*args, "-k", "env_name", "description", "-k", "type")
     grouped.assert_success()
+    repeated = project.run(*args, "-k", "env_name", "description", "-k", "type")
     repeated.assert_success()
     assert repeated.out == grouped.out
 

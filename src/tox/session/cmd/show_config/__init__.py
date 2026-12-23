@@ -13,7 +13,6 @@ import argparse
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
-    Any,
     Literal,
     get_args,
 )
@@ -25,26 +24,13 @@ from tox.util.path import ensure_private_work_dir
 from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from tox.config.cli.parser import ToxParser
     from tox.session.state import State
 
 ConfigFormat = Literal["ini", "json", "toml"]
 """The formats the configuration can be shown in."""
-
-
-class _ConfigKeysAction(argparse.Action):
-    @override
-    def __call__(
-        self,
-        parser: argparse.ArgumentParser,
-        namespace: argparse.Namespace,
-        values: Any,
-        option_string: str | None = None,
-    ) -> None:
-        # The first -k replaces defaults from the environment or config file. Later flags add to that selection.
-        if namespace.list_keys_only is self.default:
-            namespace.list_keys_only = []
-        namespace.list_keys_only.extend(values)
 
 
 @impl
@@ -110,6 +96,21 @@ def show_config(state: State) -> int:
     if fmt == "toml":
         return show_config_toml(state)
     return show_config_ini(state)
+
+
+class _ConfigKeysAction(argparse.Action):
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        # argparse shares the default list across parses, so the first -k needs its own list.
+        if namespace.list_keys_only is self.default:
+            namespace.list_keys_only = []
+        namespace.list_keys_only.extend(values)
 
 
 __all__ = [
