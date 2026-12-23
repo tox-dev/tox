@@ -36,6 +36,13 @@ _OPTION_END: Final[re.Pattern[str]] = re.compile(
     """,
     re.VERBOSE,
 )
+_TRAILING_COMMENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?<! [\\\s] )  # an escaped space before # belongs to the path
+    \s+ \# .*
+    """,
+    re.VERBOSE,
+)
 _UNESCAPED_SPACE_RE: Final[re.Pattern[str]] = re.compile(
     r"""
     (?<! \\ )   # not preceded by backslash
@@ -130,7 +137,7 @@ class _PythonRequirementsFile(RequirementsFile):
         )
         # a quoted value already keeps its spaces, escaping inside the quotes would add literal backslashes
         if escape_match is not None and (value := line[len(escape_match) + 1 :]).lstrip()[:1] not in {"'", '"'}:
-            escaped = _UNESCAPED_SPACE_RE.sub(r"\\\1", value)
+            escaped = _UNESCAPED_SPACE_RE.sub(r"\\\1", _TRAILING_COMMENT_RE.sub("", value))
             line = f"{line[: len(escape_match)]} {escaped}"
         return line
 
