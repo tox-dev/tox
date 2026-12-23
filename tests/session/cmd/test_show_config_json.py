@@ -277,3 +277,22 @@ def testcolorize_toml() -> None:
 def test_colorize_toml_keys(key: str) -> None:
     result = colorize_toml(f'{key} = "value"')
     assert result == f'{Fore.GREEN}{key}{Fore.RESET} = "value"'
+
+
+@pytest.mark.parametrize(
+    ("quote", "body"),
+    [
+        pytest.param('"""', "[fake_header]\nfake_key = 1\n", id="basic"),
+        pytest.param("'''", "[fake_header]\nfake_key = 1\n", id="literal"),
+        pytest.param('"""', '\\"""\n[fake_header]\nfake_key = 1\n', id="escaped-triple-quote"),
+    ],
+)
+def test_colorize_toml_ignores_multiline_string_contents(quote: str, body: str) -> None:
+    plain = f"[env.py]\ndescription = {quote}\n{body}{quote}\nafter = 2\n"
+    result = colorize_toml(plain)
+    assert result == (
+        f"{Fore.YELLOW}[env.py]{Fore.RESET}\n"
+        f"{Fore.GREEN}description{Fore.RESET} = {quote}\n"
+        f"{body}{quote}\n"
+        f"{Fore.GREEN}after{Fore.RESET} = 2\n"
+    )
