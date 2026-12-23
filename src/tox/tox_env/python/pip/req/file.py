@@ -490,8 +490,6 @@ class RequirementsFile:
         _merge_hashes_and_features(base_opt, opt)
         _merge_index_urls(base_opt, opt)
         _merge_find_links(base_opt, opt, filename)
-        if opt.pre:
-            base_opt.pre = True
         if opt.prefer_binary:
             base_opt.prefer_binary = True
         for host in opt.trusted_host or []:
@@ -501,8 +499,8 @@ class RequirementsFile:
                 base_opt.trusted_hosts.append(host)
         if opt.binary_options:
             self._merge_package_sets(base_opt, opt.binary_options, ("no_binary", "only_binary"))
-        if opt.release_options:
-            self._merge_package_sets(base_opt, opt.release_options, ("all_releases", "only_final"))
+        if opt.release_options or opt.pre:
+            self._merge_release_options(base_opt, opt)
 
     @staticmethod
     def _merge_package_sets(base_opt: Namespace, options: list[tuple[str, str]], pair: tuple[str, str]) -> None:
@@ -516,6 +514,20 @@ class RequirementsFile:
         for name, names in sets.items():
             if not names:
                 delattr(base_opt, name)
+
+    @classmethod
+    def _merge_release_options(cls, base_opt: Namespace, opt: Namespace) -> None:
+        # Older pip versions need --pre, but newer ones reject it alongside explicit release options.
+        if opt.release_options:
+            if base_opt.__dict__.pop("pre", False):
+                base_opt.all_releases = {":all:"}
+            cls._merge_package_sets(base_opt, opt.release_options, ("all_releases", "only_final"))
+        if opt.pre:
+            if not (hasattr(base_opt, "all_releases") or hasattr(base_opt, "only_final")):
+                base_opt.pre = True
+                return
+            # pip adds :all: for --pre without clearing package-specific exceptions.
+            base_opt.all_releases = {":all:"}
 
     def _key_func(  # ruff:ignore[unused-self]  # override keeps self
         self, line: ParsedRequirement
@@ -802,10 +814,16 @@ def _index_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
 
 
 def _package_set_groups(opt: Namespace, first: str, second: str) -> Iterator[tuple[str, ...]]:
-    # pip drops the names it read before an :all: of the opposite option, so that one goes first
-    for name in (second, first) if ":all:" in getattr(opt, second, ()) else (first, second):
-        if hasattr(opt, name):
-            yield f"--{name.replace('_', '-')}", ",".join(sorted(getattr(opt, name)))
+    left: set[str] = getattr(opt, first, set())
+    right: set[str] = getattr(opt, second, set())
+    # --pre can shadow a final-only default until a later --all-releases :none: restores it.
+    if ":all:" in left:
+        right = right.difference({":all:"})
+    # pip drops earlier exceptions when it sees :all:, so emit the default first.
+    groups = ((first, left), (second, right))
+    for name, names in reversed(groups) if ":all:" in right else groups:
+        if names:
+            yield f"--{name.replace('_', '-')}", ",".join(sorted(names))
 
 
 def spans_lines(text: str) -> bool:

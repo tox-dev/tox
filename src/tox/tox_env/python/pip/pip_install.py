@@ -473,7 +473,12 @@ class Pip(PythonInstallerListDependencies):
         command = self._env.conf.get("install_command", Command)
         install_command = command.args
         packages_at = self.install_slot(command, "{packages}")
-        return install_command[:packages_at] + list(args) + install_command[packages_at + 1 :]
+        before, after = install_command[:packages_at], install_command[packages_at + 1 :]
+        if "--pre" in install_command and ("--only-final" in args or "--all-releases" in args):
+            # pip rejects --pre alongside release options. Apply the default before package-specific exceptions.
+            (before if "--pre" in before else after).remove("--pre")
+            before.extend(("--all-releases", ":all:"))
+        return [*before, *args, *after]
 
     def _write_constraints(self, constraints: Sequence[str]) -> None:
         # pip freeze emits editable installs as -e lines, which pip refuses in constraints files.
