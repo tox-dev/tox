@@ -402,15 +402,17 @@ def _subschemas(node: JsonValue, pointer: str = "#") -> Iterator[tuple[str, Mapp
             yield from _subschemas(value, f"{pointer}/{index}")
 
 
-def test_schema_allows_deps_array(
+@pytest.mark.parametrize("key", [pytest.param("deps", id="deps"), pytest.param("constraints", id="constraints")])
+def test_schema_allows_requirements_array(
     committed_schema: dict[
         str, Any  # simplint: ignore[imprecise-annotation]  # the committed schema has any JSON shape
     ],
+    key: str,
 ) -> None:
-    deps_schema = committed_schema["properties"]["env_run_base"]["properties"]["deps"]["anyOf"][0]
+    schema = committed_schema["properties"]["env_run_base"]["properties"][key]["anyOf"][0]
 
-    assert {"type": "string"} in deps_schema["oneOf"]
-    assert {"type": "array", "items": {"$ref": "#/definitions/subs"}} in deps_schema["oneOf"]
+    assert {"type": "string"} in schema["oneOf"]
+    assert {"type": "array", "items": {"$ref": "#/definitions/subs"}} in schema["oneOf"]
 
 
 @pytest.fixture
@@ -437,6 +439,7 @@ def project_lint_case(request: pytest.FixtureRequest, repo_root: Path, default_t
             [tool.tox.env_run_base]
             commands = [['pytest']]
             deps = ['pytest', '-r requirements.txt']
+            constraints = ['constraints.txt']
 
             [tool.tox.env.lint]
             commands = [['ruff', 'check', '.']]

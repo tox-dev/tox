@@ -1286,7 +1286,17 @@
         "constraints": {
           "anyOf": [
             {
-              "type": "string"
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/subs"
+                  }
+                }
+              ]
             },
             {
               "$ref": "#/definitions/ref_replacement"
@@ -1310,6 +1320,9 @@
             },
             {
               "$ref": "#/definitions/text_replacement"
+            },
+            {
+              "$ref": "#/definitions/list_replacement"
             }
           ],
           "description": "constraints to apply to installed python dependencies"
