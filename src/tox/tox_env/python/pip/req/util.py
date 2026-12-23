@@ -129,7 +129,7 @@ def url_to_path(url: str) -> str:
 
 
 def handle_binary_option(value: str, target: set[str], other: set[str]) -> None:
-    """Apply the value of a binary option to the sets of packages it names.
+    """Apply the value of a binary or release option to the sets of packages it names.
 
     :param value: the comma separated names, where ``:all:`` selects every package and ``:none:`` clears the selection
     :param target: the set the named packages are added to

@@ -506,6 +506,12 @@ def test_deps_show_binary_options_as_pip_gets_them(
         ),
         pytest.param("--pre\npkg\n--pre", ["--pre", "pkg"], ["pkg", "--pre"], id="repeated-flag"),
         pytest.param(
+            "--only-final :all:\npkg\n--all-releases pkg",
+            ["--only-final :all:", "--all-releases pkg", "pkg"],
+            ["pkg", "--only-final", ":all:", "--all-releases", "pkg"],
+            id="release-options",
+        ),
+        pytest.param(
             "--use-feature fast-deps\npkg\n--use-feature fast-deps",
             ["--use-feature fast-deps", "pkg"],
             ["pkg", "--use-feature", "fast-deps"],

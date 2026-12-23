@@ -500,17 +500,19 @@ class RequirementsFile:
             if host not in base_opt.trusted_hosts:
                 base_opt.trusted_hosts.append(host)
         if opt.binary_options:
-            self._merge_binary_options(base_opt, opt.binary_options)
+            self._merge_package_sets(base_opt, opt.binary_options, ("no_binary", "only_binary"))
+        if opt.release_options:
+            self._merge_package_sets(base_opt, opt.release_options, ("all_releases", "only_final"))
 
     @staticmethod
-    def _merge_binary_options(base_opt: Namespace, binary_options: list[tuple[str, str]]) -> None:
+    def _merge_package_sets(base_opt: Namespace, options: list[tuple[str, str]], pair: tuple[str, str]) -> None:
         # pip keeps one set per option across all lines, and a later value can clear names an earlier one added
-        for name in ("no_binary", "only_binary"):
+        for name in pair:
             if not hasattr(base_opt, name):
                 setattr(base_opt, name, set())
-        sets: dict[str, set[str]] = {name: getattr(base_opt, name) for name in ("no_binary", "only_binary")}
-        for name, value in binary_options:
-            handle_binary_option(value, sets[name], sets["only_binary" if name == "no_binary" else "no_binary"])
+        sets: dict[str, set[str]] = {name: getattr(base_opt, name) for name in pair}
+        for name, value in options:
+            handle_binary_option(value, sets[name], sets[pair[1] if name == pair[0] else pair[0]])
         for name, names in sets.items():
             if not names:
                 delattr(base_opt, name)
@@ -561,9 +563,12 @@ class RequirementsFile:
             yield ("--prefer-binary",)
         if hasattr(opt, "require_hashes"):
             yield ("--require-hashes",)
+        if hasattr(opt, "no_require_hashes"):
+            yield ("--no-require-hashes",)
         for feature in getattr(opt, "features_enabled", []):
             yield "--use-feature", feature
-        yield from _binary_option_groups(opt)
+        yield from _package_set_groups(opt, "no_binary", "only_binary")
+        yield from _package_set_groups(opt, "all_releases", "only_final")
 
 
 class _ParsedLine:
@@ -744,6 +749,8 @@ def _merge_requirement_files(base_opt: Namespace, opt: Namespace) -> None:
 def _merge_hashes_and_features(base_opt: Namespace, opt: Namespace) -> None:
     if opt.require_hashes:
         base_opt.require_hashes = True
+    if opt.no_require_hashes:
+        base_opt.no_require_hashes = True
     if opt.features_enabled:
         if not hasattr(base_opt, "features_enabled"):
             base_opt.features_enabled = []
@@ -794,10 +801,9 @@ def _index_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
             yield ("--no-index",)
 
 
-def _binary_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
-    # pip drops the --no-binary names it read before an --only-binary :all:, so that one goes first
-    only_binary_first = ":all:" in getattr(opt, "only_binary", ())
-    for name in ("only_binary", "no_binary") if only_binary_first else ("no_binary", "only_binary"):
+def _package_set_groups(opt: Namespace, first: str, second: str) -> Iterator[tuple[str, ...]]:
+    # pip drops the names it read before an :all: of the opposite option, so that one goes first
+    for name in (second, first) if ":all:" in getattr(opt, second, ()) else (first, second):
         if hasattr(opt, name):
             yield f"--{name.replace('_', '-')}", ",".join(sorted(getattr(opt, name)))
 
