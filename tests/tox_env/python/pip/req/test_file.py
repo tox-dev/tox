@@ -1145,6 +1145,30 @@ def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: di
     assert list(parsed.as_args())[-1].replace(" ", "") == req.replace(" ", "")
 
 
+@pytest.mark.parametrize(
+    ("req", "expected"),
+    [
+        pytest.param(
+            'demo @ https://example.com/demo-1.0.zip; python_version >= "3"',
+            'demo @ https://example.com/demo-1.0.zip ; python_version >= "3"',
+            id="archive",
+        ),
+        pytest.param(
+            'demo[extra]@git+https://example.com/demo.git@main#egg=demo;"linux" in sys_platform',
+            'demo[extra] @ git+https://example.com/demo.git@main#egg=demo ; "linux" in sys_platform',
+            id="version-control",
+        ),
+        pytest.param(
+            "demo @ https://ci:demo@example.com/demo-1.0.zip; os_name == 'nt'",
+            'demo @ https://ci:demo@example.com/demo-1.0.zip ; os_name == "nt"',
+            id="credentials",
+        ),
+    ],
+)
+def test_direct_reference_marker_without_space(tmp_path: Path, req: str, expected: str) -> None:
+    assert list(ParsedRequirement(req, {}, str(tmp_path / "tox.ini"), 1).as_args()) == [expected]
+
+
 @pytest.mark.parametrize("prefix", ["demo @ ", "demo[extra]@"])
 def test_malformed_direct_reference_rejected(tmp_path: Path, prefix: str) -> None:
     with pytest.raises(ValueError, match=r"^invalid direct reference$"):

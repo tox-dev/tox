@@ -121,6 +121,14 @@ _VERSION_SPECIFIER: Final[re.Pattern[str]] = re.compile(
     """,
     re.VERBOSE,
 )
+_UNSPACED_MARKER: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?P<reference> [^;@]+ @ \s* [^;\s]+ )  # name, extras and URL
+    ;                                      # marker separator without the space the specification asks for
+    (?P<marker> .+ )
+    """,
+    re.VERBOSE,
+)
 ReqFileLines = Iterator[tuple[int, str]]
 """The lines of a requirements file, each with its line number."""
 
@@ -625,7 +633,7 @@ class ParsedRequirement:
     def __init__(self, req: str, options: dict[str, Any], from_file: str, lineno: int) -> None:
         req = req.encode("utf-8").decode("utf-8")
         try:
-            self._requirement: Requirement | Path | str = Requirement(req)
+            self._requirement: Requirement | Path | str = _parse_requirement(req)
             versioned = bool(self._requirement.specifier)
         except InvalidRequirement:
             versioned = False
@@ -700,6 +708,16 @@ class ParsedRequirement:
         if self.options.get("is_editable"):
             yield "-e"
         yield str(self._requirement)
+
+
+def _parse_requirement(req: str) -> Requirement:
+    try:
+        return Requirement(req)
+    except InvalidRequirement:
+        # pip ends the URL of a direct reference at the semicolon, with or without a space before it
+        if (match := _UNSPACED_MARKER.fullmatch(req)) is None:
+            raise
+        return Requirement(f"{match['reference']} ;{match['marker']}")
 
 
 def _local_requirement(req: str, from_file: str) -> str:
