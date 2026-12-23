@@ -382,7 +382,7 @@ class RequirementsFile:
 
     def _parse_line(self, line: str) -> tuple[str, Namespace]:
         args_str, options_str = self._break_args_options(line)
-        opts, unknown = self._parser.parse_known_args(self._split_options(options_str))
+        opts, unknown = self._parser.parse_known_args(self._join_config_settings(self._split_options(options_str)))
         if unknown:
             msg = f"unrecognized arguments: {' '.join(redact_argv(unknown))}"
             raise ValueError(msg)
@@ -412,6 +412,14 @@ class RequirementsFile:
         return self._parser_private
 
     def _extend_parser(self, parser: ArgumentParser) -> None: ...
+
+    @staticmethod
+    def _join_config_settings(options: list[str]) -> list[str]:
+        # argparse takes a setting such as --build-option=--x for an option of its own, unless = joins the two
+        for index in range(len(options) - 2, -1, -1):
+            if options[index] in {"-C", "--config-settings"}:
+                options[index : index + 2] = [f"--config-settings={options[index + 1]}"]
+        return options
 
     @staticmethod
     def _split_options(options: str) -> list[str]:

@@ -399,6 +399,18 @@ _REQ_FILE_TEST_CASES: Final[list[pytest.ParameterSet]] = [
         id="config-settings-repeated",
     ),
     pytest.param(
+        "attrs --config-settings '--build-option=--plat-name=any' -C --global-option=--quiet -C foo=bar",
+        {},
+        [
+            (
+                "attrs --config-settings --build-option=--plat-name=any --config-settings --global-option=--quiet "
+                "--config-settings foo=bar"
+            )
+        ],
+        ["attrs"],
+        id="config-settings-dash",
+    ),
+    pytest.param(
         "attrs --hash=sha256:af957b369adcd07e5b3c64d2cdb76d6808c5e0b16c35ca41c79c8eee34808152\\\n "
         "--hash sha384:142d9b02f3f4511ccabf6c14bd34d2b0a9ed043a898228b48343cfdf4eb10856ef7ad5"
         "e2ff2c528ecae04912224782ab\n",
