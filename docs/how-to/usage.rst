@@ -1729,6 +1729,9 @@ When an environment fails, use these techniques to investigate:
        tox config -e py -k deps commands --format json             # JSON to stdout
        tox config -e py -k deps commands --format toml -o out.toml # TOML to file
 
+   You can group keys after one ``-k`` or repeat the flag. For example, ``-k deps -k commands`` selects the same keys as
+   ``-k deps commands``.
+
    With ``--colored yes``, TOML output highlights both bare and quoted keys, including environment variables such as
    ``2ND`` and ``"UI.THEME"``. Output written with ``-o`` stays uncolored.
 

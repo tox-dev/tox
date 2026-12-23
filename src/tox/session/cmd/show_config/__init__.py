@@ -9,9 +9,11 @@ __lazy_modules__ = [
     "tox.util.path",
 ]
 
+import argparse
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
+    Any,
     Literal,
     get_args,
 )
@@ -20,6 +22,7 @@ from tox.plugin import impl
 from tox.session.cmd.run.common import env_run_create_flags
 from tox.session.env_select import CliEnv, register_env_select_flags
 from tox.util.path import ensure_private_work_dir
+from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
     from tox.config.cli.parser import ToxParser
@@ -27,6 +30,21 @@ if TYPE_CHECKING:
 
 ConfigFormat = Literal["ini", "json", "toml"]
 """The formats the configuration can be shown in."""
+
+
+class _ConfigKeysAction(argparse.Action):
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: Any,
+        option_string: str | None = None,
+    ) -> None:
+        # The first -k replaces defaults from the environment or config file. Later flags add to that selection.
+        if namespace.list_keys_only is self.default:
+            namespace.list_keys_only = []
+        namespace.list_keys_only.extend(values)
 
 
 @impl
@@ -40,7 +58,9 @@ def tox_add_option(parser: ToxParser) -> None:
     our.add_argument(
         "-k",
         nargs="+",
-        help="list just configuration keys specified",
+        action=_ConfigKeysAction,
+        of_type=list[str],
+        help="list only the specified configuration keys (may be repeated)",
         dest="list_keys_only",
         default=[],
         metavar="key",

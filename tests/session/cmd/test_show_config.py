@@ -101,6 +101,25 @@ def test_show_config_repeated_keys_and_aliases(tox_project: ToxProjectCreator) -
     assert list(parser.items("testenv:py")) == [("env_name", "py"), ("description", "example")]
 
 
+@pytest.mark.parametrize("config_format", ["ini", "json", "toml"])
+def test_show_config_repeated_key_flags(tox_project: ToxProjectCreator, config_format: str) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ndescription = example"})
+    args = ("c", "-e", "py", "--format", config_format)
+    grouped = project.run(*args, "-k", "env_name", "description", "type")
+    repeated = project.run(*args, "-k", "env_name", "description", "-k", "type")
+    grouped.assert_success()
+    repeated.assert_success()
+    assert repeated.out == grouped.out
+
+
+def test_show_config_key_flags_replace_default(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("TOX_LIST_KEYS_ONLY", "env_name")
+    project = tox_project({"tox.ini": "[testenv]\ndescription = example"})
+    outcome = project.run("c", "-e", "py", "-k", "description", "-k", "type")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py]\ndescription = example\ntype = VirtualEnvRunner\n", "")
+
+
 def test_show_config_filter_runner_type(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[testenv]\ndescription = example"})
     outcome = project.run("c", "-e", "py", "-k", "envname", "type", "description", "type", "--core")
