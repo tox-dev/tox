@@ -69,8 +69,8 @@ def colorize(text: str) -> str:
 
 
 def _update_multiline_state(line: str, delimiter: str | None) -> str | None:
-    index = 0
     length = len(line)
+    index = 0
     while index < length:
         if delimiter is not None:
             if delimiter == '"""' and line[index] == "\\":

@@ -288,8 +288,7 @@ def test_colorize_toml_keys(key: str) -> None:
     ],
 )
 def test_colorize_toml_ignores_multiline_string_contents(quote: str, body: str) -> None:
-    plain = f"[env.py]\ndescription = {quote}\n{body}{quote}\nafter = 2\n"
-    result = colorize_toml(plain)
+    result = colorize_toml(f"[env.py]\ndescription = {quote}\n{body}{quote}\nafter = 2\n")
     assert result == (
         f"{Fore.YELLOW}[env.py]{Fore.RESET}\n"
         f"{Fore.GREEN}description{Fore.RESET} = {quote}\n"
