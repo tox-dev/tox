@@ -1761,8 +1761,7 @@ def test_override_of_bool_propagates_through_replace_ref_of(tox_project: ToxProj
             ignore_errors = { replace = "ref", of = ["tool", "tox", "env_run_base", "ignore_errors"] }
             """)
     })
-    override = "tool.tox.env_run_base.ignore_errors=true"
-    outcome = project.run("c", "-e", "test", "-k", "ignore_errors", "-x", override)
+    outcome = project.run("c", "-e", "test", "-k", "ignore_errors", "-x", "tool.tox.env_run_base.ignore_errors=true")
     outcome.assert_success()
     outcome.assert_out_err("[testenv:test]\nignore_errors = True\n", "")
 
