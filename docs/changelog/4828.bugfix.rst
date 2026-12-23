@@ -1,0 +1,1 @@
+Send warnings such as those from ``--skip-env`` to stderr when ``tox config`` writes JSON or TOML to stdout.

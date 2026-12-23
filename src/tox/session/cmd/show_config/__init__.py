@@ -85,11 +85,11 @@ def show_config(state: State) -> int:
     if (output_file := state.conf.options.output_file) is not None:
         ensure_private_work_dir(Path(output_file), state.conf.core["work_dir"])
     fmt: ConfigFormat = state.conf.options.config_format
-    if fmt == "json":
-        return show_config_json(state)
-    if fmt == "toml":
-        return show_config_toml(state)
-    return show_config_ini(state)
+    if fmt == "ini":
+        return show_config_ini(state)
+    log = state.log_handler
+    with log.suspend_out_err(output_file is None, (log.stderr, log.stderr)):
+        return show_config_json(state) if fmt == "json" else show_config_toml(state)
 
 
 __all__ = [

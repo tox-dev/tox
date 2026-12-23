@@ -33,6 +33,7 @@ class State:
     :param args: the command line arguments tox was started with
 
     :var conf: the configuration of this run
+    :var log_handler: the log handler for this run
 
     """
 
@@ -45,6 +46,7 @@ class State:
             value=sys.platform,
         )
         self._options = options
+        self.log_handler = options.log_handler
         self.args = args
         self._journal: Journal = Journal(options.parsed.result_json is not None)
         self._selector: EnvSelector | None = None

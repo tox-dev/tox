@@ -921,19 +921,29 @@ def test_multiple_unavailable_runners_implicit(tox_project: ToxProjectCreator) -
     assert "unavailable2: NOT AVAILABLE" in outcome.out
 
 
+_UNAVAILABLE_WARNING: Final[str] = (
+    "unavailable: environment unavailable marked as unavailable, runner 'nonexistent-runner' is not available\n"
+)
+
+
 @pytest.mark.parametrize(
-    ("format_args", "expected"),
+    ("format_args", "stdout", "stderr"),
     [
-        pytest.param([], "[testenv:available]\nenv_name = available\n", id="ini"),
+        pytest.param([], f"{_UNAVAILABLE_WARNING}[testenv:available]\nenv_name = available\n", "", id="ini"),
         pytest.param(
             ["--format", "json"],
             '{\n  "env": {\n    "available": {\n      "env_name": "available"\n    }\n  }\n}\n',
+            _UNAVAILABLE_WARNING,
             id="json",
         ),
-        pytest.param(["--format", "toml"], '[env.available]\nenv_name = "available"\n', id="toml"),
+        pytest.param(
+            ["--format", "toml"], '[env.available]\nenv_name = "available"\n', _UNAVAILABLE_WARNING, id="toml"
+        ),
     ],
 )
-def test_unavailable_runner_show_config(tox_project: ToxProjectCreator, format_args: list[str], expected: str) -> None:
+def test_unavailable_runner_show_config(
+    tox_project: ToxProjectCreator, format_args: list[str], stdout: str, stderr: str
+) -> None:
     tox_toml: Final[str] = """
         [tool.tox]
         env_list = ["available", "unavailable"]
@@ -947,8 +957,7 @@ def test_unavailable_runner_show_config(tox_project: ToxProjectCreator, format_a
     project: Final[ToxProject] = tox_project({"pyproject.toml": tox_toml})
     outcome: Final[ToxRunOutcome] = project.run("c", "-k", "env_name", *format_args)
     outcome.assert_success()
-    assert "environment unavailable marked as unavailable" in outcome.out
-    assert outcome.out.endswith(expected)
+    outcome.assert_out_err(stdout, stderr)
 
 
 @pytest.mark.parametrize(
