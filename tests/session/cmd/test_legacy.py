@@ -230,9 +230,7 @@ def test_legacy_devenv_sitepackages_with_package(tox_project: ToxProjectCreator,
     })
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
-    outcome = project.run("le", "--devenv", str(into), "-e", "py", "--sitepackages")
-
-    outcome.assert_success()
+    project.run("le", "--devenv", str(into), "-e", "py", "--sitepackages").assert_success()
     assert "include-system-site-packages = true" in (into / "pyvenv.cfg").read_text(encoding="utf-8")
 
 

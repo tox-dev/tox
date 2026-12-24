@@ -168,8 +168,7 @@ def _legacy_devenv(state: State, option: Parsed) -> int:
     option.devenv_path = Path(option.devenv_path)
     # these two are read while the environments are built, so they have to be in place before devenv builds them
     virtualenv_flags = {"system_site_packages": option.site_packages, "always_copy": option.always_copy}
-    overrides = {key: True for key, enabled in virtualenv_flags.items() if enabled}
-    if overrides:
+    if overrides := {key: True for key, enabled in virtualenv_flags.items() if enabled}:
         for name in option.env:
             state.conf.memory_seed_loaders[name].append(MemoryLoader(**overrides))
     # the other flags build the environments, so they wait until devenv has selected one and moved it to ENVDIR
