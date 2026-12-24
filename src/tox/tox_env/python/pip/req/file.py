@@ -5,6 +5,7 @@ from __future__ import annotations
 __lazy_modules__ = [
     "argparse",
     "base64",
+    "contextlib",
     "http.client",
     "locale",
     "packaging.requirements",
@@ -28,6 +29,7 @@ import urllib.parse
 from argparse import ArgumentParser, Namespace
 from base64 import b64encode
 from collections.abc import Iterator, Mapping
+from contextlib import suppress
 from http.client import HTTPException
 from pathlib import Path
 from time import monotonic
@@ -632,8 +634,12 @@ class ParsedRequirement:
 
     def __init__(self, req: str, options: dict[str, Any], from_file: str, lineno: int) -> None:
         req = req.encode("utf-8").decode("utf-8")
+        # pip ends the URL of a direct reference at the semicolon, with or without a space before it
+        if (match := _UNSPACED_MARKER.fullmatch(req)) is not None:
+            with suppress(InvalidRequirement):  # without a valid marker the semicolon stays in the URL
+                req = str(Requirement(f"{match['reference']} ;{match['marker']}"))
         try:
-            self._requirement: Requirement | Path | str = _parse_requirement(req)
+            self._requirement: Requirement | Path | str = Requirement(req)
             versioned = bool(self._requirement.specifier)
         except InvalidRequirement:
             versioned = False
@@ -708,16 +714,6 @@ class ParsedRequirement:
         if self.options.get("is_editable"):
             yield "-e"
         yield str(self._requirement)
-
-
-def _parse_requirement(req: str) -> Requirement:
-    try:
-        return Requirement(req)
-    except InvalidRequirement:
-        # pip ends the URL of a direct reference at the semicolon, with or without a space before it
-        if (match := _UNSPACED_MARKER.fullmatch(req)) is None:
-            raise
-        return Requirement(f"{match['reference']} ;{match['marker']}")
 
 
 def _local_requirement(req: str, from_file: str) -> str:

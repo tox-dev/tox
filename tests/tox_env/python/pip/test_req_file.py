@@ -36,6 +36,11 @@ _BACKSLASH_ESCAPE: Final[pytest.MarkDecorator] = pytest.mark.skipif(
         pytest.param(
             "example@https://packages.example/demo.whl", "example @ https://packages.example/demo.whl", id="argument"
         ),
+        pytest.param(
+            "example@https://packages.example/demo.whl;python_version>='3'",
+            "example @ https://packages.example/demo.whl",
+            id="marker-without-space",
+        ),
         pytest.param("-r nested/list.txt", "example@https://packages.example/demo.whl", id="nested-file"),
     ],
 )

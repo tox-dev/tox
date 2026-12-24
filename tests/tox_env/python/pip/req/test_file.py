@@ -284,6 +284,13 @@ _REQ_FILE_TEST_CASES: Final[list[pytest.ParameterSet]] = [
     pytest.param("nose", {}, ["nose"], ["nose"], id="req"),
     pytest.param("nose\nnose", {}, ["nose"], ["nose"], id="req dup"),
     pytest.param(
+        "h @ https://example.com/h.zip;os_name=='nt'\nh @ https://example.com/h.zip ; os_name == 'nt'",
+        {},
+        ['h @ https://example.com/h.zip ; os_name == "nt"'],
+        ['h @ https://example.com/h.zip ; os_name == "nt"'],
+        id="direct reference dup with and without spaces",
+    ),
+    pytest.param(
         "numpy[2,1]  @ file://./downloads/numpy-1.9.2-cp34-none-win32.whl",
         {},
         ["numpy[1,2] @ file://./downloads/numpy-1.9.2-cp34-none-win32.whl"],
@@ -1162,6 +1169,16 @@ def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: di
             "demo @ https://ci:demo@example.com/demo-1.0.zip; os_name == 'nt'",
             'demo @ https://ci:demo@example.com/demo-1.0.zip ; os_name == "nt"',
             id="credentials",
+        ),
+        pytest.param(
+            'demo @ https://example.com/demo-1.0.zip;python_version>="3"',
+            'demo @ https://example.com/demo-1.0.zip ; python_version >= "3"',
+            id="no-space-at-all",
+        ),
+        pytest.param(
+            "demo @ https://example.com/demo-1.0.zip;build=1",
+            "demo @ https://example.com/demo-1.0.zip;build=1",
+            id="semicolon-in-url",
         ),
     ],
 )
