@@ -69,7 +69,7 @@ def load_commands(tox_ini_conf: ToxIniCreator, monkeypatch: MonkeyPatch) -> Load
     def func(commands: str, platform: str = sys.platform) -> list[list[str]]:
         config = tox_ini_conf(
             "[testenv:x]\ndeps =\n  requests\n  pytest>=8\ncommands =\n  pip install {[testenv:x]deps}\n  python -V\n"
-            'title = title {env:TITLE}\nquoted = tool "title {env:TITLE}"\n'
+            'title = title {env:TITLE}\nquoted = tool "title {env:TITLE}"\nall = {[testenv:x]commands}\n'
             f"[testenv:a]\ncommands = {commands}\n"
         )
         env_config = config.get_env("a")
@@ -113,7 +113,7 @@ def test_replace_command_circular_fan_out_keeps_following_token(
     ("command", "expected"),
     [
         pytest.param("pip install {[testenv:x]deps}", ["pip", "install", "requests", "pytest>=8"], id="text-before"),
-        pytest.param("{[testenv:x]deps} --pre", ["requests", "pytest>=8", "--pre"], id="text-after"),
+        pytest.param("{[testenv:x]deps}/bin", ["requests", "pytest>=8/bin"], id="adjacent-text-after"),
         pytest.param("{[testenv:x]deps}{posargs}", ["requests", "pytest>=8"], id="beside-substitution"),
         pytest.param(
             "echo {[testenv:x]commands}",
@@ -160,6 +160,24 @@ def test_replace_after_substitution_on_command_line_joins_lines(
     monkeypatch.setenv("OPTIONS", "--strict")
     monkeypatch.setenv("FILES", "a.txt\npython b.txt")
     assert load_commands(command) == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param("{[testenv:x]commands} --strict", id="blank"),
+        pytest.param("{[testenv:x]commands}\t--strict", id="tab"),
+        pytest.param("a: {[testenv:x]commands} --strict", id="factor"),
+        pytest.param("{[testenv:x]all} --strict", id="nested"),
+    ],
+)
+def test_replace_section_before_text_expands_to_commands(load_commands: LoadCommands, command: str) -> None:
+    assert load_commands(command) == [["pip", "install", "requests", "pytest>=8"], ["python", "-V", "--strict"]]
+
+
+def test_replace_env_before_text_joins_lines(load_commands: LoadCommands, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("FILES", "a.txt\nb.txt")
+    assert load_commands("{env:FILES} --strict") == [["a.txt", "b.txt", "--strict"]]
 
 
 def test_replace_section_alone_before_substitution_expands_to_commands(

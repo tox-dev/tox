@@ -3466,9 +3466,10 @@ referenced lines as if you wrote them in place and substitutes each value when i
 rules <set-env-resolution>`.
 
 In :ref:`commands`, :ref:`commands_pre` and :ref:`commands_post` a reference alone on its line expands to one command
-per referenced line. A substitution later on that line, as in ``{[testenv:lint]commands} {posargs}``, adds its value to
-the last of those commands. A reference with text right after it, or with text or another substitution before it on its
-line, as in ``{env:WRAPPER} {[testenv:lint]commands}``, joins the referenced lines into that command as arguments:
+per referenced line. Text or a substitution later on that line, as in ``{[testenv:lint]commands} --verbose`` or
+``{[testenv:lint]commands} {posargs}``, is added to the last of those commands. A reference that text touches, or with
+text or another substitution before it on its line, as in ``{env:WRAPPER} {[testenv:lint]commands}``, joins the
+referenced lines into that command as arguments:
 
 .. code-block:: ini
 

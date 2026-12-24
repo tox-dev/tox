@@ -1090,8 +1090,9 @@ class _CommandLinesReplacer(Replacer):
         )
         if isinstance(replaced, ConfigDefault):
             return self._default_parts(replaced, args, flattened_args)
+        section_reference: Final[bool] = flattened_args[0].startswith("[")
         if (expanded := self._expand_raw(replaced, conf_args)) is not None:
-            return [expanded]
+            return [dataclasses.replace(expanded, section_reference=section_reference)]
         if replaced is not None:
             quoted_text: Final[str | None] = (
                 " ".join(pos_args)
@@ -1104,6 +1105,7 @@ class _CommandLinesReplacer(Replacer):
                     text=replaced,
                     quoted_text=quoted_text,
                     data=flattened_args[0] in {"env", "posargs", "glob"} or isinstance(replaced, Arguments),
+                    section_reference=section_reference,
                 )
             ]
         if self.install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
@@ -1251,8 +1253,7 @@ class _CommandLinesReplacer(Replacer):
             text = " ".join(text.splitlines())
         return text
 
-    @staticmethod
-    def _shares_line(value: Sequence[str | _Replaced], at: int) -> bool:
+    def _shares_line(self, value: Sequence[str | _Replaced], at: int) -> bool:
         for part in reversed(value[:at]):
             if isinstance(part, _Replaced) or part.rpartition("\n")[2].strip():
                 return True
@@ -1260,7 +1261,15 @@ class _CommandLinesReplacer(Replacer):
                 break
         # only the next part counts, so {[base]commands} {posargs} still expands to one command per referenced line
         after: Final[str | _Replaced] = value[at + 1] if at + 1 < len(value) else ""
-        return isinstance(after, _Replaced) or bool(after.partition("\n")[0].strip())
+        if isinstance(after, _Replaced):
+            return True
+        text: Final[str] = after.partition("\n")[0]
+        if not text.strip():
+            return False
+        # {[base]commands} --flag expands the same way, while text that touches the reference belongs to its value
+        replaced: Final[str | _Replaced] = value[at]
+        section_reference: Final[bool] = isinstance(replaced, _Replaced) and replaced.section_reference
+        return self.single_command or not section_reference or not text[0].isspace()
 
     @staticmethod
     def _escapes_next_char(text: str) -> bool:
@@ -1274,6 +1283,7 @@ class _Replaced:
     text: str
     quoted_text: str | None
     data: bool
+    section_reference: bool = False
 
     @override
     def __str__(self) -> str:
