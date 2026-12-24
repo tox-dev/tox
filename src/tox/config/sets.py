@@ -246,8 +246,8 @@ class ConfigSet(ABC):
 
     def _add_conf(self, keys: Sequence[str], definition: ConfigDefinition[V]) -> ConfigDefinition[V]:
         key = keys[0]
-        if key in self._defined:
-            self._on_duplicate_conf(key, definition)
+        if key in self._defined and self._on_duplicate_conf(key, definition):
+            return cast("ConfigDefinition[V]", self._defined[key])
 
         self._keys[key] = None
         for item in keys:
@@ -256,7 +256,17 @@ class ConfigSet(ABC):
             self._defined[key] = definition
         return definition
 
-    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> None:
+    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> bool:
+        """Handle a duplicate configuration definition.
+
+        :param key: the primary key being registered again
+        :param definition: the new configuration definition
+
+        :returns: whether the already registered definition should be kept
+
+        :raises ValueError: when the definition is incompatible with the already registered one
+
+        """
         msg = f"duplicate configuration definition for {self.name}:\nhas: {self._defined[key]}\nnew: {definition}"
         raise ValueError(msg)
 
@@ -460,8 +470,45 @@ class CoreConfigSet(ConfigSet):
                 return None
 
     @override
-    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> None:
-        pass  # core definitions may be defined multiple times as long as all their options match, first defined wins
+    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> bool:
+        # core definitions may be defined multiple times as long as all their options match, first defined wins
+        if self._definitions_compatible(self._defined[key], definition):
+            return True
+        return super()._on_duplicate_conf(key, definition)
+
+    @staticmethod
+    def _definitions_compatible(first: ConfigDefinition[V], second: ConfigDefinition[V]) -> bool:
+        if tuple(first.keys) != tuple(second.keys) or first.desc != second.desc:
+            return False
+        if isinstance(first, ConfigConstantDefinition) and isinstance(second, ConfigConstantDefinition):
+            return CoreConfigSet._values_compatible(first.value, second.value)
+        if isinstance(first, ConfigDynamicDefinition) and isinstance(second, ConfigDynamicDefinition):
+            return (
+                first.of_type == second.of_type
+                and CoreConfigSet._values_compatible(first.default, second.default)
+                and CoreConfigSet._values_compatible(first.post_process, second.post_process)
+                and CoreConfigSet._values_compatible(first.factory, second.factory)
+            )
+        return False
+
+    @staticmethod
+    def _values_compatible(first: Any, second: Any) -> bool:
+        if first is second:
+            return True
+        first_callable = callable(first)
+        second_callable = callable(second)
+        if first_callable or second_callable:
+            return first_callable and second_callable
+        try:
+            equal = first == second
+        except (TypeError, ValueError):
+            return False
+        if isinstance(equal, bool):
+            return equal
+        try:
+            return bool(equal)
+        except (TypeError, ValueError):
+            return False
 
 
 class EnvConfigSet(ConfigSet):

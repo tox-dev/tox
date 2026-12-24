@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from collections import OrderedDict
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, TypeVar
 
@@ -68,8 +69,7 @@ def test_package_root_discovery_leaves_core_cache_empty(tox_ini_conf: ToxIniCrea
 def test_package_root_discovery_preserves_explicit_overwrite(tox_ini_conf: ToxIniCreator) -> None:
     core = tox_ini_conf("[tox]").core
     root = core.get("tox_root", Path)
-    definition = core.add_config("package_root", of_type=Path, default=root / "default", desc="package root")
-    definition.overwrite(root / "overwritten")
+    next(conf for conf in core.get_configs() if next(iter(conf.keys)) == "package_root").overwrite(root / "overwritten")
     assert core.package_root_for_discovery() == root / "overwritten"
 
 
@@ -173,6 +173,65 @@ def test_config_redefine_dynamic_fail(conf_builder: ConfBuilder) -> None:
     )
     with pytest.raises(ValueError, match=re.escape(msg)):
         config_set.add_config(keys="path", of_type=str, default="default_2", desc="path")
+
+
+def test_core_config_redefine_matching_keeps_first(tox_ini_conf: ToxIniCreator) -> None:
+    core = tox_ini_conf("[tox]").core
+    first = core.add_config(["duplicate", "duplicate_alias"], of_type=str, default="default", desc="duplicate")
+
+    duplicate = core.add_config(["duplicate", "duplicate_alias"], of_type=str, default="default", desc="duplicate")
+
+    assert duplicate is first
+    assert core.get("duplicate", str) == "default"
+    assert core.get("duplicate_alias", str) == "default"
+
+
+def test_core_config_redefine_matching_partial_keeps_first(tox_ini_conf: ToxIniCreator) -> None:
+    def post_process(value: str, suffix: str) -> str:
+        return f"{value}{suffix}"
+
+    core = tox_ini_conf("[tox]").core
+    first = core.add_config(
+        "duplicate",
+        of_type=str,
+        default="default",
+        desc="duplicate",
+        post_process=partial(post_process, suffix=""),
+    )
+
+    duplicate = core.add_config(
+        "duplicate",
+        of_type=str,
+        default="default",
+        desc="duplicate",
+        post_process=partial(post_process, suffix=""),
+    )
+
+    assert duplicate is first
+
+
+def test_core_config_redefine_different_core_key_preserves_first(tox_ini_conf: ToxIniCreator) -> None:
+    core = tox_ini_conf("[tox]").core
+    root = core.get("tox_root", Path)
+    before = core.get("package_root", Path)
+
+    with pytest.raises(ValueError, match="duplicate configuration definition for tox"):
+        core.add_config("package_root", of_type=Path, default=root / "plugin", desc="plugin default")
+
+    assert core.get("package_root", Path) == before
+    assert core.get("setupdir", Path) == before
+
+
+def test_core_config_redefine_different_fails(tox_ini_conf: ToxIniCreator) -> None:
+    core = tox_ini_conf("[tox]").core
+    core.add_config("duplicate", of_type=str, default="first", desc="duplicate")
+    msg = (
+        "duplicate configuration definition for tox:\n"
+        "has: ConfigDynamicDefinition(keys=('duplicate',), desc=duplicate, of_type=<class 'str'>, default=first)\n"
+        "new: ConfigDynamicDefinition(keys=('duplicate',), desc=duplicate, of_type=<class 'str'>, default=second)"
+    )
+    with pytest.raises(ValueError, match=re.escape(msg)):
+        core.add_config("duplicate", of_type=str, default="second", desc="duplicate")
 
 
 def test_config_dynamic_not_equal(conf_builder: ConfBuilder) -> None:
