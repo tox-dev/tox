@@ -21,14 +21,14 @@ def test_tox_project_no_base(tox_project: ToxProjectCreator) -> None:
     project = tox_project(
         {
             "tox.ini": "[tox]",
-            "src": {"__init__.py": "pass", "a": "out", "b": {"c": "out"}, "e": {"f": ""}},
+            "src": {"__init__.py": "pass", "a": "ā", "b": {"c": "out"}, "e": {"f": ""}},
         },
     )
     assert str(project.path) in repr(project)
     assert project.path.exists()
     assert project.structure == {
         "tox.ini": "[tox]",
-        "src": {"__init__.py": "pass", "a": "out", "e": {"f": ""}, "b": {"c": "out"}},
+        "src": {"__init__.py": "pass", "a": "ā", "e": {"f": ""}, "b": {"c": "out"}},
     }
 
 
