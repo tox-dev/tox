@@ -968,6 +968,27 @@ def test_teardown_continues_after_failure(tox_project: ToxProjectCreator, mocker
     assert torn_down == ["a", "b"]
 
 
+def test_teardown_failure_is_reported_as_environment_failure(
+    tox_project: ToxProjectCreator, mocker: MockerFixture
+) -> None:
+    project = tox_project({"tox.toml": 'env_list = ["a", "b"]\n[env_run_base]\npackage = "skip"'})
+    original_teardown = ToxEnv.teardown
+
+    def failing_teardown(self: ToxEnv) -> None:
+        if self.conf.name == "a":
+            msg = "teardown boom"
+            raise Fail(msg)
+        original_teardown(self)
+
+    mocker.patch.object(ToxEnv, "teardown", failing_teardown)
+
+    outcome = project.run("r", "--notest")
+
+    outcome.assert_failed()
+    assert "a: FAIL" in outcome.out
+    assert "b: OK" in outcome.out
+
+
 def test_unexpected_run_error_reports_internal_error(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     project = tox_project({"tox.toml": '[env_run_base]\npackage = "skip"\n'})
     mocker.patch(

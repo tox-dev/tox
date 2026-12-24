@@ -88,7 +88,17 @@ def _run_with_teardown(  # keeps the signature
         _LOGGER.exception("internal error")
         code = 2
     finally:
-        tox_env.teardown()
+        try:
+            tox_env.teardown()
+        except (Fail, ForeignLinkError) as exception:
+            _LOGGER.error("failed with %s", exception)  # ruff:ignore[logging-error-instead-of-exception]  # expected error log
+            code = 1
+        except HandledError as exception:
+            _LOGGER.error("%s", exception)  # ruff:ignore[logging-error-instead-of-exception]  # expected error log
+            code = 1
+        except Exception:
+            _LOGGER.exception("internal error")
+            code = 2
     return _Evaluation(skipped, code, outcomes)
 
 
