@@ -45,6 +45,15 @@ def test_create_session_view_copies(tmp_path: Path, package: Path) -> None:
     assert result.parent.parent == tmp_path / "temp"
 
 
+def test_create_session_view_ignores_non_decimal_names(tmp_path: Path, package: Path) -> None:
+    staging = tmp_path / "temp"
+    staging.mkdir(mode=0o700)
+    (staging / "2").mkdir()
+    (staging / "²").touch()
+
+    assert create_session_view(package, staging, tmp_path).parent == staging / "3"
+
+
 def test_create_session_view_replaces_junction(tmp_path: Path, package: Path, mocker: MockerFixture) -> None:
     staging = tmp_path / "staging"
     staging.mkdir()
