@@ -191,6 +191,24 @@ def test_pylock_invalid_toml(tox_project: ToxProjectCreator) -> None:
     assert "invalid pylock file" in result.out
 
 
+@pytest.mark.parametrize("marker", ["sys_platform ~= 'linux'", "extra == 'docs'"])
+def test_pylock_invalid_package_marker(tox_project: ToxProjectCreator, marker: str) -> None:
+    project = tox_project(
+        {
+            "tox.toml": '[env_run_base]\nskip_install = true\npylock = "pylock.toml"',
+            "pylock.toml": _PYLOCK_TOML.replace('version = "1.0.0"', f'version = "1.0.0"\nmarker = "{marker}"', 1),
+        },
+    )
+    execute_calls = project.patch_execute()
+    result = project.run("r", "-e", "py")
+
+    result.assert_failed()
+    assert "invalid pylock file" in result.out
+    assert "package 'alpha' marker" in result.out
+    assert "Traceback" not in result.out + result.err
+    assert not execute_calls.call_args_list
+
+
 def test_pylock_mutually_exclusive_with_deps(tox_project: ToxProjectCreator) -> None:
     project = tox_project(
         {
