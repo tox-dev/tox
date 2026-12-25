@@ -56,8 +56,59 @@ def colorize(text: str) -> str:
     :returns: the colored text
 
     """  # simplint: ignore[function-docstring] existing formatter docs
-    text = _HEADER_RE.sub(lambda match: f"{Fore.YELLOW}{match.group()}{Fore.RESET}", text)
-    return _KEY_RE.sub(rf"{Fore.GREEN}\1{Fore.RESET}", text)
+    delimiter: str | None = None
+    lines: list[str] = []
+    for line in text.splitlines(keepends=True):
+        if delimiter is None:
+            colored = _HEADER_RE.sub(lambda match: f"{Fore.YELLOW}{match.group()}{Fore.RESET}", line)
+            lines.append(_KEY_RE.sub(rf"{Fore.GREEN}\1{Fore.RESET}", colored))
+        else:
+            lines.append(line)
+        delimiter = _update_multiline_state(line, delimiter)
+    return "".join(lines)
+
+
+def _update_multiline_state(line: str, delimiter: str | None) -> str | None:
+    length = len(line)
+    index = 0
+    while index < length:
+        if delimiter is not None:
+            if delimiter == '"""' and line[index] == "\\":
+                index += 2
+                continue
+            if line.startswith(delimiter, index):
+                index += 3
+                delimiter = None
+                continue
+            index += 1
+            continue
+        char = line[index]
+        if char == "#":
+            break
+        if char in {'"', "'"}:
+            triple = char * 3
+            if line.startswith(triple, index):
+                delimiter = triple
+                index += 3
+                continue
+            index = _skip_single_line_string(line, index, char)
+            continue
+        index += 1
+    return delimiter
+
+
+def _skip_single_line_string(line: str, index: int, quote: str) -> int:
+    index += 1
+    length = len(line)
+    while index < length:
+        char = line[index]
+        if quote == '"' and char == "\\":
+            index += 2
+            continue
+        if char == quote:
+            return index + 1
+        index += 1
+    return length
 
 
 __all__ = [
