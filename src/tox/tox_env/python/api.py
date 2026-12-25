@@ -260,10 +260,10 @@ class Python(ToxEnv, ABC):
     ) -> list[str]:
         try:
             env_base_python = cls.extract_base_python(env_name)
-        except ValueError:
+        except ValueError as exception:
             if ignore_base_python_conflict:
                 return base_pythons
-            raise
+            raise Fail(str(exception)) from None
         if env_base_python is not None:
             spec_name = PythonSpec.from_string_spec(env_base_python)
             for base_python in base_pythons:
@@ -372,11 +372,11 @@ class Python(ToxEnv, ABC):
         self._base_python_explicitly_set = False
         try:
             base_python = None if env_name is None else self.extract_base_python(env_name)
-        except ValueError:
+        except ValueError as exception:
             if self.core["ignore_base_python_conflict"]:
                 base_python = None
             else:
-                raise
+                raise Fail(str(exception)) from None
         if base_python is not None:
             return [base_python]
         if base_python_files := self.conf.get("base_python_file", list[str]):
