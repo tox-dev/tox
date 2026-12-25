@@ -70,7 +70,7 @@ For example, a ``toxfile.py`` that adds a ``lint`` environment running `pre-comm
         state.conf.memory_seed_loaders["lint"].append(
             MemoryLoader(
                 description="run pre-commit linters",
-                commands=[["pre-commit", "run", "--all-files"]],
+                commands=["pre-commit run --all-files"],
                 deps=["pre-commit"],
             ),
         )
@@ -79,5 +79,6 @@ With this ``toxfile.py`` in your project root, ``tox list`` shows the ``lint`` e
 executes it -- no configuration file entry needed.
 
 Any :ref:`configuration key <conf-testenv>` accepted by the environment can be passed as a keyword argument to
-``MemoryLoader``. Values from ``MemoryLoader`` act as defaults and can still be overridden by the configuration file or
-CLI ``--override``.
+``MemoryLoader``. Write each command as a string, as in ``tox.ini``, or as a :class:`~tox.config.types.Command`, not as
+a list of arguments. Values from ``MemoryLoader`` act as defaults and can still be overridden by the configuration file
+or CLI ``--override``.
