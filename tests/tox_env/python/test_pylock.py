@@ -288,6 +288,86 @@ def test_pylock_no_reinstall_on_rerun(tox_project: ToxProjectCreator) -> None:
 
 
 @pytest.mark.parametrize(
+    ("before", "after", "message", "install"),
+    [
+        pytest.param(
+            'pylock = "pylock.toml"',
+            'deps = ["alpha==3.0.0"]',
+            "dependencies removed: alpha==1.0.0 --hash=sha256:abc123, beta==2.0.0 --hash=sha256:def456",
+            "install_deps",
+            id="pylock-to-deps",
+        ),
+        pytest.param(
+            'pylock = "pylock.toml"',
+            'dependency_groups = ["test"]',
+            "dependencies removed: alpha==1.0.0 --hash=sha256:abc123, beta==2.0.0 --hash=sha256:def456",
+            "install_dependency-groups",
+            id="pylock-to-groups",
+        ),
+        pytest.param(
+            'deps = ["alpha==3.0.0"]',
+            'pylock = "pylock.toml"',
+            "requirements removed: alpha==3.0.0",
+            "install_pylock",
+            id="deps-to-pylock",
+        ),
+        pytest.param(
+            'dependency_groups = ["test"]',
+            'pylock = "pylock.toml"',
+            "dependencies removed: alpha==3.0.0",
+            "install_pylock",
+            id="groups-to-pylock",
+        ),
+    ],
+)
+def test_pylock_switch_recreates(
+    tox_project: ToxProjectCreator, before: str, after: str, message: str, install: str
+) -> None:
+    config: Final[str] = "[env_run_base]\nskip_install = true\n"
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": f"{config}{before}\n",
+        "pylock.toml": _PYLOCK_TOML,
+        "pyproject.toml": '[dependency-groups]\ntest = ["alpha==3.0.0"]\n',
+    })
+    execute_calls: Final[MockType] = project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "tox.toml").write_text(f"{config}{after}\n", encoding="utf-8")
+    execute_calls.reset_mock()
+    result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert f"py: recreate env because {message}\n" in result.out
+    assert [call[0][3].run_id for call in execute_calls.call_args_list] == [install]
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        pytest.param("deps = []", 'pylock = "pylock.toml"', id="deps-to-pylock"),
+        pytest.param('pylock = "empty.toml"', 'deps = ["alpha==3.0.0"]', id="pylock-to-deps"),
+    ],
+)
+def test_pylock_switch_keeps_env_without_packages(tox_project: ToxProjectCreator, before: str, after: str) -> None:
+    config: Final[str] = "[env_run_base]\nskip_install = true\n"
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": f"{config}{before}\n",
+        "pylock.toml": _PYLOCK_TOML,
+        "empty.toml": 'lock-version = "1.0"\ncreated-by = "test-tool"\npackages = []\n',
+    })
+    execute_calls: Final[MockType] = project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+    assert not execute_calls.call_args_list
+
+    (project.path / "tox.toml").write_text(f"{config}{after}\n", encoding="utf-8")
+    result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert "recreate env" not in result.out
+    assert len(execute_calls.call_args_list) == 1
+
+
+@pytest.mark.parametrize(
     ("tox_setting", "header", "packages", "expected"),
     [
         pytest.param(
