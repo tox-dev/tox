@@ -12,6 +12,7 @@ __lazy_modules__ = [
     f"{__spec__.parent}.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
+import re
 import shlex
 import sys
 from inspect import isclass
@@ -31,6 +32,19 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from io import StringIO
     from typing import Final
+
+
+# In a shell pattern, a leading ] after [ or [! belongs to the character class.
+_GLOB_OR_COMMA: Final[re.Pattern[str]] = re.compile(r"\[!?+\]?+[^]]*\]|,")
+_REQUIREMENT_OR_COMMA: Final[re.Pattern[str]] = re.compile(
+    r"""
+        \[[^][]*\]         # extras can contain commas
+      | @ \s* [^,\s]*      # apostrophes in direct URLs do not open marker strings
+      | "[^"]*" | '[^']*'  # marker strings can contain brackets and commas
+      | , (?!\s*[<>=!~])   # a comparison operator continues the version constraints
+    """,
+    re.VERBOSE,
+)
 
 
 class StrConvert(Convert[str]):
@@ -70,17 +84,26 @@ class StrConvert(Convert[str]):
         of_type: type[Any],  # simplint: ignore[imprecise-annotation]  # converts strings into any configured type
     ) -> Iterator[str]:
         command = isclass(of_type) and issubclass(of_type, Command)
-        splitter = "\n" if command or "\n" in value else ","
-        splitter = splitter.replace("\r", "")
+        ends: Iterator[int]
+        if command or "\n" in value:
+            ends = (index for index, char in enumerate(value) if char == "\n")
+        elif of_type is Requirement:
+            ends = (match.start() for match in _REQUIREMENT_OR_COMMA.finditer(value) if match[0] == ",")
+        else:
+            # Avoid scanning the same suffix for every unmatched opening bracket.
+            stop = value.rfind("]") + 1
+            ends = chain(
+                (match.start() for match in _GLOB_OR_COMMA.finditer(value, 0, stop) if match[0] == ","),
+                (index for index in range(stop, len(value)) if value[index] == ","),
+            )
         start = 0
-        for token in value.split(splitter):
-            end = start + len(token)
+        for end in chain(ends, (len(value),)):
             entry = (
                 value.fragment(start, end)
                 if (command or of_type is Requirement) and isinstance(value, HostText)
-                else token
+                else value[start:end]
             )
-            start = end + len(splitter)
+            start = end + 1
             if stripped := entry.strip():
                 yield stripped
 
