@@ -134,6 +134,21 @@ def test_argcomplete_missing_exits_on_completion_request(monkeypatch: pytest.Mon
     assert outcome.value.code == 0
 
 
+@pytest.mark.parametrize(("point", "skip"), [("invalid", "1"), ("9", "invalid"), ("-1", "1"), ("9", "-1")])
+def test_argcomplete_invalid_position_exits(
+    monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture, point: str, skip: str
+) -> None:
+    mocker.patch.object(argcomplete, "autocomplete", autospec=True)
+    monkeypatch.setenv("_ARGCOMPLETE", skip)
+    monkeypatch.setenv("COMP_LINE", "tox list ")
+    monkeypatch.setenv("COMP_POINT", point)
+
+    with pytest.raises(SystemExit) as outcome:
+        get_options()
+
+    assert outcome.value.code == 0
+
+
 @pytest.mark.plugin_test
 def test_argcomplete_without_line_exits(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.chdir(tmp_path)
