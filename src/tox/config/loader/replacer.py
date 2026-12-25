@@ -533,14 +533,14 @@ class HostText(str):  # ruff:ignore[subclass-builtin]  # keep the host spans thr
 
     @classmethod
     def command_argument(cls, text: str) -> str:
-        """Keep substituted dashes distinct from exit-code prefixes.
+        """Keep literal command arguments distinct from exit code prefixes.
 
         :param text: the rendered command argument
 
-        :returns: the text with its dashes marked as data
+        :returns: the text with ``-`` and ``!`` marked as data
 
         """
-        spans = tuple((at, at + 1) for at, char in enumerate(text) if char == "-")
+        spans = tuple((at, at + 1) for at, char in enumerate(text) if char in "-!")
         return cls(text, spans=spans) if spans else str(text)
 
     def protect(self, protector: _HostValueProtector) -> str:
@@ -1093,19 +1093,16 @@ class _CommandLinesReplacer(Replacer):
         if (expanded := self._expand_raw(replaced, conf_args)) is not None:
             return [expanded]
         if replaced is not None:
-            quoted_text: Final[str | None] = (
-                " ".join(pos_args)
-                if flattened_args[0] == "posargs"
+            quoted_text = None
+            data = flattened_args[0] in {"env", "glob"} or isinstance(replaced, Arguments)
+            if (
+                flattened_args[0] == "posargs"
                 and (pos_args := load_posargs(self.conf, self.conf_args, program_first=self.program)) is not None
-                else None
-            )
-            return [
-                _Replaced(
-                    text=replaced,
-                    quoted_text=quoted_text,
-                    data=flattened_args[0] in {"env", "posargs", "glob"} or isinstance(replaced, Arguments),
-                )
-            ]
+            ):
+                # A positional ! inverts the exit code. A dash can join the next fragment of a program name.
+                quoted_text = " ".join(pos_args)
+                data = pos_args[:1] != ("!",)
+            return [_Replaced(text=replaced, quoted_text=quoted_text, data=data)]
         if self.install_template and (literal := self._literal_match(part)) in InstallPlaceholder.VALUES:
             unresolved_parts: list[str | _Replaced] = [
                 _Replaced(text=InstallPlaceholder(literal), quoted_text=None, data=False)
@@ -1209,9 +1206,9 @@ class _CommandLinesReplacer(Replacer):
             if isinstance(part, _Replaced):
                 text = self._install_fragment(part, self._replaced_text(part, quote, parts, at))
                 if quote:
-                    result.append(part.dash_origin(_escape_within_quote(quote, text), quoted=True))
+                    result.append(part.prefix_origin(_escape_within_quote(quote, text), quoted=True))
                     continue
-                text = part.dash_origin(text)
+                text = part.prefix_origin(text)
             else:
                 text = self._install_fragment(part, part)
             if not quote and text.startswith(("'", '"')) and self._escapes_next_char("".join(result)):
@@ -1227,7 +1224,7 @@ class _CommandLinesReplacer(Replacer):
         if isinstance(part, str):
             return self._install_fragment(part, part)
         text = part.quoted_text if part.quoted_text is not None else part.text
-        return part.dash_origin(self._install_fragment(part, text), quoted=True)
+        return part.prefix_origin(self._install_fragment(part, text), quoted=True)
 
     def _install_fragment(self, part: str | _Replaced, text: str) -> str:
         if not self.install_template:
@@ -1279,7 +1276,7 @@ class _Replaced:
     def __str__(self) -> str:
         return self.text
 
-    def dash_origin(self, text: str, *, quoted: bool = False) -> str:
+    def prefix_origin(self, text: str, *, quoted: bool = False) -> str:
         if self.data:
             return HostText.command_argument(text)
         source = self.quoted_text if quoted and self.quoted_text is not None else self.text
@@ -1287,9 +1284,9 @@ class _Replaced:
             return text
         if source == text:
             return source
-        # Quoting and folding whitespace can move dashes, but keep their order.
-        before = (at for at, char in enumerate(source) if char == "-")
-        after = (at for at, char in enumerate(text) if char == "-")
+        # Quoting and folding whitespace can move prefix characters, but keep their order.
+        before = (at for at, char in enumerate(source) if char in "-!")
+        after = (at for at, char in enumerate(text) if char in "-!")
         spans = tuple((new, new + 1) for old, new in zip(before, after, strict=True) if source.is_host_at(old))
         return HostText(text, spans=spans) if spans else text
 

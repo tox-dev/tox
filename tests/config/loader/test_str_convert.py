@@ -115,6 +115,40 @@ def test_command_dash(
 
 
 @pytest.mark.parametrize(
+    ("line", "args", "invert"),
+    [
+        pytest.param("! unit-check", ["unit-check"], True, id="authored"),
+        pytest.param("{env:BANG} unit-check", ["!", "unit-check"], False, id="env"),
+        pytest.param('"{env:BANG}" unit-check', ["!", "unit-check"], False, id="quoted-env"),
+        pytest.param('"{env:BANG}"', ["!"], False, id="literal-bang"),
+        pytest.param("{posargs}", ["unit-check"], True, id="posargs"),
+        pytest.param("{[base]dynamic}", ["!", "unit-check"], False, id="nested-env"),
+        pytest.param("{[base]authored}", ["unit-check"], True, id="nested-authored"),
+        pytest.param("{commands_pre}", ["unit-check"], True, id="registered-prefix"),
+        pytest.param("{[base]commands}", ["unit-check"], True, id="referenced-prefix"),
+    ],
+)
+def test_command_bang(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, line: str, args: list[str], invert: bool
+) -> None:
+    monkeypatch.setenv("BANG", "!")
+    project = tox_project({
+        "tox.ini": "[base]\ncommands=! unit-check\ndynamic={env:BANG} unit-check\nauthored=! unit-check\n"
+        f"[testenv]\ncommands_pre=! unit-check\ncommands={line}"
+    })
+    state = project.run("c", "-e", "py", "-k", "commands", "--", "!", "unit-check").state
+    (command,) = state.conf.get_env("py").get("commands", list[Command])
+    assert (command.args, command.invert_exit_code) == (args, invert)
+
+
+def test_positional_dash_in_program_name(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\ncommands={posargs}check"})
+    state = project.run("c", "-e", "py", "-k", "commands", "--", "-").state
+    (command,) = state.conf.get_env("py").get("commands", list[Command])
+    assert (command.args, command.ignore_exit_code) == (["-check"], False)
+
+
+@pytest.mark.parametrize(
     ("raw", "of_type", "exc_type", "msg"),
     [
         pytest.param("a", TypeVar, TypeError, r"a cannot cast to .*typing.TypeVar.*", id="fail_typevar"),

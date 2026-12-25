@@ -288,9 +288,9 @@ class Unroll:
         if isinstance(value, (PythonDeps, PythonConstraints)):
             value = value.lines(preserve_host_values=True)
         elif isinstance(value, Command):
-            value = value.raw_args
+            value = Unroll._command_raw_args(value)
         elif isinstance(value, list) and all(isinstance(entry, Command) for entry in value):
-            value = [entry.raw_args for entry in value]
+            value = [Unroll._command_raw_args(entry) for entry in value]
         elif isinstance(value, Path):
             value = str(value)
         elif isinstance(value, EnvList):
@@ -298,6 +298,14 @@ class Unroll:
         elif isinstance(value, set):  # sort it like stringify does, so the order is stable
             value = sorted(value)
         return cast("TomlTypes", value)
+
+    @staticmethod
+    def _command_raw_args(command: Command) -> list[str]:
+        args = command.raw_args
+        # keep a program named "-" or "!" distinct from an exit-code prefix when the command is referenced
+        if not (command.ignore_exit_code or command.invert_exit_code) and args[0] in {"-", "!"}:
+            args[0] = HostText.command_argument(args[0])
+        return args
 
     def _replace_ref_of(self, of: list[str], depth: int, *, skip_str: bool) -> TomlTypes:
         if (path := self.loader.section.SEP.join(of)) in self._refs:
