@@ -10,7 +10,7 @@ from typing import Final
 _ENV_VARS: Final[MappingProxyType[str, str | None]] = MappingProxyType({
     "CI": None,  # generic flag
     "TF_BUILD": "true",  # Azure Pipelines
-    "bamboo.buildKey": None,  # Bamboo
+    "bamboo_buildKey": None,  # Bamboo
     "BUILDKITE": "true",  # Buildkite
     "CIRCLECI": "true",  # Circle CI
     "CIRRUS_CI": "true",  # Cirrus CI
