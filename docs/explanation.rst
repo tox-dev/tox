@@ -326,6 +326,9 @@ key — no ``deps`` or ``base_python`` duplication. Both ``requires-python`` and
 723 spec; omitting ``requires-python`` uses the host Python, and omitting ``dependencies`` installs nothing. Removing
 the last dependency from a previously used script recreates its environment on the next run.
 
+``--force-dep`` replaces the entire matching requirement in ``dependencies`` and adds nothing the script does not list.
+Runners that install from a lock file without ``deps``, such as ``uv-venv-lock-runner`` of tox-uv, ignore it.
+
 Before installing, tox checks that ``dependencies`` is a list of valid :PEP:`508` requirement strings. Invalid entries
 fail before tox passes the dependencies to pip. ``--skip-env-install`` bypasses installation and this check.
 
