@@ -384,6 +384,9 @@ Labels let you assign tags to environments and run them as a group with ``tox ru
     # Run all environments labeled "test"
     tox run -m test
 
+    # Run environments with either label
+    tox run -m test -m check
+
 ********************************
  Disallow unlisted environments
 ********************************
