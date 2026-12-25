@@ -9,6 +9,7 @@ __lazy_modules__ = [
     "tox.util.path",
 ]
 
+import argparse
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -20,8 +21,11 @@ from tox.plugin import impl
 from tox.session.cmd.run.common import env_run_create_flags
 from tox.session.env_select import CliEnv, register_env_select_flags
 from tox.util.path import ensure_private_work_dir
+from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from tox.config.cli.parser import ToxParser
     from tox.session.state import State
 
@@ -40,7 +44,9 @@ def tox_add_option(parser: ToxParser) -> None:
     our.add_argument(
         "-k",
         nargs="+",
-        help="list just configuration keys specified",
+        action=_ConfigKeysAction,
+        of_type=list[str],
+        help="list only the specified configuration keys (may be repeated)",
         dest="list_keys_only",
         default=[],
         metavar="key",
@@ -90,6 +96,21 @@ def show_config(state: State) -> int:
     log = state.log_handler
     with log.suspend_out_err(output_file is None, (log.stderr, log.stderr)):
         return show_config_json(state) if fmt == "json" else show_config_toml(state)
+
+
+class _ConfigKeysAction(argparse.Action):
+    @override
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[str] | None,
+        option_string: str | None = None,
+    ) -> None:
+        # argparse shares the default list across parses, so the first -k needs its own list.
+        if namespace.list_keys_only is self.default:
+            namespace.list_keys_only = []
+        namespace.list_keys_only.extend(values)
 
 
 __all__ = [
