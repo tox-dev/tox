@@ -1019,6 +1019,72 @@ def test_deps_only_fallback_no_project_table(tox_project: ToxProjectCreator, dem
     assert pkg_calls == []
 
 
+@pytest.mark.parametrize(
+    ("setting", "pkg_type"),
+    [
+        pytest.param("skip_install = true", "skip", id="skip_install"),
+        pytest.param('package = "skip"', "skip", id="skip"),
+        pytest.param('package = "deps-only"', "deps-only", id="deps-only"),
+    ],
+)
+def test_recreate_after_dropping_package(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, setting: str, pkg_type: str
+) -> None:
+    project = tox_project({"tox.toml": '[env_run_base]\npackage = "wheel"\n'})
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    args = ("r", "-e", "py", "--root", str(demo_pkg_inline), "--workdir", str(project.path / ".tox"))
+    project.run(*args).assert_success()
+    assert "install_package" in [call[0][3].run_id for call in execute_calls.call_args_list]
+
+    (project.path / "tox.toml").write_text(f"[env_run_base]\n{setting}\n", encoding="utf-8")
+    first, second = project.run(*args), project.run(*args)
+
+    first.assert_success()
+    assert f"py: recreate env because package changed to {pkg_type}\n" in first.out
+    second.assert_success()
+    assert "recreate env" not in second.out
+
+
+def test_recreate_after_dropping_deps_only(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": '[env_run_base]\npackage = "deps-only"\n',
+        "pyproject.toml": '[project]\nname = "demo"\nversion = "1.0"\ndependencies = ["example-package"]\n',
+    })
+    execute_calls = project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+    assert [call[0][3].run_id for call in execute_calls.call_args_list] == ["install_package_deps"]
+
+    (project.path / "tox.toml").write_text("[env_run_base]\nskip_install = true\n", encoding="utf-8")
+    result = project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert "py: recreate env because package changed to skip\n" in result.out
+
+
+@pytest.mark.parametrize(
+    ("setting", "flags"),
+    [
+        pytest.param('package = "sdist"', (), id="sdist"),
+        pytest.param('package = "editable"', (), id="editable"),
+        pytest.param("skip_install = true", ("--skip-env-install",), id="skip-env-install"),
+        pytest.param("skip_install = true", ("--skip-pkg-install",), id="skip-pkg-install"),
+    ],
+)
+def test_keep_env_with_package(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, setting: str, flags: tuple[str, ...]
+) -> None:
+    project = tox_project({"tox.toml": '[env_run_base]\npackage = "wheel"\n'})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    args = ("r", "-e", "py", "--root", str(demo_pkg_inline), "--workdir", str(project.path / ".tox"))
+    project.run(*args).assert_success()
+
+    (project.path / "tox.toml").write_text(f"[env_run_base]\n{setting}\n", encoding="utf-8")
+    result = project.run(*args, *flags)
+
+    result.assert_success()
+    assert "recreate env" not in result.out
+
+
 def test_resolve_extras_static_no_pyproject(tmp_path: Path) -> None:
     assert resolve_extras_static(tmp_path, set()) is None
 

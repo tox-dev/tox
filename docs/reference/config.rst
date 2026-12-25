@@ -1807,6 +1807,8 @@ Run
     install the current package into that environment. To also skip dependency installation at runtime, use the
     ``--skip-env-install`` CLI flag (see :ref:`skip-env-install`).
 
+    Turning this on recreates the environment if an earlier run installed the package or its dependencies there.
+
 .. conf::
     :keys: package_env
     :default: {package_env}
@@ -2304,6 +2306,9 @@ Python run
     static :pep:`621` metadata in ``pyproject.toml``, dependencies are read directly without creating a packaging
     environment. For dynamic dependencies or non-PEP-621 projects, the packaging environment is used to extract
     metadata.
+
+    Changing the value to ``deps-only`` or ``skip`` recreates the environment if an earlier run installed the package, as
+    its old copy would otherwise stay importable.
 
     With ``deps-only``, ``--force-dep`` replaces the entire matching requirement from the package metadata. To keep an
     extra such as ``requests[socks]`` when pinning the version, pass ``--force-dep "requests[socks]==2.32.3"``.
