@@ -24,6 +24,20 @@ _FORMATS: Final[list[pytest.ParameterSet]] = [
 
 
 @pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
+def test_skip_env_warning_goes_to_stderr(
+    tox_project: ToxProjectCreator,
+    fmt: str,
+    loader: Callable[[str], Any],  # simplint: ignore[imprecise-annotation]  # the loaded JSON has any shape
+) -> None:
+    project = tox_project({"tox.ini": "[tox]\nenv_list = lint, docs\n"})
+    result = project.run("c", "--skip-env", "lint", "--format", fmt)
+    result.assert_success()
+
+    assert list(loader(result.out)["env"]) == ["docs"]
+    assert "skip environment lint" in result.err
+
+
+@pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
 def test_basic_structure(
     tox_project: ToxProjectCreator,
     fmt: str,

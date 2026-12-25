@@ -9,6 +9,7 @@ __lazy_modules__ = [
     "tox.util.path",
 ]
 
+import sys
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -85,11 +86,14 @@ def show_config(state: State) -> int:
     if (output_file := state.conf.options.output_file) is not None:
         ensure_private_work_dir(Path(output_file), state.conf.core["work_dir"])
     fmt: ConfigFormat = state.conf.options.config_format
-    if fmt == "json":
-        return show_config_json(state)
-    if fmt == "toml":
-        return show_config_toml(state)
-    return show_config_ini(state)
+    if fmt == "ini":
+        return show_config_ini(state)
+    if state.conf.options.output_file is None:
+        # The structured formats go to stdout, so any warning has to go to stderr to leave stdout parseable.
+        handler = state._options.log_handler  # ruff:ignore[private-member-access]  # the handler owns the streams
+        with handler.suspend_out_err(yes=True, out_err=(sys.stderr, sys.stderr)):
+            return show_config_json(state) if fmt == "json" else show_config_toml(state)
+    return show_config_json(state) if fmt == "json" else show_config_toml(state)
 
 
 __all__ = [
