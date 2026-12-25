@@ -600,6 +600,27 @@ def test_deps_option_equals_operand_with_space(tmp_path: Path, raw: str, expecte
     assert PythonDeps(raw, tmp_path).as_root_args == expected
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param("-r req.txt # note", ["-r", "req.txt"], id="requirement-short"),
+        pytest.param("-rreq.txt # note", ["-r", "req.txt"], id="requirement-attached"),
+        pytest.param("--requirement req.txt # note", ["-r", "req.txt"], id="requirement-long"),
+        pytest.param("-r req.txt\t# note", ["-r", "req.txt"], id="tab"),
+        pytest.param("-c req.txt  # more than one word", ["-c", "req.txt"], id="constraint"),
+        pytest.param("-e . # note", ["-e", "."], id="editable"),
+        pytest.param("-f wheels # note", ["-f", "wheels"], id="find-links"),
+        pytest.param("-r my req.txt # note", ["-r", "my req.txt"], id="path-with-space", marks=_BACKSLASH_ESCAPE),
+        pytest.param(r"-f a\ #b # note", ["-f", "a #b"], id="escaped-space", marks=_BACKSLASH_ESCAPE),
+        pytest.param("-f https://a.example/s#egg=b", ["-f", "https://a.example/s#egg=b"], id="fragment"),
+    ],
+)
+def test_deps_option_operand_with_comment(tmp_path: Path, raw: str, expected: list[str]) -> None:
+    (tmp_path / "req.txt").write_text("pkg")
+    (tmp_path / "my req.txt").write_text("pkg")
+    assert PythonDeps(raw, tmp_path).as_root_args == expected
+
+
 @_BACKSLASH_ESCAPE
 @pytest.mark.parametrize(
     "reference",
