@@ -594,6 +594,7 @@ class SetEnv:
             if override or (key not in self._raw and key not in self._materialized):
                 self._materialized[key] = param.load(key) if isinstance(param, SetEnv) else param[key]
                 self._raw.pop(key, None)
+                self._markers.pop(key, None)
                 self.changed = True
 
 
