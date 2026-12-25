@@ -284,6 +284,13 @@ _REQ_FILE_TEST_CASES: Final[list[pytest.ParameterSet]] = [
     pytest.param("nose", {}, ["nose"], ["nose"], id="req"),
     pytest.param("nose\nnose", {}, ["nose"], ["nose"], id="req dup"),
     pytest.param(
+        "h @ https://example.com/h.zip;os_name=='nt'\nh @ https://example.com/h.zip ; os_name == 'nt'",
+        {},
+        ['h @ https://example.com/h.zip ; os_name == "nt"'],
+        ['h @ https://example.com/h.zip ; os_name == "nt"'],
+        id="direct reference dup with and without spaces",
+    ),
+    pytest.param(
         "numpy[2,1]  @ file://./downloads/numpy-1.9.2-cp34-none-win32.whl",
         {},
         ["numpy[1,2] @ file://./downloads/numpy-1.9.2-cp34-none-win32.whl"],
@@ -1143,6 +1150,40 @@ def test_requirement_version_read_as_path_rejected(tmp_path: Path, req: str) -> 
 def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: dict[str, bool]) -> None:
     parsed = ParsedRequirement(req, options, str(tmp_path / "tox.ini"), 1)
     assert list(parsed.as_args())[-1].replace(" ", "") == req.replace(" ", "")
+
+
+@pytest.mark.parametrize(
+    ("req", "expected"),
+    [
+        pytest.param(
+            'demo @ https://example.com/demo-1.0.zip; python_version >= "3"',
+            'demo @ https://example.com/demo-1.0.zip ; python_version >= "3"',
+            id="archive",
+        ),
+        pytest.param(
+            'demo[extra]@git+https://example.com/demo.git@main#egg=demo;"linux" in sys_platform',
+            'demo[extra] @ git+https://example.com/demo.git@main#egg=demo ; "linux" in sys_platform',
+            id="version-control",
+        ),
+        pytest.param(
+            "demo @ https://ci:demo@example.com/demo-1.0.zip; os_name == 'nt'",
+            'demo @ https://ci:demo@example.com/demo-1.0.zip ; os_name == "nt"',
+            id="credentials",
+        ),
+        pytest.param(
+            'demo @ https://example.com/demo-1.0.zip;python_version>="3"',
+            'demo @ https://example.com/demo-1.0.zip ; python_version >= "3"',
+            id="no-space-at-all",
+        ),
+        pytest.param(
+            "demo @ https://example.com/demo-1.0.zip;build=1",
+            "demo @ https://example.com/demo-1.0.zip;build=1",
+            id="semicolon-in-url",
+        ),
+    ],
+)
+def test_direct_reference_marker_without_space(tmp_path: Path, req: str, expected: str) -> None:
+    assert list(ParsedRequirement(req, {}, str(tmp_path / "tox.ini"), 1).as_args()) == [expected]
 
 
 @pytest.mark.parametrize("prefix", ["demo @ ", "demo[extra]@"])

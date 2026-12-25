@@ -5,6 +5,7 @@ from __future__ import annotations
 __lazy_modules__ = [
     "argparse",
     "base64",
+    "contextlib",
     "http.client",
     "locale",
     "packaging.requirements",
@@ -28,6 +29,7 @@ import urllib.parse
 from argparse import ArgumentParser, Namespace
 from base64 import b64encode
 from collections.abc import Iterator, Mapping
+from contextlib import suppress
 from http.client import HTTPException
 from pathlib import Path
 from time import monotonic
@@ -118,6 +120,14 @@ _VERSION_SPECIFIER: Final[re.Pattern[str]] = re.compile(
     [><=!~] =   # two-char operators: >=, <=, ==, !=, ~=
     | ===?      # === or ==
     | [><]      # single-char operators: > or <
+    """,
+    re.VERBOSE,
+)
+_UNSPACED_MARKER: Final[re.Pattern[str]] = re.compile(
+    r"""
+    (?P<reference> [^;@]+ @ \s* [^;\s]+ )  # name, extras and URL
+    ;                                      # marker separator without the space the specification asks for
+    (?P<marker> .+ )
     """,
     re.VERBOSE,
 )
@@ -624,6 +634,10 @@ class ParsedRequirement:
 
     def __init__(self, req: str, options: dict[str, Any], from_file: str, lineno: int) -> None:
         req = req.encode("utf-8").decode("utf-8")
+        # pip ends the URL of a direct reference at the semicolon, with or without a space before it
+        if (match := _UNSPACED_MARKER.fullmatch(req)) is not None:
+            with suppress(InvalidRequirement):  # without a valid marker the semicolon stays in the URL
+                req = str(Requirement(f"{match['reference']} ;{match['marker']}"))
         try:
             self._requirement: Requirement | Path | str = Requirement(req)
             versioned = bool(self._requirement.specifier)
