@@ -245,13 +245,14 @@ class ConfigSet(ABC):
         return (keys,) if isinstance(keys, str) else keys
 
     def _add_conf(self, keys: Sequence[str], definition: ConfigDefinition[V]) -> ConfigDefinition[V]:
-        key = keys[0]
-        if key in self._defined and self._on_duplicate_conf(key, definition):
-            return cast("ConfigDefinition[V]", self._defined[key])
+        for key in keys:
+            if key in self._defined and self._on_duplicate_conf(key, definition):
+                return cast("ConfigDefinition[V]", self._defined[key])
 
-        self._keys[key] = None
+        primary = keys[0]
+        self._keys[primary] = None
         for item in keys:
-            self._alias[item] = key
+            self._alias[item] = primary
         for key in keys:
             self._defined[key] = definition
         return definition
@@ -259,7 +260,7 @@ class ConfigSet(ABC):
     def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> bool:
         """Handle a duplicate configuration definition.
 
-        :param key: the primary key being registered again
+        :param key: the already registered key that is registered again (the primary key or one of its aliases)
         :param definition: the new configuration definition
 
         :returns: whether the already registered definition should be kept

@@ -222,6 +222,33 @@ def test_core_config_redefine_different_core_key_preserves_first(tox_ini_conf: T
     assert core.get("setupdir", Path) == before
 
 
+def test_core_config_redefine_alias_collision_fails(tox_ini_conf: ToxIniCreator) -> None:
+    core = tox_ini_conf("[tox]").core
+    before = core.get("package_root", Path)
+
+    with pytest.raises(ValueError, match="duplicate configuration definition for tox"):
+        core.add_config(["plugin_root", "setupdir"], of_type=Path, default=before / "plugin", desc="plugin")
+
+    registered = {next(iter(conf.keys)) for conf in core.get_configs()}
+    assert "package_root" in registered
+    assert "plugin_root" not in registered
+    assert "plugin_root" not in core
+    assert core.get("package_root", Path) == before
+    assert core.get("setupdir", Path) == before
+
+
+def test_core_config_redefine_fresh_alias_keeps_core(tox_ini_conf: ToxIniCreator) -> None:
+    core = tox_ini_conf("[tox]").core
+    before = core.get("package_root", Path)
+
+    core.add_config(["plugin_root", "plugin_alias"], of_type=Path, default=before / "plugin", desc="plugin")
+
+    assert core.get("package_root", Path) == before
+    assert core.get("setupdir", Path) == before
+    assert core.get("plugin_root", Path) == before / "plugin"
+    assert core.get("plugin_alias", Path) == before / "plugin"
+
+
 def test_core_config_redefine_different_fails(tox_ini_conf: ToxIniCreator) -> None:
     core = tox_ini_conf("[tox]").core
     core.add_config("duplicate", of_type=str, default="first", desc="duplicate")
