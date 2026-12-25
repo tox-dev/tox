@@ -360,8 +360,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 self._setup_with_env()
             else:
                 self._done_with_setup()
-            finally:
-                self._run_state["setup"] = True
+            self._run_state["setup"] = True
             self._run_state["setup_complete"] = True
 
     def _platform_check(self) -> None:

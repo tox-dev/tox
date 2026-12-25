@@ -11,7 +11,8 @@ import pytest
 
 from tox.execute.api import StdinSource
 from tox.execute.local_sub_process import LocalSubProcessExecuteInstance
-from tox.tox_env.api import redact_value
+from tox.tox_env.api import ToxEnv, redact_value
+from tox.tox_env.errors import Fail
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -32,6 +33,20 @@ def test_interrupt_during_process_start(tox_project: ToxProjectCreator, mocker: 
     mocker.patch.object(LocalSubProcessExecuteInstance, "__enter__", autospec=True, side_effect=interrupt_on_start)
     outcome = env.execute(["python", "-c", "import time; time.sleep(2)"], stdin=StdinSource.OFF)
     assert outcome.exit_code not in {None, 0}
+
+
+def test_setup_can_retry_after_failure(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    setup_env = mocker.patch.object(ToxEnv, "_setup_env", autospec=True, side_effect=Fail("setup boom"))
+
+    outcome = project.run("r", "--notest")
+
+    outcome.assert_failed()
+    env = outcome.state.envs["py"]
+    setup_env.side_effect = None
+    env.setup()
+
+    assert env.setup_complete
 
 
 def test_ensure_temp_dir_exists(tox_project: ToxProjectCreator) -> None:
