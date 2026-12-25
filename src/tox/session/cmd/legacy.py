@@ -145,23 +145,34 @@ def legacy(state: State) -> int:
         option.list_default_only = not option.list_envs_all
         option.show_core = False
 
+    if option.devenv_path and not (option.show_config or option.list_envs or option.list_envs_all):
+        return _legacy_devenv(state, option)
+
     _handle_legacy_only_flags(option, state.envs)
 
     if option.show_config:
         return show_config(state)
     if option.list_envs or option.list_envs_all:
         return list_env(state)
-    if option.devenv_path:
-        if option.labels or option.factors:
-            msg = "--devenv cannot be used with -m or -f, use -e to select an environment"
-            raise HandledError(msg)
-        if option.env.is_default_list:
-            option.env = CliEnv(["py"])
-        option.devenv_path = Path(option.devenv_path)
-        return devenv(state)
     if option.parallel != 0:  # only 0 means sequential
         return run_parallel(state)
     return run_sequential(state)
+
+
+def _legacy_devenv(state: State, option: Parsed) -> int:
+    if option.labels or option.factors:
+        msg = "--devenv cannot be used with -m or -f, use -e to select an environment"
+        raise HandledError(msg)
+    if option.env.is_default_list:
+        option.env = CliEnv(["py"])
+    option.devenv_path = Path(option.devenv_path)
+    # these two are read while the environments are built, so they have to be in place before devenv builds them
+    virtualenv_flags = {"system_site_packages": option.site_packages, "always_copy": option.always_copy}
+    if overrides := {key: True for key, enabled in virtualenv_flags.items() if enabled}:
+        for name in option.env:
+            state.conf.memory_seed_loaders[name].append(MemoryLoader(**overrides))
+    # the other flags build the environments, so they wait until devenv has selected one and moved it to ENVDIR
+    return devenv(state, configure=lambda: _handle_legacy_only_flags(option, state.envs))
 
 
 def _handle_legacy_only_flags(option: Parsed, envs: EnvSelector) -> None:

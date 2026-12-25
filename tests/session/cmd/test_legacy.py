@@ -184,6 +184,56 @@ def test_legacy_devenv_rejects_label_or_factor(
     assert not (project.path / ".tox" / "dev").exists()
 
 
+@pytest.mark.parametrize("env", [pytest.param((), id="default"), pytest.param(("-e", "py"), id="select")])
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [
+        pytest.param((), (["helper"], None, False, False), id="none"),
+        pytest.param(("--pre",), (["helper"], "1", False, False), id="pre"),
+        pytest.param(("--force-dep", "helper<2"), (["helper<2"], None, False, False), id="force-dep"),
+        pytest.param(("--sitepackages",), (["helper"], None, True, False), id="sitepackages"),
+        pytest.param(("--alwayscopy",), (["helper"], None, False, True), id="alwayscopy"),
+    ],
+)
+def test_legacy_devenv_applies_legacy_flags(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    env: tuple[str, ...],
+    flags: tuple[str, ...],
+    expected: tuple[list[str], str | None, bool, bool],
+) -> None:
+    into = tmp_path / "b"
+    project = tox_project({"tox.ini": "[tox]\nenv_list = a\nno_package = true\n[testenv]\ndeps = helper"})
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    outcome = project.run("le", "--devenv", str(into), *env, *flags)
+
+    outcome.assert_success()
+    request = next(call[0][3] for call in execute_calls.call_args_list if call[0][3].run_id == "install_deps")
+    conf = outcome.state.envs["py"].conf
+    created = (request.cmd[5:], request.env.get("PIP_PRE"), conf["system_site_packages"], conf["always_copy"])
+    assert created == expected
+    assert (into / "pyvenv.cfg").is_file()
+    assert not (project.path / ".tox" / "py" / "pyvenv.cfg").exists()
+
+
+@pytest.mark.parametrize("package", ["editable-legacy", "skip", "wheel"])
+def test_legacy_devenv_sitepackages_with_package(tox_project: ToxProjectCreator, tmp_path: Path, package: str) -> None:
+    into = tmp_path / "b"
+    project = tox_project({
+        "tox.ini": f"[tox]\nenv_list = a\n[testenv]\npackage = {package}",
+        "pyproject.toml": (
+            '[build-system]\nrequires = ["setuptools"]\nbuild-backend = "setuptools.build_meta"\n'
+            '[project]\nname = "demo"\nversion = "1"\n'
+        ),
+        "demo.py": "",
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("le", "--devenv", str(into), "-e", "py", "--sitepackages").assert_success()
+    assert "include-system-site-packages = true" in (into / "pyvenv.cfg").read_text(encoding="utf-8")
+
+
 def test_legacy_run_parallel(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     run_parallel = mocker.patch("tox.session.cmd.legacy.run_parallel", autospec=True)
 

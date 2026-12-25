@@ -25,6 +25,8 @@ from .run.common import env_run_create_flags
 from .run.sequential import run_sequential
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from tox.config.cli.parser import ToxParser
     from tox.session.state import State
 
@@ -43,10 +45,11 @@ def tox_add_option(parser: ToxParser) -> None:
     env_run_create_flags(our, mode="devenv")
 
 
-def devenv(state: State) -> int:
+def devenv(state: State, *, configure: Callable[[], None] | None = None) -> int:
     """Set up a development environment of the selected environment, at the path given on the command line.
 
     :param state: the state of the run
+    :param configure: called to change the selected environment once its development configuration is in place
 
     :returns: the exit code
 
@@ -75,6 +78,8 @@ def devenv(state: State) -> int:
     if len(envs) != 1:
         msg = f"exactly one target environment allowed in devenv mode but found {', '.join(envs)}"
         raise HandledError(msg)
+    if configure is not None:
+        configure()
     result = run_sequential(state)
     if result == 0:
         logging.warning("created development environment under %s", opt.devenv_path)
