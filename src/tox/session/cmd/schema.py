@@ -505,7 +505,10 @@ def _with_replacements(
 
 # one dispatch over all schema types
 def _process_type(of_type: typing.Any) -> dict[str, typing.Any]:  # ruff:ignore[complex-structure, too-many-return-statements, too-many-branches]  # simplint: ignore[imprecise-annotation]  # walks any typing construct
-    if of_type is tox.tox_env.python.pip.req_file.PythonDeps:
+    if of_type in {
+        tox.tox_env.python.pip.req_file.PythonDeps,
+        tox.tox_env.python.pip.req_file.PythonConstraints,
+    }:
         return {
             "oneOf": [
                 {"type": "string"},
@@ -517,7 +520,6 @@ def _process_type(of_type: typing.Any) -> dict[str, typing.Any]:  # ruff:ignore[
         str,
         packaging.version.Version,
         packaging.requirements.Requirement,
-        tox.tox_env.python.pip.req_file.PythonConstraints,
     }:
         return {"type": "string"}
     if typing.get_origin(of_type) is typing.Union or isinstance(of_type, UnionType):
