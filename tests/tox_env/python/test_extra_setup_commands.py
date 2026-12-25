@@ -121,3 +121,36 @@ def test_extra_setup_commands_execution_order(tox_project: ToxProjectCreator) ->
     commands_post_idx = next(i for i, line in enumerate(lines) if "COMMANDS_POST" in line)
 
     assert extra_setup_idx < commands_pre_idx < commands_idx < commands_post_idx
+
+
+@pytest.mark.parametrize("run_args", [pytest.param(["--notest"], id="notest"), pytest.param([], id="full-run")])
+@pytest.mark.parametrize(
+    "directory",
+    [pytest.param("blocker", id="file"), pytest.param("blocker/sub", id="parent-is-file")],
+)
+def test_extra_setup_commands_change_dir_blocked_by_file(
+    tox_project: ToxProjectCreator, directory: str, run_args: list[str]
+) -> None:
+    ini = f"""
+        [tox]
+        env_list = a, b
+        [testenv]
+        package = skip
+        extra_setup_commands = python -c 'print("extra setup in {{env_name}}")'
+        [testenv:a]
+        change_dir = {{tox_root}}/{directory}
+    """
+    project = tox_project({"tox.ini": ini, "blocker": ""})
+
+    result = project.run("r", *run_args)
+
+    result.assert_failed(code=1)
+    assert "internal error" not in result.out + result.err
+    assert "Traceback" not in result.out + result.err
+    path = project.path / directory
+    with pytest.raises(OSError, match="blocker") as error:
+        path.mkdir(parents=True, exist_ok=True)
+    assert result.out.count(f"a: cannot create change_dir {path}: {error.value.strerror}") == 1
+    assert "extra setup in a" not in result.out
+    assert "extra setup in b" in result.out
+    assert "b: OK" in result.out

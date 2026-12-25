@@ -14,6 +14,7 @@ __lazy_modules__ = [
     "tox.report",
     "tox.session.cmd.run.single",
     "tox.tox_env.errors",
+    "tox.tox_env.util",
     f"{__spec__.parent}.dependency_groups",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.extras",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
     f"{__spec__.parent}.package",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -37,6 +38,7 @@ from tox.report import HandledError
 from tox.session.cmd.run.single import run_command_set
 from tox.tox_env.errors import Fail, Skip
 from tox.tox_env.runner import RunToxEnv
+from tox.tox_env.util import create_change_dir
 from tox.util.typing_compat import override
 
 from .api import Python, add_skip_missing_interpreters_to_core, add_skip_missing_interpreters_to_env
@@ -246,8 +248,7 @@ class PythonRun(Python, RunToxEnv, ABC):
     def _run_extra_setup_commands(self) -> None:
         if not self.conf.get("extra_setup_commands", list[Command]):
             return
-        chdir = self.conf.get("change_dir", Path)
-        chdir.mkdir(exist_ok=True, parents=True)
+        chdir = create_change_dir(self.conf)
         ignore_errors = self.conf.get("ignore_errors", bool)
         outcomes: list[Outcome] = []
         exit_code = run_command_set(self, "extra_setup_commands", chdir, ignore_errors, outcomes)

@@ -1718,8 +1718,9 @@ Run
     :default: {tox_root}
     :version_added: 0.5
 
-    tox runs test commands in this directory and creates it if needed. If creation fails, tox reports the path and the
-    operating system error. The environment fails with exit code 1 before any test commands run.
+    tox runs test commands and :ref:`extra_setup_commands` in this directory and creates it if needed. If creation fails,
+    tox reports the path and the operating system error. The environment fails with exit code 1 before any of these
+    commands run.
 
 .. conf::
     :keys: args_are_paths
@@ -2395,8 +2396,8 @@ tox rejects a wheel if a ``.dist-info`` metadata entry it reads declares more th
     :ref_suffix: external
     :version_added: 0.5
 
-    Change to this working directory when executing the package build command. If the directory does not exist yet, it
-    will be created (required for Windows to be able to execute any command).
+    tox runs the package build command in this directory and creates it if needed. If creation fails, tox reports the path
+    and the operating system error. The environment that needs the package fails with exit code 1.
 
 .. conf::
     :keys: package_glob
