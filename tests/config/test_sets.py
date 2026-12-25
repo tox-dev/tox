@@ -237,6 +237,30 @@ def test_core_config_redefine_alias_collision_fails(tox_ini_conf: ToxIniCreator)
     assert core.get("setupdir", Path) == before
 
 
+def test_env_config_redefine_alias_collision_fails(tox_ini_conf: ToxIniCreator) -> None:
+    env = tox_ini_conf("[testenv:py]\nold = configured").get_env("py")
+    env.add_config(["primary", "old"], of_type=str, default="base", desc="setting")
+
+    with pytest.raises(ValueError, match="duplicate configuration definition for py"):
+        env.add_constant(["plugin", "old"], desc="plugin", value=42)
+
+    assert "plugin" not in env
+    with pytest.raises(KeyError):
+        env["plugin"]
+    assert env["primary"] == env["old"] == "configured"
+
+
+def test_env_config_redefine_fresh_alias_keeps_env(tox_ini_conf: ToxIniCreator) -> None:
+    env = tox_ini_conf("[testenv:py]\nold = configured").get_env("py")
+    env.add_config(["primary", "old"], of_type=str, default="base", desc="setting")
+
+    env.add_constant(["plugin", "plugin_alias"], desc="plugin", value=42)
+
+    assert env["plugin"] == 42
+    assert env["plugin_alias"] == 42
+    assert env["primary"] == env["old"] == "configured"
+
+
 def test_core_config_redefine_fresh_alias_keeps_core(tox_ini_conf: ToxIniCreator) -> None:
     core = tox_ini_conf("[tox]").core
     before = core.get("package_root", Path)
