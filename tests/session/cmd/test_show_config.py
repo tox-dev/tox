@@ -788,3 +788,21 @@ def test_mask_command_arguments(tox_project: ToxProjectCreator, fmt: str) -> Non
     assert "--token=*********" in outcome.out
     assert " --dry-run" in outcome.out
     assert "two words" not in outcome.out
+
+
+def test_non_secret_values_not_masked(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": """
+        [tox]
+        skipsdist = true
+        env_list = lint
+        [testenv:lint]
+        set_env =
+            SPHINX_APIDOC_OPTIONS=members
+            TEST=meep
+        """,
+    })
+    outcome = project.run("config", "-e", "lint", "-k", "set_env")
+    outcome.assert_success()
+    assert "SPHINX_APIDOC_OPTIONS=members" in outcome.out
+    assert "TEST=meep" in outcome.out

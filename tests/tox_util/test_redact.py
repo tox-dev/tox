@@ -15,6 +15,15 @@ from tox.util.redact import redact_argv, redact_text, redact_value
         pytest.param("MY_SECRET_THING", "******", id="embedded-secret"),
         pytest.param("MY\nSECRET_THING", "******", id="newline-before-secret"),
         pytest.param("MY\r\nSECRET_THING", "******", id="crlf-before-secret"),
+        pytest.param("APIKEY", "******", id="joined-api-key"),
+        pytest.param("apiKey", "******", id="camel-api-key"),
+        pytest.param("CLIENT_SECRET", "******", id="client-secret"),
+        pytest.param("CREDENTIALS", "******", id="credentials"),
+        pytest.param("AUTHORIZATION", "******", id="authorization"),
+        pytest.param("SPHINX_APIDOC_OPTIONS", "secret", id="apidoc-is-not-api"),
+        pytest.param("AUTHOR_NAME", "secret", id="author-is-not-auth"),
+        pytest.param("KEYBOARD_LAYOUT", "secret", id="keyboard-is-not-key"),
+        pytest.param("TOKENIZER_MODEL", "secret", id="tokenizer-is-not-token"),
         pytest.param("FOO", "secret", id="non-matching"),
         pytest.param("PATH", "secret", id="path"),
     ],
@@ -114,6 +123,11 @@ def test_redact_argv_masks_short_flag() -> None:
 )
 def test_redact_argv_masks_url_userinfo(token: str, expected: str) -> None:
     assert redact_argv([token]) == [expected]
+
+
+def test_redact_argv_leaves_apidoc_flag_alone() -> None:
+    result = redact_argv(["sphinx", "--apidoc-options=members", "--api-token=abc"])
+    assert result == ["sphinx", "--apidoc-options=members", "--api-token=***"]
 
 
 def test_redact_argv_leaves_innocuous_flags_alone() -> None:
