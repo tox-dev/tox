@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import pytest
 
+from tox.config.of_type import ConfigConstantDefinition, ConfigDefinition, ConfigDynamicDefinition
 from tox.config.types import Command, EnvList
+from tox.session.env_select import CliEnv
+from tox.util.typing_compat import override
 
 
 @pytest.mark.parametrize(
@@ -67,3 +70,22 @@ def tests_env_list_ne() -> None:
     env_1 = EnvList(["py39", "py38"])
     env_2 = EnvList(["py38", "py39"])
     assert env_1 != env_2
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(Command(["python"]), id="command"),
+        pytest.param(EnvList(["py312"]), id="env-list"),
+        pytest.param(ConfigConstantDefinition(("key",), "description", "value"), id="constant"),
+        pytest.param(ConfigDynamicDefinition(("key",), "description", str, "default"), id="dynamic"),
+        pytest.param(CliEnv("py"), id="cli-env"),
+    ],
+)
+def test_reflected_ne(value: Command | EnvList | ConfigDefinition[str] | CliEnv) -> None:
+    class MatchesValue:
+        @override
+        def __ne__(self, other: object) -> bool:
+            return other is not value
+
+    assert (value != MatchesValue()) is False
