@@ -506,6 +506,43 @@ def test_deps_show_binary_options_as_pip_gets_them(
         ),
         pytest.param("--pre\npkg\n--pre", ["--pre", "pkg"], ["pkg", "--pre"], id="repeated-flag"),
         pytest.param(
+            "--only-final :all:\npkg\n--all-releases pkg",
+            ["--only-final :all:", "--all-releases pkg", "pkg"],
+            ["pkg", "--only-final", ":all:", "--all-releases", "pkg"],
+            id="release-options",
+        ),
+        pytest.param(
+            "--pre\n--only-final pkg\npkg",
+            ["--all-releases :all:", "--only-final pkg", "pkg"],
+            ["pkg", "--all-releases", ":all:", "--only-final", "pkg"],
+            id="pre-before-exception",
+        ),
+        pytest.param(
+            "--only-final pkg\n--pre\npkg",
+            ["--all-releases :all:", "--only-final pkg", "pkg"],
+            ["pkg", "--all-releases", ":all:", "--only-final", "pkg"],
+            id="pre-after-exception",
+        ),
+        pytest.param("--pre\n--all-releases :none:\npkg", ["pkg"], ["pkg"], id="clear-pre"),
+        pytest.param(
+            "--only-final :all:\n--pre\npkg",
+            ["--all-releases :all:", "pkg"],
+            ["pkg", "--all-releases", ":all:"],
+            id="pre-after-final-only",
+        ),
+        pytest.param(
+            "--all-releases pkg\n--pre\npkg",
+            ["--all-releases :all:", "pkg"],
+            ["pkg", "--all-releases", ":all:"],
+            id="pre-after-all-releases",
+        ),
+        pytest.param(
+            "--only-final :all:\n--pre\n--all-releases :none:\npkg",
+            ["--only-final :all:", "pkg"],
+            ["pkg", "--only-final", ":all:"],
+            id="clear-pre-restores-final",
+        ),
+        pytest.param(
             "--use-feature fast-deps\npkg\n--use-feature fast-deps",
             ["--use-feature fast-deps", "pkg"],
             ["pkg", "--use-feature", "fast-deps"],

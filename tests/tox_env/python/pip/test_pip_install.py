@@ -302,6 +302,25 @@ def test_pip_install_command_toml_replacement_keeps_slots(
     assert installer.build_install_cmd(["packaging"]) == expected
 
 
+@pytest.mark.parametrize(
+    ("slots", "option"),
+    [("{opts} {packages}", "--only-final"), ("{packages} {opts}", "--all-releases")],
+)
+def test_pip_pre_with_release_options(tox_project: ToxProjectCreator, slots: str, option: str) -> None:
+    outcome = tox_project({"tox.ini": f"[testenv]\npip_pre=true\ninstall_command=echo {slots}"}).run("l")
+    outcome.assert_success()
+    installer = outcome.state.envs["py"].installer
+    assert isinstance(installer, Pip)
+    assert installer.build_install_cmd(["pkg", option, "pkg"]) == [
+        "echo",
+        "--all-releases",
+        ":all:",
+        "pkg",
+        option,
+        "pkg",
+    ]
+
+
 def test_pip_install_slot_skips_literals(tox_project: ToxProjectCreator) -> None:
     outcome = tox_project({"tox.ini": "[testenv]\n" r"install_command=echo \{opts\} \{packages\} {packages} tail"}).run(
         "l"
