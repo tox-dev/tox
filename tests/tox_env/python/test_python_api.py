@@ -72,6 +72,15 @@ def test_conflicting_base_python_factor_no_ignore(tox_project: ToxProjectCreator
     project.run("c", "-e", "unit-py3.10-2.16", "-k", "base_python", raise_on_config_fail=False).assert_failed(code=-1)
 
 
+@pytest.mark.parametrize("base_python", [pytest.param("", id="default"), pytest.param("base_python=python3", id="set")])
+def test_conflicting_base_python_factor_run(tox_project: ToxProjectCreator, base_python: str) -> None:
+    ini = f"[tox]\nenv_list=unit-py3.10-2.16\n[testenv]\npackage=skip\n{base_python}\n"
+    result = tox_project({"tox.ini": ini}).run("r", "-e", "unit-py3.10-2.16")
+
+    result.assert_failed(code=1)
+    assert "unit-py3.10-2.16: failed with conflicting factors py3.10, 2.16 in unit-py3.10-2.16" in result.out
+
+
 @pytest.mark.parametrize(
     ("files", "env"),
     [
@@ -146,7 +155,7 @@ def test_validate_base_python_conflicting_factors_ignore() -> None:
 
 
 def test_validate_base_python_conflicting_factors_no_ignore() -> None:
-    with pytest.raises(ValueError, match=r"conflicting factors py3\.10, 2\.16 in unit-py3\.10-2\.16"):
+    with pytest.raises(Fail, match=r"conflicting factors py3\.10, 2\.16 in unit-py3\.10-2\.16"):
         Python._validate_base_python(  # ruff:ignore[private-member-access]  # internal state
             "unit-py3.10-2.16", ["python3"], ignore_base_python_conflict=False
         )
