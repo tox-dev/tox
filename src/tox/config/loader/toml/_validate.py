@@ -11,6 +11,7 @@ from inspect import isclass
 from types import UnionType
 from typing import (
     TYPE_CHECKING,
+    Any,
     Literal,
     TypeVar,
     Union,
@@ -42,11 +43,12 @@ def validate(val: TomlTypes, of_type: type[T]) -> T:
     :raises TypeError: when the value does not have the type
 
     """  # simplint: ignore[function-docstring]  # existing public docs
-    casting_to = get_origin(of_type) or of_type.__class__
+    origin = get_origin(of_type)
+    casting_to = origin or of_type.__class__
     type_args = get_args(of_type)
     msg = ""
-    if casting_to in {list, list}:
-        msg = _validate_list(val, type_args[0])
+    if casting_to in {list, set, frozenset, tuple}:
+        msg = _validate_collection(val, casting_to, type_args)
     elif isclass(of_type) and issubclass(of_type, Command):
         validate(val, list[str])
     elif isclass(of_type) and issubclass(of_type, EnvList):
@@ -59,11 +61,19 @@ def validate(val: TomlTypes, of_type: type[T]) -> T:
     elif casting_to in {Literal, type(Literal)}:
         if not matches_literal(val, type_args):
             msg = f"{_describe(val)} is not one of literal {','.join(repr(item) for item in type_args)}"
-    elif (of_type is int and isinstance(val, bool)) or not isinstance(val, of_type):
-        msg = _validate_instance(val, of_type)
+    elif ((target_type := origin or of_type) is int and isinstance(val, bool)) or not isinstance(val, target_type):
+        msg = _validate_instance(val, target_type)
     if msg:
         raise TypeError(msg)
     return cast("T", val)
+
+
+def _validate_collection(val: TomlTypes, collection_type: type, type_args: tuple[Any, ...]) -> str:
+    if collection_type is list:
+        return _validate_list(val, type_args[0])
+    if collection_type in {set, frozenset}:
+        return _validate_set(val, collection_type, type_args[0])
+    return _validate_tuple(val, type_args)
 
 
 def _validate_list(val: TomlTypes, entry_type: type) -> str:
@@ -71,6 +81,30 @@ def _validate_list(val: TomlTypes, entry_type: type) -> str:
         return f"{_describe(val)} is not list"
     for va in val:
         validate(va, entry_type)
+    return ""
+
+
+def _validate_set(val: TomlTypes, set_type: type[set[Any] | frozenset[Any]], entry_type: type) -> str:
+    if not isinstance(val, set_type):
+        return f"{_describe(val)} is not {set_type.__name__}"
+    for item in val:
+        validate(item, entry_type)
+    return ""
+
+
+def _validate_tuple(val: TomlTypes, entry_types: tuple[Any, ...]) -> str:
+    if not isinstance(val, tuple):
+        return f"{_describe(val)} is not tuple"
+    if not entry_types:
+        return ""
+    if len(entry_types) == _VARIADIC_TUPLE_ARGS_LEN and entry_types[1] is Ellipsis:
+        for item in val:
+            validate(item, entry_types[0])
+        return ""
+    if len(val) != len(entry_types):
+        return f"{_describe(val)} does not have length {len(entry_types)}"
+    for item, entry_type in zip(val, entry_types, strict=True):
+        validate(item, entry_type)
     return ""
 
 
@@ -113,6 +147,9 @@ def _validate_instance(val: TomlTypes, of_type: type[T]) -> str:
         except Exception:  # ruff:ignore[catch-exception-or-base-exception]  # failure must not stop run
             fail = True
     return f"{_describe(val)} is not of type {of_type.__name__!r}" if fail else ""
+
+
+_VARIADIC_TUPLE_ARGS_LEN = 2
 
 
 __all__ = [
