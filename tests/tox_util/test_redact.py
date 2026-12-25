@@ -121,9 +121,18 @@ def test_redact_argv_leaves_innocuous_flags_alone() -> None:
     assert result == ["pytest", "-k", "test_foo", "--cov=tox"]
 
 
-def test_redact_argv_does_not_mask_space_separated_value() -> None:
-    # A command parser is needed to tell whether the next argument is this flag's value.
-    assert redact_argv(["app", "--token", "hunter2"]) == ["app", "--token", "hunter2"]
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        pytest.param(["app", "--token", "hunter2"], ["app", "--token", "*******"], id="long"),
+        pytest.param(["app", "-key", "abc"], ["app", "-key", "***"], id="short"),
+        pytest.param(["app", "--token", "--verbose"], ["app", "--token", "--verbose"], id="next-flag"),
+        pytest.param(["app", "--token", "", "file"], ["app", "--token", "", "file"], id="empty-value"),
+        pytest.param(["app", "--token", "-key", "abc"], ["app", "--token", "-key", "***"], id="next-secret"),
+    ],
+)
+def test_redact_argv_bare_secret_flag(argv: list[str], expected: list[str]) -> None:
+    assert redact_argv(argv) == expected
 
 
 @pytest.mark.parametrize(
@@ -234,6 +243,8 @@ def test_redact_argv_masks_when_a_newline_precedes_the_keyword(argv: list[str], 
         ),
         pytest.param("bad https://user:pw@host/x  here", "bad https://*******@host/x  here", id="url-keeps-spacing"),
         pytest.param("nothing secret here", "nothing secret here", id="plain"),
+        pytest.param("run app --auth-token hunter2 now", "run app --auth-token ******* now", id="space-separated"),
+        pytest.param("  app --token   abc  now ", "  app --token   ***  now ", id="repeated-spaces"),
     ],
 )
 def test_redact_text(text: str, expected: str) -> None:

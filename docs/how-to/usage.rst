@@ -43,9 +43,12 @@ tox logs command invocations inside ``.tox/<env_name>/log``. Environment variabl
 tox also masks secret-looking inline ``--name=value`` flags in command displays, ``TOX_OVERRIDE`` help defaults, and
 warnings for invalid ``TOX_`` values. tox masks URL userinfo in command displays, including provisioning commands, in
 missing ``requires`` messages, and in the warning that explains why an environment is recreated. Both also apply to
-errors about rejected command line arguments and to configuration errors that quote a value. Flag masking skips the
-space-separated ``--name value`` form. A configuration error caused by text that cannot be decoded or encoded, or by an
-unparsable line in the user configuration file, names the position of the fault without quoting the text.
+errors about rejected command line arguments and to configuration errors that quote a value. In commands, tox also masks
+the argument after a flag such as ``--token`` unless that argument starts with ``-``. Use ``--token=value`` if the value
+starts with a dash.
+
+A configuration error caused by text that cannot be decoded or encoded, or by an unparsable line in the user
+configuration file, names the position of the fault without quoting the text.
 
 A ``:`` between ``://`` and an ``@`` marks a user name and password, so tox masks everything up to that ``@``, even an
 unencoded ``/``, ``?`` or ``#``. Whitespace counts as part of them only on one side of the ``:`` and with no ``/``
@@ -1780,8 +1783,9 @@ When an environment fails, use these techniques to investigate:
 
 8. **Know where tox config and tox run differ.** ``tox config`` shows the values ``tox run`` uses, with five exceptions:
 
-   - In all three formats, ``tox config`` masks URL credentials, inline flags such as ``--token=value``, and values in
-     ``set_env`` whose names match the :ref:`logging rules <howto_logging>`. This includes files written with ``-o``.
+   - In all three formats, ``tox config`` masks URL credentials, values in ``--token=value`` and ``--token value``, and
+     values in ``set_env`` whose names match the :ref:`logging rules <howto_logging>`. This includes files written with
+     ``-o``.
    - ``PYTHONHASHSEED`` in ``set_env`` gets a new random value on every invocation without ``--hashseed``.
    - ``tox run`` puts the environment's script directories first on ``PATH``, and finding them needs the interpreter.
    - ``TOX_PACKAGE`` holds the built package, so it only exists after ``tox run`` builds one.
