@@ -256,8 +256,7 @@ def test_env_config_redefine_fresh_alias_keeps_env(tox_ini_conf: ToxIniCreator) 
 
     env.add_constant(["plugin", "plugin_alias"], desc="plugin", value=42)
 
-    assert env["plugin"] == 42
-    assert env["plugin_alias"] == 42
+    assert (env["plugin"], env["plugin_alias"]) == (42, 42)
     assert env["primary"] == env["old"] == "configured"
 
 
