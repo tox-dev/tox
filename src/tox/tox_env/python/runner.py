@@ -35,7 +35,7 @@ from tox.config.types import Command
 from tox.execute import Outcome
 from tox.report import HandledError
 from tox.session.cmd.run.single import run_command_set
-from tox.tox_env.errors import Fail, Skip
+from tox.tox_env.errors import Fail, Recreate, Skip
 from tox.tox_env.runner import RunToxEnv
 from tox.util.typing_compat import override
 
@@ -188,6 +188,17 @@ class PythonRun(Python, RunToxEnv, ABC):
         if getattr(self.options, "skip_env_install", False):
             logging.warning("skip installing dependencies and package")
             return
+        pkg_type: Final[str] = "skip" if self.package_env is None else self.pkg_type
+        # a full install leaves its record under the run environment, a deps-only one under this class
+        records: Final[dict[str, tuple[str, ...]]] = {
+            "skip": (RunToxEnv.__name__, PythonRun.__name__),
+            "deps-only": (RunToxEnv.__name__,),
+        }
+        if not getattr(self.options, "skip_pkg_install", False) and any(
+            self.cache.has(section, "package_deps") for section in records.get(pkg_type, ())
+        ):
+            msg = f"package changed to {pkg_type}"
+            raise Recreate(msg)
         if self.conf["pylock"]:
             self._install_pylock()
         else:
