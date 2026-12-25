@@ -1420,6 +1420,9 @@ always set regardless of the ``pass_env`` or ``set_env`` configuration and canno
 Execute
 =======
 
+Set :ref:`suicide_timeout`, :ref:`interrupt_timeout` and :ref:`terminate_timeout` to zero or more seconds. Zero skips
+the wait. A negative value or ``nan`` stops tox before it runs the command.
+
 .. conf::
     :keys: suicide_timeout
     :default: 0.0

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "colorama",
+    "functools",
+    "tox.tox_env.errors",
     f"{__spec__.parent}.stream",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -13,10 +15,12 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager, suppress
+from functools import partial
 from typing import IO, TYPE_CHECKING, Final, NoReturn, cast
 
 from colorama import Fore
 
+from tox.tox_env.errors import Fail
 from tox.util.typing_compat import override
 
 from .request import ExecuteRequest, StdinSource
@@ -44,6 +48,8 @@ class ExecuteOptions:
 
     def __init__(self, env: ToxEnv) -> None:
         self._env = env
+        # Otherwise tox first reads these settings on interrupt.
+        _ = (self.suicide_timeout, self.interrupt_timeout, self.terminate_timeout)
 
     @property
     def suicide_timeout(self) -> float:
@@ -77,19 +83,30 @@ class ExecuteOptions:
             desc="timeout to allow process to exit before sending SIGINT",
             of_type=float,
             default=0.0,
+            post_process=partial(cls._validate_timeout, "suicide_timeout"),
         )
         env.conf.add_config(
             keys=["interrupt_timeout"],
             desc="timeout before sending SIGTERM after SIGINT",
             of_type=float,
             default=0.3,
+            post_process=partial(cls._validate_timeout, "interrupt_timeout"),
         )
         env.conf.add_config(
             keys=["terminate_timeout"],
             desc="timeout before sending SIGKILL after SIGTERM",
             of_type=float,
             default=0.2,
+            post_process=partial(cls._validate_timeout, "terminate_timeout"),
         )
+
+    @staticmethod
+    def _validate_timeout(key: str, value: float) -> float:
+        # A comparison with < 0 would let NaN through.
+        if not value >= 0:
+            msg = f"{key} must be 0 or more, got {value}"
+            raise Fail(msg)
+        return value
 
 
 class ExecuteStatus(ABC):
