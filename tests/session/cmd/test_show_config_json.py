@@ -29,8 +29,7 @@ def test_skip_env_warning_goes_to_stderr(
     fmt: str,
     loader: Callable[[str], Any],  # simplint: ignore[imprecise-annotation]  # the loaded JSON has any shape
 ) -> None:
-    project = tox_project({"tox.ini": "[tox]\nenv_list = lint, docs\n"})
-    result = project.run("c", "--skip-env", "lint", "--format", fmt)
+    result = tox_project({"tox.ini": "[tox]\nenv_list = lint, docs\n"}).run("c", "--skip-env", "lint", "--format", fmt)
     result.assert_success()
 
     assert list(loader(result.out)["env"]) == ["docs"]

@@ -1,1 +1,2 @@
-Send the ``--skip-env`` warning to stderr when ``tox config`` prints JSON or TOML to stdout, so the output stays parseable.
+Send the ``--skip-env`` warning to stderr when ``tox config`` prints JSON or TOML to stdout, so the output stays
+parseable.
