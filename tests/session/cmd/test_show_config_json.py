@@ -97,6 +97,19 @@ def test_key_filter_runner_type(
 
 
 @pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
+def test_skip_env_warning_on_stderr(
+    tox_project: ToxProjectCreator,
+    fmt: str,
+    loader: Callable[[str], JsonValue],
+) -> None:
+    project = tox_project({"tox.ini": "[tox]\nenv_list = lint,docs"})
+    result = project.run("config", "--skip-env", "lint", "-k", "type", "--format", fmt)
+    result.assert_success()
+    assert loader(result.out) == {"env": {"docs": {"type": "VirtualEnvRunner"}}}
+    assert result.err == "ROOT: skip environment lint, matches filter 'lint'\n"
+
+
+@pytest.mark.parametrize(("fmt", "loader"), _FORMATS)
 def test_native_types(
     tox_project: ToxProjectCreator,
     fmt: str,
