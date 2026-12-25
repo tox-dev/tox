@@ -2630,8 +2630,9 @@ Pip installer
     ``--pre`` (configured as ``pip_pre``).
 
     In TOML, write ``{opts}`` and ``{packages}`` as separate list entries. They also work in lists included with
-    ``replace = "ref"`` or selected with ``replace = "if"``. Tox passes matching text from an environment
-    variable as a literal argument.
+    ``replace = "ref"`` or selected with ``replace = "if"``. An environment that references the command of another
+    environment fills them with its own options and packages. Tox fills the first ``{opts}`` and drops repeats of it. It
+    passes matching text from an environment variable as a literal argument.
 
     .. note::
 

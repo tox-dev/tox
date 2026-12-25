@@ -82,15 +82,15 @@ class InstallCommand(Command):
         :param parse_dash: whether a leading dash argument is an exit-code prefix
 
         """
-        super().__init__(
-            [
-                InstallLiteral(arg)
-                if arg in InstallPlaceholder.VALUES and not isinstance(arg, InstallPlaceholder)
-                else arg
-                for arg in args
-            ],
-            parse_dash=parse_dash,
-        )
+        template: list[str] = []
+        has_opts = False
+        for arg in args:
+            if not isinstance(arg, InstallPlaceholder):
+                template.append(InstallLiteral(arg) if arg in InstallPlaceholder.VALUES else arg)
+            elif arg != "{opts}" or not has_opts:  # a referenced template can bring one that this command also has
+                has_opts = has_opts or arg == "{opts}"
+                template.append(arg)
+        super().__init__(template, parse_dash=parse_dash)
 
 
 class InstallLiteral(str):  # ruff:ignore[subclass-builtin]  # keep literal arguments through mutable argv
