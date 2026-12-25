@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import sys
 import sysconfig
@@ -690,6 +691,26 @@ def test_list_installed_deps_explicit_cli(
     mocker.patch("tox.config.cli.parser.is_ci", autospec=True, return_value=in_ci)
     result = tox_project({"tox.ini": "[testenv]\nskip_install = true"}).run(list_deps, "r", "-e", "py")
     assert ("pip==" in result.out) is pip_listed
+
+
+def test_list_installed_deps_after_automatic_recreate(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\nskip_install = true\ndeps = example-package"})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    log = project.path / "log.json"
+    command = "r", "-e", "py", "--list-dependencies", "--result-json", str(log)
+
+    first = project.run(*command)
+    first.assert_success()
+    assert "recreate env because" not in first.out
+    assert "pip==" in first.out
+    installed = json.loads(log.read_text(encoding="utf-8"))["testenvs"]["py"]["installed_packages"]
+
+    (project.path / "tox.ini").write_text("[testenv]\nskip_install = true", encoding="utf-8")
+    second = project.run(*command)
+    second.assert_success()
+    assert "recreate env because requirements removed: example-package" in second.out
+    assert "pip==" in second.out
+    assert json.loads(log.read_text(encoding="utf-8"))["testenvs"]["py"].get("installed_packages") == installed
 
 
 def test_usedevelop_with_nonexistent_basepython(tox_project: ToxProjectCreator) -> None:
