@@ -45,10 +45,10 @@ from tox.config.loader.replacer import (
     replace_requirement_lines,
 )
 from tox.config.loader.str_convert import StrConvert
-from tox.config.loader.stringify import stringify, stringify_reference
+from tox.config.loader.stringify import stringify, stringify_install_command, stringify_reference
 from tox.config.set_env import SetEnvReference
 from tox.config.sets import EnvConfigSet
-from tox.config.types import Command, EnvList, InstallPlaceholder
+from tox.config.types import Command, EnvList, InstallLiteral, InstallPlaceholder
 from tox.tox_env.python.pip.req.file import protect_env_variables, spans_lines
 from tox.tox_env.python.pip.req_file import PythonConstraints, PythonDeps
 from tox.util.typing_compat import override
@@ -266,7 +266,7 @@ class Unroll:
                 env_table = section.test_env(_REFERENCE_SPECIAL.sub(r"\\\g<0>", validate(env, str))).key
                 return f"{{[{env_table}]{name}}}"
             # the referenced value arrives converted for its own key, return it in the raw shape a TOML key parses
-            referenced = source[cast("str", key)]
+            referenced = self._env_value(source, cast("str", key))
             if (
                 self.requirement_type is not None
                 and isinstance(text := stringify_reference(referenced, constant=False), Arguments)
@@ -282,6 +282,15 @@ class Unroll:
         if of := value.get("of"):
             return self._replace_ref_of(validate(of, list[str]), depth, skip_str=skip_str)
         return value
+
+    def _env_value(
+        self, source: EnvConfigSet, key: str
+    ) -> object:  # simplint: ignore[imprecise-annotation]  # settings have no single type
+        if self.install_template and key == "install_command":  # keep the slots for this environment to fill
+            template: Final[Command] = source.configured_install_command(self.args.chain)
+            if isinstance(template, Command):
+                return template
+        return source[key]
 
     @staticmethod
     def _to_raw(value: object) -> TomlTypes:  # simplint: ignore[imprecise-annotation]  # TOML values can have any shape
@@ -346,12 +355,14 @@ class TomlReplaceLoader(ReplaceReference):
 
     :param conf: the configuration the references read from
     :param loader: the loader the string was read by
+    :param command: whether the string is a whole command line, where a referenced install command keeps its slots
 
     """  # simplint: ignore[function-docstring]  # existing public docs
 
-    def __init__(self, conf: Config, loader: TomlLoader) -> None:
+    def __init__(self, conf: Config, loader: TomlLoader, *, command: bool = False) -> None:
         self.conf = conf
         self.loader = loader
+        self.command = command
 
     @override
     def __call__(self, value: str, conf_args: ConfigLoadArgs) -> str | ConfigDefault | None:
@@ -401,10 +412,22 @@ class TomlReplaceLoader(ReplaceReference):
         if sec == section.core_prefix():
             yield self.conf.core  # try via registered configs
 
-    @staticmethod
-    def _load_reference_value(src: ConfigSet | _RawLoader, key: str, conf_args: ConfigLoadArgs) -> str:
+    def _load_reference_value(self, src: ConfigSet | _RawLoader, key: str, conf_args: ConfigLoadArgs) -> str:
         if isinstance(src, _RawLoader):
             return RawText(stringify(src.load(key, conf_args.chain))[0])
+        if (
+            isinstance(src, EnvConfigSet)
+            and key == "install_command"
+            and self.command
+            and conf_args.chain
+            and conf_args.chain[-1].endswith(".install_command")
+        ):
+            template: Final[Command] = src.configured_install_command(conf_args.chain)
+            # without the slot, a quoted reference works with the finished value alone
+            if isinstance(template, Command) and any(
+                arg == "{packages}" and not isinstance(arg, InstallLiteral) for arg in template.args
+            ):
+                return stringify_install_command(template)
         return stringify_reference(
             src.set_env_lines(conf_args.chain)
             if isinstance(src, EnvConfigSet) and key in {"set_env", "setenv"}

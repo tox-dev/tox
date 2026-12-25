@@ -22,7 +22,7 @@ from tox.util.typing_compat import override
 from .loader.replacer import MatchError
 from .of_type import ConfigConstantDefinition, ConfigDefinition, ConfigDynamicDefinition, ConfigLoadArgs
 from .set_env import SetEnv, SetEnvRaw, SetEnvReference, SetEnvValue
-from .types import Command, EnvList
+from .types import Command, EnvList, InstallCommand, InstallLiteral, InstallPlaceholder
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
@@ -588,7 +588,15 @@ class EnvConfigSet(ConfigSet):
         if isinstance(definition, ConfigDynamicDefinition):
             definition.invalidate_cache()
             definition.post_process = None
-        return definition(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name))
+        command: Final[Command] = definition(self._conf, self.loaders, ConfigLoadArgs(chain, self.name, self.env_name))
+        if not isinstance(command, Command):  # a plugin can register the key with another type
+            return command
+        # a plugin can write the slots of its default command as plain strings
+        args: Final[list[str]] = [
+            InstallPlaceholder(arg) if arg in InstallPlaceholder.VALUES and not isinstance(arg, InstallLiteral) else arg
+            for arg in command.raw_args
+        ]
+        return InstallCommand(args, parse_dash=command.ignore_exit_code)
 
 
 __all__ = [
