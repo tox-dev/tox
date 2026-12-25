@@ -53,6 +53,7 @@ PackageType: TypeAlias = Literal[
 
 
 if TYPE_CHECKING:
+    from packaging.requirements import Requirement
     from typing_extensions import TypeIs
 
     from tox.config.sets import EnvConfigSet
@@ -189,10 +190,18 @@ class PythonRun(Python, RunToxEnv, ABC):
             logging.warning("skip installing dependencies and package")
             return
         if self.conf["pylock"]:
+            self._remove_installed(PythonDeps("", self.core["toxinidir"]), "deps")
+            self._remove_installed([], "dependency-groups")
             self._install_pylock()
         else:
+            self._remove_installed([], "pylock")
             self._install_deps()
             self._install_dependency_groups()
+
+    def _remove_installed(self, nothing: PythonDeps | list[Requirement], of_type: str) -> None:
+        # the installer recreates the environment when nothing replaces the packages an earlier run recorded
+        if self.cache.has(PythonRun.__name__, of_type):
+            self._install(nothing, PythonRun.__name__, of_type)
 
     def _install_pylock(self) -> None:
         pylock_path = self.conf.get("pylock", str)
@@ -235,8 +244,8 @@ class PythonRun(Python, RunToxEnv, ABC):
         if groups := self.conf.get("dependency_groups", set[str]):
             requirements = resolve_dependency_groups(self.core.get("package_root", Path), groups)
             self._install(list(requirements), PythonRun.__name__, "dependency-groups")
-        elif self.cache.has(PythonRun.__name__, "dependency-groups"):
-            self._install([], PythonRun.__name__, "dependency-groups")
+        else:
+            self._remove_installed([], "dependency-groups")
 
     @override
     def _setup_with_env(self) -> None:
