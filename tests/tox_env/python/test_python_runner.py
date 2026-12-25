@@ -983,6 +983,22 @@ def test_deps_only_uses_pkg_env_package_root(tox_project: ToxProjectCreator, pip
     assert calls == [("py", "install_package_deps", [*pip_install, "service-dep"])]
 
 
+def test_deps_only_recreate_after_removing_last_dependency(tox_project: ToxProjectCreator) -> None:
+    pyproject = '[project]\nname = "demo"\nversion = "1.0"\ndependencies = ["example-package"]\n'
+    project = tox_project({"tox.toml": '[env_run_base]\npackage = "deps-only"\n', "pyproject.toml": pyproject})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "pyproject.toml").write_text(pyproject.replace('["example-package"]', "[]"), encoding="utf-8")
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "recreate env because dependencies removed: example-package" in result.out
+
+    result = project.run("r", "-e", "py")
+    result.assert_success()
+    assert "recreate env" not in result.out
+
+
 def test_deps_only_unknown_extra(tox_project: ToxProjectCreator) -> None:
     project = tox_project(
         {
