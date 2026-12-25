@@ -221,10 +221,10 @@ _EXPAND_RANGES_PATTERN: Final[re.Pattern[str]] = re.compile(
             (?:
                 (?P<start> \d+ ) [^\S\n]* - [^\S\n]* (?P<end> \d+ ) # closed range: start-end
                 |
-                (?P<open_start> \d+ ) -  # right-open range: start-
+                (?P<open_start> \d+ ) [^\S\n]* -  # right-open range: start-
             )
             |
-            - (?P<open_end> \d+ )
+            - [^\S\n]* (?P<open_end> \d+ )
             |
             \d+                 # single number
         )

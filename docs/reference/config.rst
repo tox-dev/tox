@@ -152,8 +152,8 @@ Platform factors work in any environment without requiring the platform name in 
     to ``py312``, ``py313``, ``py314``. Open-ended ranges expand to the `supported CPython versions
     <https://devguide.python.org/versions/>`_ at the time of the tox release: ``py3{10-}`` expands up to the latest
     supported version, ``py3{-13}`` expands down to the oldest supported one. The compact forms ``py{310-}`` and
-    ``py{-313}`` select the same environments. tox ignores spaces around a range and, when both bounds are present,
-    on either side of the dash. For example, ``py3{ 12-14 }`` and ``py3{12 - 14}`` expand like ``py3{12-14}``.
+    ``py{-313}`` select the same environments. tox ignores spaces around a range and on either side of the dash.
+    ``py3{ 12-14 }`` and ``py3{12 - 14}`` expand like ``py3{12-14}``, and ``py3{- 13}`` means ``py3{-13}``.
 
 **Generative section names** -- INI section headers can use the same curly-brace expansion:
 
@@ -3662,6 +3662,9 @@ will create the following envs:
 
 Negative ranges will also be expanded (``{3-1}`` -> ``{3,2,1}``). Non-numerical open ranges such as ``{a-}`` and
 ``{-b}`` will not be expanded.
+
+tox ignores spaces around the dash in both closed and open-ended ranges, such as ``py3{12 - 14}``, ``py3{12 -}`` and
+``py3{- 14}``.
 
 A range is recognized only where an environment or a brace item starts, so numbers following a name, a dot or a ``-``
 stay part of it: ``py313-django4-2`` and ``py-django-4-2`` each name one environment, and ``3.10-2`` keeps its version.
