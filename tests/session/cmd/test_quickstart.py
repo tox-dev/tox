@@ -15,6 +15,7 @@ from tox.version import version as __version__
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from typing import IO
 
     from pytest_mock import MockerFixture
 
@@ -56,6 +57,26 @@ def test_quickstart_refuse(tox_project: ToxProjectCreator) -> None:
     outcome = project.run("q", str(project.path))
     outcome.assert_failed(code=1)
     assert "tox.ini already exist, refusing to overwrite" in outcome.out
+
+
+def test_quickstart_refuse_config_created_during_setup(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    project = tox_project({})
+    root = project.path / "parent" / "demo"
+    tox_ini = root / "tox.ini"
+    content = "[tox]\nenv_list = lint\n"
+    original_mkdir = Path.mkdir
+
+    def make_directory(path: Path, mode: int = 0o777, parents: bool = False, exist_ok: bool = False) -> None:
+        original_mkdir(path, mode, parents, exist_ok)
+        if path == root:
+            tox_ini.write_text(content, encoding="utf-8")
+
+    mocker.patch.object(Path, "mkdir", autospec=True, side_effect=make_directory)
+    outcome = project.run("q", str(root))
+
+    outcome.assert_failed(code=1)
+    assert "tox.ini already exist, refusing to overwrite" in outcome.out
+    assert tox_ini.read_text(encoding="utf-8") == content
 
 
 @pytest.mark.skipif(not fs_supports_symlink(), reason="creating symlinks needs privileges")
@@ -220,7 +241,21 @@ def test_quickstart_reports_unusable_root(
 def test_quickstart_reports_write_failure_without_path(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     project = tox_project({})
     root = project.path / "demo"
-    mocker.patch.object(Path, "write_text", autospec=True, side_effect=OSError(errno.ENOSPC, "No space left on device"))
+    original_open = Path.open
+
+    def open_file(
+        path: Path,
+        mode: str = "r",
+        buffering: int = -1,
+        encoding: str | None = None,
+        errors: str | None = None,
+        newline: str | None = None,
+    ) -> IO[str] | IO[bytes]:
+        if path == root / "tox.ini" and mode == "x":
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return original_open(path, mode, buffering, encoding, errors, newline)
+
+    mocker.patch.object(Path, "open", autospec=True, side_effect=open_file)
 
     outcome = project.run("q", str(root))
 
