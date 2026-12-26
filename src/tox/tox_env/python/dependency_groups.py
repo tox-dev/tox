@@ -72,8 +72,9 @@ def resolve(root: Path, groups: set[str]) -> set[Requirement]:
         raise Fail(msg)
     original_names_lookup, dependency_groups = _normalize_group_names(dependency_groups_raw)
     result: set[Requirement] = set()
+    resolved: set[str] = set()
     for group in groups:
-        result = result.union(_resolve_dependency_group(dependency_groups, group, original_names_lookup))
+        result.update(_resolve_dependency_group(dependency_groups, group, original_names_lookup, resolved))
 
     # no build backend reads dependency groups, so tox reports a mistyped field itself, and only the ones it reads
     project: Final[_ProjectMetadata] = pyproject.get("project", {})
@@ -127,8 +128,12 @@ def _resolve_dependency_group(
     dependency_groups: dict[str, list[str | _IncludeGroup]],
     group: str,
     original_names_lookup: dict[str, str],
+    resolved: set[str],
     past_groups: tuple[str, ...] = (),
 ) -> set[Requirement]:
+    # A completed group already contributed its requirements through another include path.
+    if group in resolved:
+        return set()
     if group in past_groups:
         original_group = original_names_lookup.get(group, group)
         original_past_groups = tuple(original_names_lookup.get(g, g) for g in past_groups)
@@ -154,14 +159,15 @@ def _resolve_dependency_group(
             and isinstance(raw_include := item["include-group"], str)
         ):
             include_group = canonicalize_name(raw_include)
-            result = result.union(
+            result.update(
                 _resolve_dependency_group(
-                    dependency_groups, include_group, original_names_lookup, (*past_groups, group)
+                    dependency_groups, include_group, original_names_lookup, resolved, (*past_groups, group)
                 )
             )
         else:
             msg = redact_argv([f"invalid dependency group item: {item!r}"])[0]
             raise Fail(msg)
+    resolved.add(group)
     return result
 
 
