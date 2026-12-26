@@ -277,7 +277,7 @@ class Pip(PythonInstallerListDependencies):
             **self._install_options(),
             **self._forced_root_pins(arguments),
         }
-        if pins := self._masked_pins(arguments):
+        if pins := self._masked_pins(arguments, self.constraints):
             new["masked_pins"] = sorted(pins)
         # if option or constraint change in any way recreate, if the requirements change only if some are removed
         with self._env.cache.compare(new, section, of_type) as (eq, old):
@@ -285,9 +285,7 @@ class Pip(PythonInstallerListDependencies):
                 if old is not None:
                     self._check_masked_pins(pins, old.get("masked_pins"), old["requirements"], old["constraints"])
                     self._recreate_if_diff("install flag(s)", new_options, old["options"], lambda item: item)
-                    self._recreate_if_diff(
-                        "constraint(s)", new_constraints, old["constraints"], operator.itemgetter(slice(3, None))
-                    )
+                    self._recreate_if_constraints_changed(old["constraints"], new_constraints)
                     if missing_requirement := set(old["requirements"]) - set(new_requirements):
                         msg = f"requirements removed: {' '.join(missing_requirement)}"
                         raise Recreate(msg)
@@ -350,9 +348,10 @@ class Pip(PythonInstallerListDependencies):
         pins = sorted(forced.intersection(arguments.as_root_args))
         return {"force_dep": hashlib.sha256("\n".join(pins).encode()).hexdigest()}
 
-    def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:
+    @staticmethod
+    def _masked_pins(*sources: PythonDeps | PythonConstraints) -> dict[str, str]:
         masked_pins: dict[str, str] = {}
-        for source in (arguments, self.constraints):
+        for source in sources:
             for entry in source.requirements:
                 requirement = entry.requirement
                 if isinstance(requirement, Requirement) and requirement.specifier:
@@ -397,6 +396,10 @@ class Pip(PythonInstallerListDependencies):
         added = f" added {', '.join(sorted(fmt(i) for i in added_opts))}" if added_opts else ""
         msg = f"changed {of_type}{removed}{added}"
         raise Recreate(msg)
+
+    @classmethod
+    def _recreate_if_constraints_changed(cls, old: list[str], new: list[str]) -> None:
+        cls._recreate_if_diff("constraint(s)", new, old, operator.itemgetter(slice(3, None)))
 
     def _recreate_if_pip_pre_changed(self, old: dict[str, JsonValue] | None) -> None:
         if old is not None and old.get("pip_pre", False) != self._env.conf["pip_pre"]:
@@ -558,11 +561,23 @@ class Pip(PythonInstallerListDependencies):
         for value in groups.values():
             value.sort()
         requirements = {self._requirement_key(req): req for req in groups["req"]}
-        cache_value = {"req": list(requirements), **self._install_options()}
+        cache_value: Final[dict[str, JsonValue]] = {"req": list(requirements), **self._install_options()}
+        constraints: Final[list[str]] = self._constraint_lines() if requirements else []
+        pins: Final[dict[str, str]] = self._masked_pins(self.constraints) if constraints else {}
+        # Omit unused constraints so caches written before tox tracked them still match.
+        if constraints:
+            cache_value["constraints"] = constraints
+        if pins:
+            cache_value["masked_pins"] = sorted(pins)
         with self._env.cache.compare(cache_value, section, req_of_type) as (eq, old):
             if not eq:  # pragma: no branch  # other outcome untested
                 self._recreate_if_pip_pre_changed(old)
                 old_req: list[str] = old["req"] if isinstance(old, dict) else (old or [])
+                # constraints have no effect while there is nothing to install
+                if isinstance(old, dict) and old_req and requirements:
+                    old_constraints: Final[list[str]] = old.get("constraints", [])
+                    self._recreate_if_constraints_changed(old_constraints, constraints)
+                    self._check_masked_pins(pins, old.get("masked_pins"), old_req, old_constraints)
                 self._install_new_deps(requirements, old_req, req_of_type)
         self._install_packages(groups, config_settings, of_type)
 
@@ -615,6 +630,14 @@ class Pip(PythonInstallerListDependencies):
         if "://" in req and (masked := redact_argv([req])[0]) != req:
             return f"{masked} #sha256={hashlib.sha256(req.encode()).hexdigest()}"
         return req
+
+    def _constraint_lines(self) -> list[str]:
+        # unroll rejects a file that only sets options, which pip accepts next to these requirements
+        try:
+            return [self.constraints.redact(str(req)) for req in self.constraints.requirements]
+        except (ValueError, URLError) as exception:
+            msg = f"{self.constraints.redact(str(exception))} for tox env {self._env.name} within constraints"
+            raise Fail(msg) from None
 
     def _install_new_deps(self, req: dict[str, str], old_req: list[str], req_of_type: str) -> None:
         if miss := sorted(
