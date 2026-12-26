@@ -155,19 +155,22 @@ def test_pylock_empty(tox_project: ToxProjectCreator) -> None:
 
 
 def test_pylock_not_found(tox_project: ToxProjectCreator) -> None:
-    project = tox_project(
-        {
-            "tox.toml": """
-            [env_run_base]
-            skip_install = true
-            pylock = "missing.toml"
-            """,
-        },
-    )
-    result = project.run("r", "-e", "py")
+    config: Final[str] = "[env_run_base]\nskip_install = true\n"
+    project: Final[ToxProject] = tox_project({"tox.toml": f'{config}deps = ["alpha==3.0.0"]\n'})
+    execute_calls: Final[MockType] = project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+
+    (project.path / "tox.toml").write_text(f'{config}pylock = "missing.toml"\n', encoding="utf-8")
+    result: Final[ToxRunOutcome] = project.run("r", "-e", "py")
 
     result.assert_failed()
     assert "pylock file 'missing.toml' not found" in result.out
+    assert "recreate env" not in result.out
+
+    (project.path / "tox.toml").write_text(f'{config}deps = ["alpha==3.0.0"]\n', encoding="utf-8")
+    execute_calls.reset_mock()
+    project.run("r", "-e", "py").assert_success()
+    assert not execute_calls.call_args_list
 
 
 def test_pylock_invalid_toml(tox_project: ToxProjectCreator) -> None:

@@ -190,8 +190,6 @@ class PythonRun(Python, RunToxEnv, ABC):
             logging.warning("skip installing dependencies and package")
             return
         if self.conf["pylock"]:
-            self._remove_installed(PythonDeps("", self.core["toxinidir"]), "deps")
-            self._remove_installed([], "dependency-groups")
             self._install_pylock()
         else:
             self._remove_installed([], "pylock")
@@ -208,6 +206,8 @@ class PythonRun(Python, RunToxEnv, ABC):
         if not (path := self.core.get("package_root", Path) / pylock_path).exists():
             msg = f"pylock file {pylock_path!r} not found at {path}"
             raise Fail(msg)
+        self._remove_installed(PythonDeps("", self.core["toxinidir"]), "deps")
+        self._remove_installed([], "dependency-groups")
         marker_env: Final[dict[str, str]] = self._target_marker_environment()
         extras = self.conf.get("extras", set[str])
         groups = self.conf.get("dependency_groups", set[str])
