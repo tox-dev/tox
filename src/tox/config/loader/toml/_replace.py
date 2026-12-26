@@ -322,12 +322,6 @@ class Unroll:
                 loaded = apply_overrides_to_raw(overrides, ref_key, loaded)
         return self._resolve_ref(path, loaded, depth, skip_str=skip_str)
 
-    def _substitute_bool_override(self, conf: Config, entry: Override) -> Override:
-        # substitute before converting, as a direct override does, the conversion rejects text such as {env:BOOL}
-        substituted = copy(entry)
-        substituted.value = self.loader.substitute(entry.value, conf, self.args, of_type=bool)
-        return substituted
-
     def _override_commands(
         self, conf: Config, path: str, loaded: TomlTypes, overrides: list[Override], depth: int
     ) -> list[TomlTypes]:
@@ -340,6 +334,12 @@ class Unroll:
             lines = self.loader.substitute(entry.value, conf, self.args, of_type=list[Command])
             commands.extend(validate(self._to_raw(StrConvert().to(lines, list[Command], None)), list))
         return commands
+
+    def _substitute_bool_override(self, conf: Config, entry: Override) -> Override:
+        # substitute before converting, as a direct override does, the conversion rejects text such as {env:BOOL}
+        substituted = copy(entry)
+        substituted.value = self.loader.substitute(entry.value, conf, self.args, of_type=bool)
+        return substituted
 
     def _resolve_ref(self, path: str, loaded: TomlTypes, depth: int, *, skip_str: bool) -> TomlTypes:
         self._refs.append(path)
