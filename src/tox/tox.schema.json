@@ -1293,7 +1293,7 @@
                 {
                   "type": "array",
                   "items": {
-                    "$ref": "#/definitions/subs"
+                    "$ref": "#/definitions/constraints_item"
                   }
                 }
               ]
@@ -2974,6 +2974,114 @@
             },
             "else": {
               "$ref": "#/definitions/set_env_entries"
+            },
+            "marker": false
+          }
+        }
+      ]
+    },
+    "constraints_item": {
+      "description": "a constraints list entry: text, or a replacement that yields entries",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/constraints_entry"
+            }
+          ],
+          "properties": {
+            "extend": {
+              "const": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/constraints_entries"
+            }
+          ],
+          "properties": {
+            "extend": {
+              "const": true
+            }
+          },
+          "required": [
+            "extend"
+          ]
+        }
+      ]
+    },
+    "constraints_entry": {
+      "description": "what a constraints list entry without extend resolves to: text",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/definitions/constraints_entry"
+            },
+            "else": {
+              "$ref": "#/definitions/constraints_entry"
+            },
+            "marker": false
+          }
+        }
+      ]
+    },
+    "constraints_entries": {
+      "description": "what a constraints list entry with extend = true resolves to: text or entries",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/constraints_item"
+          }
+        },
+        {
+          "$ref": "#/definitions/ref_replacement"
+        },
+        {
+          "$ref": "#/definitions/text_replacement"
+        },
+        {
+          "$ref": "#/definitions/list_replacement"
+        },
+        {
+          "type": "object",
+          "allOf": [
+            {
+              "$ref": "#/definitions/replace_if"
+            }
+          ],
+          "properties": {
+            "then": {
+              "$ref": "#/definitions/constraints_entries"
+            },
+            "else": {
+              "$ref": "#/definitions/constraints_entries"
             },
             "marker": false
           }
