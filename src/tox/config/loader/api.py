@@ -467,7 +467,7 @@ def apply_overrides_to_raw(overrides: Iterable[Override], key: str, value: T) ->
 
 
 def _apply_override_to_raw(value: T, override: Override) -> T:
-    converted: T | list[str] | dict[str, str] | str
+    converted: T | list[str] | dict[str, str] | str | bool
     if override.append:
         if isinstance(value, list):
             converted = [*value, *_STR_CONVERT.to_list(override.value, str)]
@@ -482,6 +482,8 @@ def _apply_override_to_raw(value: T, override: Override) -> T:
         converted = list(_STR_CONVERT.to_list(override.value, str))
     elif isinstance(value, dict):
         converted = dict(_STR_CONVERT.to_dict(override.value, (str, str)))
+    elif isinstance(value, bool):
+        converted = _STR_CONVERT.to_bool(override.value)
     else:
         converted = override.value
     return cast("T", converted)

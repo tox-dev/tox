@@ -1751,6 +1751,45 @@ def test_override_propagates_through_replace_ref_of(
     outcome.assert_out_err(expected, "")
 
 
+def test_override_of_bool_propagates_through_replace_ref_of(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "pyproject.toml": dedent("""
+            [tool.tox.env_run_base]
+            ignore_errors = false
+
+            [tool.tox.env.test]
+            ignore_errors = { replace = "ref", of = ["tool", "tox", "env_run_base", "ignore_errors"] }
+            """)
+    })
+    outcome = project.run("c", "-e", "test", "-k", "ignore_errors", "-x", "tool.tox.env_run_base.ignore_errors=true")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:test]\nignore_errors = True\n", "")
+
+
+@pytest.mark.parametrize("env", [pytest.param("other", id="direct"), pytest.param("test", id="ref")])
+@pytest.mark.parametrize(
+    ("value", "expected"), [pytest.param("true", True, id="on"), pytest.param("off", False, id="off")]
+)
+def test_override_of_bool_is_substituted_through_replace_ref_of(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, env: str, value: str, expected: bool
+) -> None:
+    monkeypatch.setenv("BOOL", value)
+    project = tox_project({
+        "tox.toml": dedent(f"""
+            [env_run_base]
+            ignore_errors = {str(not expected).lower()}
+
+            [env.other]
+
+            [env.test]
+            ignore_errors = {{ replace = "ref", of = ["env_run_base", "ignore_errors"] }}
+            """)
+    })
+    outcome = project.run("c", "-e", env, "-k", "ignore_errors", "-x", "env_run_base.ignore_errors={env:BOOL}")
+    outcome.assert_success()
+    outcome.assert_out_err(f"[testenv:{env}]\nignore_errors = {expected}\n", "")
+
+
 _EXTEND_BASE_COMMANDS: Final[str] = """[
   { replace = "ref", of = ["tool", "tox", "env_run_base", "commands"], extend = true },
   ["python", "-c", "3"],
