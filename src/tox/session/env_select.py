@@ -417,7 +417,7 @@ class EnvSelector:
             chain.from_iterable(self._state.conf.core.get("labels", dict[str, EnvList]).values())
         )
         if label_envs:
-            yield label_envs.keys(), False
+            yield label_envs.keys(), everything_active
 
     @property
     def _cli_envs(self) -> CliEnv | None:

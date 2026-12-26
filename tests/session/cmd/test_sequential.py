@@ -600,9 +600,19 @@ def test_platform_does_not_match_package_env(tox_project: ToxProjectCreator, dem
 
 
 def test_sequential_run_all(tox_project: ToxProjectCreator) -> None:
-    outcome = tox_project({"tox.ini": "[tox]\nenv_list=a\n[testenv]\npackage=skip\n[testenv:b]"}).run("r", "-e", "ALL")
-    assert "a: OK" in outcome.out
-    assert "b: OK" in outcome.out
+    ini = """
+        [tox]
+        env_list = unit
+        labels = ci = unit, integration
+        [testenv]
+        package = skip
+        [testenv:lint]
+    """
+    outcome = tox_project({"tox.ini": ini}).run("r", "-e", "ALL")
+    outcome.assert_success()
+    assert "unit: OK" in outcome.out
+    assert "lint: OK" in outcome.out
+    assert "integration: OK" in outcome.out
 
 
 def test_virtualenv_cache(tox_project: ToxProjectCreator) -> None:
