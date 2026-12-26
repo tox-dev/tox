@@ -1190,6 +1190,69 @@ def test_pyproject_no_build_editable_fallback_static_meta(
     assert warning in result.out.splitlines()
 
 
+@pytest.mark.parametrize(
+    ("package", "extras", "expected"),
+    [
+        pytest.param("editable", "", ["A", "import-hook>=1"], id="editable"),
+        pytest.param("editable", "extras=test", ["A", "B", "import-hook>=1"], id="editable-with-extra"),
+        pytest.param("wheel", "", ["A"], id="wheel"),
+    ],
+)
+def test_editable_installs_deps_added_by_backend(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, package: str, extras: str, expected: list[str]
+) -> None:
+    pyproject = (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8")
+    ini = f"""
+    [testenv]
+    package = {package}
+    wheel_build_env = .pkg
+    {extras}
+    [testenv:.pkg]
+    set_env =
+        BACKEND_HAS_EDITABLE = 1
+        METADATA_EXTRA = {{env:METADATA_EXTRA}}
+    """
+    project = (
+        '[project]\nname="demo-pkg-inline"\nversion="1.0.0"\ndependencies=["A"]\noptional-dependencies.test=["B"]\n'
+    )
+    proj = tox_project({"tox.ini": ini, "pyproject.toml": f"{pyproject}\n{project}"}, base=demo_pkg_inline)
+    requires = [
+        "Provides-Extra: test",
+        "Requires-Dist: A",
+        'Requires-Dist: B; extra == "test"',
+        "Requires-Dist: import-hook>=1",
+    ]
+    proj.monkeypatch.setenv("METADATA_EXTRA", "\n".join(requires))
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    proj.run("r", "-e", "py", "--notest").assert_success()
+
+    installs = [i[0][3].cmd for i in execute_calls.call_args_list if i[0][3].run_id == "install_package_deps"]
+    assert [cmd[5:] for cmd in installs] == [expected]
+
+
+def test_editable_reports_invalid_dep_added_by_backend(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    pyproject = (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8")
+    project = '[project]\nname="demo-pkg-inline"\nversion="1.0.0"\n'
+    ini = """
+    [testenv]
+    package = editable
+    wheel_build_env = .pkg
+    [testenv:.pkg]
+    set_env =
+        BACKEND_HAS_EDITABLE = 1
+        METADATA_EXTRA = Requires-Dist: import-hook>>1
+    """
+    proj = tox_project({"tox.ini": ini, "pyproject.toml": f"{pyproject}\n{project}"}, base=demo_pkg_inline)
+    proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    result = proj.run("r", "-e", "py", "--notest")
+
+    result.assert_failed()
+    assert "py: failed with could not read the metadata of " in result.out
+    assert "import-hook>>1" in result.out
+
+
 def test_build_wheel_via_sdist_restores_root(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
     # The sdist-based wheel build must not leave the builder pointed at the extracted sdist tree.
     toml_cfg = dedent("""\
