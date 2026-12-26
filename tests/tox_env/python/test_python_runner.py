@@ -1068,6 +1068,7 @@ def test_recreate_after_dropping_deps_only(tox_project: ToxProjectCreator) -> No
         pytest.param('package = "editable"', (), id="editable"),
         pytest.param("skip_install = true", ("--skip-env-install",), id="skip-env-install"),
         pytest.param("skip_install = true", ("--skip-pkg-install",), id="skip-pkg-install"),
+        pytest.param('package = "deps-only"', ("--pkg-only",), id="pkg-only"),
     ],
 )
 def test_keep_env_with_package(

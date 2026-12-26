@@ -194,9 +194,8 @@ class PythonRun(Python, RunToxEnv, ABC):
             "skip": (RunToxEnv.__name__, PythonRun.__name__),
             "deps-only": (RunToxEnv.__name__,),
         }
-        if not getattr(self.options, "skip_pkg_install", False) and any(
-            self.cache.has(section, "package_deps") for section in records.get(pkg_type, ())
-        ):
+        keeps_package: Final[bool] = self.options.package_only or getattr(self.options, "skip_pkg_install", False)
+        if not keeps_package and any(self.cache.has(section, "package_deps") for section in records.get(pkg_type, ())):
             msg = f"package changed to {pkg_type}"
             raise Recreate(msg)
         if self.conf["pylock"]:
