@@ -402,15 +402,24 @@ def _subschemas(node: JsonValue, pointer: str = "#") -> Iterator[tuple[str, Mapp
             yield from _subschemas(value, f"{pointer}/{index}")
 
 
-def test_schema_allows_deps_array(
+@pytest.mark.parametrize(
+    ("key", "item"),
+    [
+        pytest.param("deps", "subs", id="deps"),
+        pytest.param("constraints", "constraints_item", id="constraints"),
+    ],
+)
+def test_schema_allows_requirements_array(
     committed_schema: dict[
         str, Any  # simplint: ignore[imprecise-annotation]  # the committed schema has any JSON shape
     ],
+    key: str,
+    item: str,
 ) -> None:
-    deps_schema = committed_schema["properties"]["env_run_base"]["properties"]["deps"]["anyOf"][0]
+    schema = committed_schema["properties"]["env_run_base"]["properties"][key]["anyOf"][0]
 
-    assert {"type": "string"} in deps_schema["oneOf"]
-    assert {"type": "array", "items": {"$ref": "#/definitions/subs"}} in deps_schema["oneOf"]
+    assert {"type": "string"} in schema["oneOf"]
+    assert {"type": "array", "items": {"$ref": f"#/definitions/{item}"}} in schema["oneOf"]
 
 
 @pytest.fixture
@@ -437,6 +446,7 @@ def project_lint_case(request: pytest.FixtureRequest, repo_root: Path, default_t
             [tool.tox.env_run_base]
             commands = [['pytest']]
             deps = ['pytest', '-r requirements.txt']
+            constraints = ['constraints.txt']
 
             [tool.tox.env.lint]
             commands = [['ruff', 'check', '.']]
@@ -505,6 +515,28 @@ def test_conditional_runner(tox_project: ToxProjectCreator, replace_form_content
     result = tox_project({"tox.toml": replace_form_content["if"]}).run("c", "-k", "runner", "--format", "json")
     result.assert_success()
     assert json.loads(result.out)["env"] == {"py-pre": {"runner": "virtualenv"}, "py": {"runner": "virtualenv-pep-723"}}
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param('["a.txt"]', id="text"),
+        pytest.param('{ replace = "posargs", default = ["a.txt", "b.txt"] }', id="posargs-for-setting"),
+        pytest.param('[{ replace = "posargs", default = ["a.txt", "b.txt"], extend = true }]', id="extended-posargs"),
+        pytest.param('[{ replace = "glob", pattern = "*.txt", extend = true }]', id="extended-glob"),
+        pytest.param('[{ replace = "env", name = "FILE", default = "a.txt" }]', id="env"),
+        pytest.param('[{ replace = "env", name = "FILE", default = "a.txt", extend = true }]', id="extended-env"),
+        pytest.param('[{ replace = "ref", of = ["env", "x", "constraints"], extend = true }]', id="extended-ref"),
+        pytest.param('[{ replace = "if", condition = "env.CI", then = "a.txt" }]', id="text-if"),
+        pytest.param('[{ replace = "if", condition = "env.CI", then = ["a.txt"], extend = true }]', id="extended-if"),
+        pytest.param(
+            '[{ replace = "if", condition = "env.CI", then = { replace = "posargs" }, extend = true }]',
+            id="posargs-in-extended-if",
+        ),
+    ],
+)
+def test_schema_tombi_lint_constraints(lint_workspace: LintWorkspace, value: str) -> None:
+    lint_workspace("tox.toml", f"env_run_base.constraints = {value}\n")
 
 
 @pytest.mark.parametrize(
@@ -660,6 +692,23 @@ def test_conditional_runner(tox_project: ToxProjectCreator, replace_form_content
             'env_run_base.description = { replace = "env", name = "D", '
             'default = { replace = "glob", pattern = "*", extend = true } }',
             id="list-glob-in-text-value",
+        ),
+        pytest.param('env_run_base.constraints = [["a.txt"]]', id="nested-list-in-constraints"),
+        pytest.param(
+            'env_run_base.constraints = [{ replace = "posargs", default = ["a.txt", "b.txt"] }]',
+            id="posargs-without-extend-in-constraints",
+        ),
+        pytest.param(
+            'env_run_base.constraints = [{ replace = "if", condition = "env.CI", then = ["a.txt"] }]',
+            id="list-if-without-extend-in-constraints",
+        ),
+        pytest.param(
+            'env_run_base.constraints = [{ replace = "env", name = "FILE", marker = "os_name == \'nt\'" }]',
+            id="marker-in-constraints",
+        ),
+        pytest.param(
+            'env_run_base.constraints = [{ replace = "posargs", extend = true, marker = "os_name == \'nt\'" }]',
+            id="marker-with-extend-in-constraints",
         ),
         pytest.param('labels = { ci = { replace = "env", name = "CI_ENVS" } }', id="text-for-label"),
     ],

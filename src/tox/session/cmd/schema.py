@@ -387,6 +387,60 @@ def gen_schema(state: State) -> int:
                     },
                 ],
             },
+            "constraints_item": {
+                "description": "a constraints list entry: text, or a replacement that yields entries",
+                "anyOf": [
+                    {"type": "string"},
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/constraints_entry"}],
+                        "properties": {"extend": {"const": False}},
+                    },
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/constraints_entries"}],
+                        "properties": {"extend": {"const": True}},
+                        "required": ["extend"],
+                    },
+                ],
+            },
+            "constraints_entry": {
+                "description": "what a constraints list entry without extend resolves to: text",
+                "anyOf": [
+                    {"type": "string"},
+                    {"$ref": "#/definitions/ref_replacement"},
+                    {"$ref": "#/definitions/text_replacement"},
+                    {
+                        # a nested if returns its branch, the list entry around it decides the shape
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_if"}],
+                        "properties": {
+                            "then": {"$ref": "#/definitions/constraints_entry"},
+                            "else": {"$ref": "#/definitions/constraints_entry"},
+                            "marker": False,
+                        },
+                    },
+                ],
+            },
+            "constraints_entries": {
+                "description": "what a constraints list entry with extend = true resolves to: text or entries",
+                "anyOf": [
+                    {"type": "string"},
+                    {"type": "array", "items": {"$ref": "#/definitions/constraints_item"}},
+                    {"$ref": "#/definitions/ref_replacement"},
+                    {"$ref": "#/definitions/text_replacement"},
+                    {"$ref": "#/definitions/list_replacement"},
+                    {
+                        "type": "object",
+                        "allOf": [{"$ref": "#/definitions/replace_if"}],
+                        "properties": {
+                            "then": {"$ref": "#/definitions/constraints_entries"},
+                            "else": {"$ref": "#/definitions/constraints_entries"},
+                            "marker": False,
+                        },
+                    },
+                ],
+            },
             "replace_object": {
                 "description": "any of the table-form replacements; usable wherever a list item can be a replacement",
                 "anyOf": [
@@ -512,12 +566,18 @@ def _process_type(of_type: typing.Any) -> dict[str, typing.Any]:  # ruff:ignore[
                 {"type": "array", "items": {"$ref": "#/definitions/subs"}},
             ]
         }
+    if of_type is tox.tox_env.python.pip.req_file.PythonConstraints:
+        return {
+            "oneOf": [
+                {"type": "string"},
+                {"type": "array", "items": {"$ref": "#/definitions/constraints_item"}},
+            ]
+        }
     if of_type in {
         Path,
         str,
         packaging.version.Version,
         packaging.requirements.Requirement,
-        tox.tox_env.python.pip.req_file.PythonConstraints,
     }:
         return {"type": "string"}
     if typing.get_origin(of_type) is typing.Union or isinstance(of_type, UnionType):
@@ -581,7 +641,11 @@ def _replacements(schema: dict[str, JsonValue], ref: str, *, text: bool) -> list
     text_types = {"string", "integer", "number"}
     if text and any(member.get("type") in text_types or "enum" in member for member in members):
         forms.append({"$ref": "#/definitions/text_replacement"})
-    string_items = ({"$ref": "#/definitions/subs"}, {"$ref": "#/definitions/env_list_item"})
+    string_items = (
+        {"$ref": "#/definitions/subs"},
+        {"$ref": "#/definitions/constraints_item"},
+        {"$ref": "#/definitions/env_list_item"},
+    )
     if any(member.get("items") in string_items for member in members):
         forms.append({"$ref": "#/definitions/list_replacement"})
     return forms
