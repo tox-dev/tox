@@ -2143,7 +2143,9 @@ Python run
     Python interpreter and the configured :ref:`extras` and :ref:`dependency_groups`. tox converts each match to a pip
     requirement and installs it with ``--no-deps``. The path is resolved relative to the
     :ref:`package_root` (or :ref:`tox_root` if no package root is configured). Change detection is automatic: adding,
-    removing, or changing packages triggers environment recreation as needed. See :ref:`pylock-explanation` for details.
+    removing, or changing packages triggers environment recreation as needed. Switching between ``pylock`` and
+    :ref:`deps` or :ref:`dependency_groups` also recreates the environment if the previous setting installed packages.
+    See :ref:`pylock-explanation` for details.
 
     tox rejects whitespace or control characters in archive and VCS fields written to pip's requirements file, as well
     as hash tokens. Values pip expands from ``${VAR}`` references in those fields must also omit the URL fragment
