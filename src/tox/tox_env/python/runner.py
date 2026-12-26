@@ -196,11 +196,6 @@ class PythonRun(Python, RunToxEnv, ABC):
             self._install_deps()
             self._install_dependency_groups()
 
-    def _remove_installed(self, nothing: PythonDeps | list[Requirement], of_type: str) -> None:
-        # the installer recreates the environment when nothing replaces the packages an earlier run recorded
-        if self.cache.has(PythonRun.__name__, of_type):
-            self._install(nothing, PythonRun.__name__, of_type)
-
     def _install_pylock(self) -> None:
         pylock_path = self.conf.get("pylock", str)
         if not (path := self.core.get("package_root", Path) / pylock_path).exists():
@@ -236,6 +231,11 @@ class PythonRun(Python, RunToxEnv, ABC):
             and value.keys() == default_environment().keys()
             and all(isinstance(item, str) for item in value.values())
         )
+
+    def _remove_installed(self, nothing: PythonDeps | list[Requirement], of_type: str) -> None:
+        # the installer recreates the environment when nothing replaces the packages an earlier run recorded
+        if self.cache.has(PythonRun.__name__, of_type):
+            self._install(nothing, PythonRun.__name__, of_type)
 
     def _install_deps(self) -> None:
         self._install(self.conf.get("deps", PythonDeps), PythonRun.__name__, "deps")
