@@ -522,6 +522,22 @@ def test_dependency_groups_extra_names(
     assert resolve(project.path, {"test"}) == {Requirement("extra-pkg>=1.0"), Requirement("other-pkg[EXTRA_1]>=2")}
 
 
+def test_dependency_groups_shared_include(tmp_path: Path, mocker: MockerFixture) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        """
+        [dependency-groups]
+        common = ["shared>=1"]
+        lint = [{include-group = "common"}, "ruff"]
+        test = [{include-group = "Common"}, "pytest"]
+        dev = [{include-group = "lint"}, {include-group = "test"}]
+        """,
+        encoding="utf-8",
+    )
+    parse = mocker.patch("tox.tox_env.python.dependency_groups.Requirement", autospec=True, side_effect=Requirement)
+    assert resolve(tmp_path, {"dev", "test"}) == {Requirement("shared>=1"), Requirement("ruff"), Requirement("pytest")}
+    assert parse.call_count == 3
+
+
 def test_dependency_groups_nested_extra_names(tox_project: ToxProjectCreator) -> None:
     project: Final[ToxProject] = tox_project({
         "pyproject.toml": """
