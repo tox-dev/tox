@@ -2318,6 +2318,9 @@ Python run
     explicit in your configuration. To ensure your backend supports the standardized method, verify it meets the minimum
     version requirement (e.g. ``setuptools>=64``).
 
+    With ``editable``, tox also installs the runtime dependencies that the backend adds to the editable wheel, such as the
+    ``editables`` package that hatchling needs with ``dev-mode-exact``.
+
 .. conf::
     :keys: wheel_build_env
     :version_added: 4.0

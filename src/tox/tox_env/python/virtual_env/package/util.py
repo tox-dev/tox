@@ -2,20 +2,25 @@ from __future__ import annotations  # simplint: ignore[catch-all-module]  # buil
 
 __lazy_modules__ = [
     "copy",
+    "io",
     "packaging._parser",
     "packaging.markers",
     "packaging.utils",
     "pathlib",
     "tarfile",
     "tox.tox_env.errors",
+    "zipfile",
 ]
 
 import os
 import tarfile
 from copy import copy, deepcopy
-from functools import lru_cache
+from functools import cached_property, lru_cache
+from importlib.metadata import Distribution
+from io import TextIOWrapper
 from pathlib import PurePath
 from typing import TYPE_CHECKING, Final
+from zipfile import ZipFile
 
 from packaging._parser import (  # ruff:ignore[import-private-name]  # simplint: ignore[private-import-path]  # marker AST
     Variable,
@@ -24,14 +29,75 @@ from packaging.markers import Marker
 from packaging.utils import canonicalize_name
 
 from tox.tox_env.errors import Fail
+from tox.util.typing_compat import override
 
 if TYPE_CHECKING:
+    from importlib.metadata import PackageMetadata
+    from os import PathLike
     from pathlib import Path
+    from zipfile import ZipInfo
 
     from packaging._parser import MarkerItem, MarkerList  # simplint: ignore[private-import-path]  # marker AST types
     from packaging.requirements import Requirement
 
     from tox.tox_env.python.package import SelfRequirements
+
+
+class WheelDistribution(Distribution):
+    """The metadata of a wheel file, read without installing it.
+
+    :param wheel: the path of the wheel
+
+    """
+
+    def __init__(self, wheel: Path) -> None:
+        self._wheel = wheel
+        self._dist_name: str | None = None
+
+    @cached_property
+    @override
+    def metadata(self) -> PackageMetadata:
+        return super().metadata
+
+    @override
+    def read_text(self, filename: str) -> str | None:
+        member: Final[str] = f"{self.dist_name}/{filename}"
+        with ZipFile(self._wheel) as zip_file:
+            try:
+                info: Final[ZipInfo] = zip_file.getinfo(member)
+            except KeyError:
+                return None
+            limit: Final[int] = 8 * 1024 * 1024
+            if info.file_size > limit:
+                msg: Final[str] = (
+                    f"{member} inside {self._wheel} is {info.file_size} bytes, exceeds the {limit} byte limit"
+                )
+                raise Fail(msg)
+            with TextIOWrapper(zip_file.open(info), encoding="utf-8") as file_handler:
+                return file_handler.read()
+
+    @property
+    def dist_name(self) -> str:
+        """The name of the ``.dist-info`` directory of the wheel.
+
+        :raises tox.tox_env.errors.Fail: when the wheel has no such directory
+
+        """
+        if self._dist_name is None:
+            with ZipFile(self._wheel) as zip_file:
+                for name in zip_file.namelist():
+                    root = name.split("/")[0]
+                    if root.endswith(".dist-info"):
+                        self._dist_name = root
+                        break
+                else:
+                    msg = f"no .dist-info inside {self._wheel}"
+                    raise Fail(msg)
+        return self._dist_name
+
+    @override
+    def locate_file(self, path: str | PathLike[str]) -> Path:
+        return self._wheel / path  # pragma: no cover # not used by us, but part of the ABC
 
 
 def dependencies_with_extras(
@@ -300,6 +366,7 @@ def _refusal(member: tarfile.TarInfo, dest: Path, extracted: dict[str, tarfile.T
 
 
 __all__ = [
+    "WheelDistribution",
     "dependencies_with_extras",
     "dependencies_with_extras_from_markers",
     "marker_for_extra",
