@@ -438,12 +438,12 @@ def test_expand_ranges_targets_matched_range(value: str, expected: str) -> None:
         ),
         pytest.param(
             "py3{13 -}",
-            [f"py3{v}" for v in range(13, LATEST_PYTHON_MINOR_MAX + 1)],
+            [f"py3{minor}" for minor in range(13, LATEST_PYTHON_MINOR_MAX + 1)],
             id="space before the dash in a right-open range",
         ),
         pytest.param(
             "py3{- 13}",
-            [f"py3{v}" for v in range(LATEST_PYTHON_MINOR_MIN, 14)],
+            [f"py3{minor}" for minor in range(LATEST_PYTHON_MINOR_MIN, 14)],
             id="space after the dash in a left-open range",
         ),
     ],
