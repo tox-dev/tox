@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from io import BytesIO, TextIOWrapper
 from typing import TYPE_CHECKING
 
 import pytest
@@ -44,7 +45,7 @@ def test_spinner_disabled(capfd: CaptureFixture) -> None:
         spin.clear()
     out, err = capfd.readouterr()
     assert out.startswith(f"{Fore.GREEN}x: done in 0"), out
-    assert out.endswith(f" seconds{Fore.RESET}{os.linesep}"), out
+    assert out.endswith(f" seconds{Fore.RESET}\n"), out
     assert not err
 
 
@@ -92,7 +93,7 @@ def test_spinner_atty(capfd: CaptureFixture, monkeypatch: MonkeyPatch, hide_curs
 def test_spinner_report(capfd: CaptureFixture, monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
     with Spinner(refresh_rate=100) as spin:
-        spin.stream.write(os.linesep)
+        spin.stream.write("\n")
         spin.add("ok")
         spin.add("fail")
         spin.add("skip")
@@ -100,7 +101,7 @@ def test_spinner_report(capfd: CaptureFixture, monkeypatch: MonkeyPatch) -> None
         spin.fail("fail")
         spin.skip("skip")
     out, err = capfd.readouterr()
-    lines = out.split(os.linesep)
+    lines = out.split("\n")
     del lines[0]
     expected = [
         f"\r{spin.CLEAR_LINE}{Fore.GREEN}ok: OK ✔ in 0 seconds{Fore.RESET}",
@@ -110,6 +111,17 @@ def test_spinner_report(capfd: CaptureFixture, monkeypatch: MonkeyPatch) -> None
     ]
     assert lines == expected
     assert not err
+
+
+@time_machine.travel("2012-01-14", tick=False)
+def test_spinner_report_ends_line_once() -> None:
+    raw = BytesIO()
+    stream = TextIOWrapper(raw, encoding="utf-8")
+    with Spinner(refresh_rate=100, enabled=False, colored=False, stream=stream) as spin:
+        spin.add("ok")
+        spin.succeed("ok")
+    stream.flush()
+    assert raw.getvalue().decode() == f"ok: OK ✔ in 0 seconds{os.linesep}"
 
 
 def test_spinner_long_text(capfd: CaptureFixture, monkeypatch: MonkeyPatch) -> None:

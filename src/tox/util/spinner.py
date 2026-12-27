@@ -9,7 +9,6 @@ __lazy_modules__ = [
     "threading",
 ]
 
-import os
 import sys
 import textwrap
 import threading
@@ -218,7 +217,7 @@ class Spinner:
             base = f"{key}: {status} in {td_human_readable(duration)}"
             if self.is_colored:
                 base = f"{color}{base}{Fore.RESET}"
-            base += os.linesep
+            base += "\n"  # the stream converts it to the line ending of the platform
             self.stream.write(base)
 
     def fail(self, key: str) -> None:
