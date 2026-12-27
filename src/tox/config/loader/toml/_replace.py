@@ -300,10 +300,12 @@ class Unroll:
         return cast("TomlTypes", value)
 
     def _replace_ref_of(self, of: list[str], depth: int, *, skip_str: bool) -> TomlTypes:
-        if (path := self.loader.section.SEP.join(of)) in self._refs:
+        # Keep quoted keys distinct from nested keys in both reference chains.
+        path = self.loader.section.SEP.join(key if _BARE_KEY.fullmatch(key) else repr(key) for key in of)
+        if path in self._refs:
             msg = f"circular reference {' -> '.join([*self._refs, path])}"
             raise MatchRecursionError(msg)
-        loaded: TomlTypes = self.loader.load_raw_from_root(path)
+        loaded: TomlTypes = self.loader.load_raw_from_root(of)
         if self.conf is not None:
             *namespace_parts, ref_key = of
             namespace = self.loader.section.SEP.join(namespace_parts)
@@ -524,6 +526,7 @@ def _lookup_namespace(namespace: str, key: str, factors: set[str]) -> str | bool
     raise MatchError(msg)
 
 
+_BARE_KEY: Final[re.Pattern[str]] = re.compile(r"[-a-zA-Z0-9_]+")
 _REFERENCE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"""
     (?P<section_ref>\[(?P<section>.*)])? # section of the reference

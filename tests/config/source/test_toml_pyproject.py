@@ -513,6 +513,23 @@ def test_config_in_toml_replace_ref_of(tox_project: ToxProjectCreator, monkeypat
     outcome.assert_out_err("[testenv:c]\nextras =\n  a\n  b\n  c\n", "")
 
 
+def test_raw_ref_distinguishes_dotted_key_from_nested_keys(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "pyproject.toml": """
+        [tool.tox.env.py]
+        package = "skip"
+        deps = [{ replace = "ref", of = ["tool", "pins", "test.py3"], extend = true }]
+        [tool.pins]
+        "test.py3" = ["pytest==8.4.2", { replace = "ref", of = ["tool", "pins", "test", "py3"], extend = true }]
+        test.py3 = ["coverage"]
+        """
+    })
+
+    outcome = project.run("c", "-e", "py", "-k", "deps")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py]\ndeps =\n  pytest==8.4.2\n  coverage\n", "")
+
+
 def test_config_in_toml_replace_ref_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
     project = tox_project({
         "pyproject.toml": """

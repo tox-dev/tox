@@ -1,0 +1,1 @@
+Preserve dots in TOML keys when resolving the ``of`` path of a ``ref`` replacement.

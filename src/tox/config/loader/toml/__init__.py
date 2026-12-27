@@ -117,10 +117,10 @@ class TomlLoader(Loader[TomlTypes]):
     def load_raw(self, key: str, conf: Config | None, env_name: str | None) -> TomlTypes:
         return self.content[key]
 
-    def load_raw_from_root(self, path: str) -> TomlTypes:
-        """Get a raw value from the root of the TOML content, by its dotted path.
+    def load_raw_from_root(self, path: str | list[str]) -> TomlTypes:
+        """Get a raw value from the root of the TOML content.
 
-        :param path: the dotted path of the value
+        :param path: a dotted string or a list of literal keys
 
         :returns: the raw value found at that path
 
@@ -128,7 +128,7 @@ class TomlLoader(Loader[TomlTypes]):
 
         """
         current = cast("TomlTypes", self._root_content)
-        for key in path.split(self.section.SEP):
+        for key in path.split(self.section.SEP) if isinstance(path, str) else path:
             if isinstance(current, dict):
                 current = current[key]
             else:
