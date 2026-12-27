@@ -686,6 +686,16 @@ def test_requirements_txt_transitive(tmp_path: Path, flag: str) -> None:
             id="dash-dash-index-dash-url-argument-space-dash-i-slash-dash-dash-index-dash-url-slash-dash-dash-pypi-dash-url-colon-space-expected-space-one-space-argument",
         ),
         pytest.param("-k", "unrecognized arguments: -k", id="dash-k-unrecognized-space-arguments-colon-space-dash-k"),
+        pytest.param(
+            "demo -C -C foo=bar",
+            "argument -C/--config-settings: expected one argument",
+            id="config-settings-followed-by-config-settings",
+        ),
+        pytest.param(
+            "demo --config-settings --pre",
+            "argument -C/--config-settings: expected one argument",
+            id="config-settings-followed-by-option",
+        ),
     ],
 )
 def test_bad_line(tmp_path: Path, raw: str, capfd: CaptureFixture, error: str) -> None:

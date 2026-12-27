@@ -416,10 +416,13 @@ class RequirementsFile:
     @staticmethod
     def _join_config_settings(options: list[str]) -> list[str]:
         # argparse takes a setting such as --build-option=--x for an option of its own, unless = joins the two
-        for index in range(len(options) - 2, -1, -1):
-            if options[index] in {"-C", "--config-settings"}:
-                options[index : index + 2] = [f"--config-settings={options[index + 1]}"]
-        return options
+        joined: list[str] = []
+        for option in options:
+            if "=" in option and joined and joined[-1] in {"-C", "--config-settings"}:
+                joined[-1] = f"--config-settings={option}"
+            else:
+                joined.append(option)
+        return joined
 
     @staticmethod
     def _split_options(options: str) -> list[str]:
