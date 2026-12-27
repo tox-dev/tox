@@ -183,13 +183,13 @@ class TomlPyProject(Source):
             raise HandledError(msg)
         try:
             self._env_base_map: Final[_EnvBaseMap] = _build_env_base_map(env_base)
-            self._load_env_list_labels(self._our_content.get("env_list"))
+            self._load_env_list_labels(self._our_content.get("env_list"), defer_substitutions=True)
         except TypeError as exc:
             raise HandledError(str(exc)) from exc
         super().__init__(path)
 
-    def _load_env_list_labels(self, env_list_raw: TomlTypes) -> None:
-        self._env_list_map = _extract_env_list_labels(env_list_raw)
+    def _load_env_list_labels(self, env_list_raw: TomlTypes, *, defer_substitutions: bool = False) -> None:
+        self._env_list_map = _extract_env_list_labels(env_list_raw, defer_substitutions=defer_substitutions)
         self._named_labels = self._env_base_map.named_labels | self._env_list_map.named_labels
         self._factor_labels = self._env_base_map.all_labels | self._env_list_map.all_labels
 
@@ -249,8 +249,12 @@ class TomlPyProject(Source):
             unused_exclude=unused_exclude,
         )
         if is_core:
-            loader.on_env_list = self._load_env_list_labels
+            loader.on_env_list = self._on_env_list
         return loader
+
+    def _on_env_list(self, env_list_raw: TomlTypes) -> None:
+        if self._env_list_map.deferred or env_list_raw != self._our_content.get("env_list"):
+            self._load_env_list_labels(env_list_raw)
 
     @override
     def envs(self, core_conf: CoreConfigSet) -> Iterator[str]:
@@ -366,12 +370,24 @@ class _EnvBaseMap:
     all_labels: dict[str, FactorGroup]
 
 
-def _extract_env_list_labels(env_list_raw: TomlTypes) -> _EnvListLabels:
+def _extract_env_list_labels(env_list_raw: TomlTypes, *, defer_substitutions: bool) -> _EnvListLabels:
     generated: dict[str, dict[str, FactorGroup]] = {}
     excluded: dict[str, dict[str, FactorGroup]] = {}
     by_label: dict[str, list[tuple[FactorGroup, set[str]]]] = {}
     named: set[str] = set()
-    for built, exclude in _env_list_entries(env_list_raw):
+    deferred = False
+    for item in env_list_raw if isinstance(env_list_raw, list) else ():
+        unresolved = defer_substitutions and _has_substitution(item)
+        deferred = deferred or unresolved
+        try:
+            entry = _env_list_entry(item)
+        except TypeError:
+            if not unresolved:
+                raise
+            continue
+        if entry is None:
+            continue
+        built, exclude = entry
         for combo in product(*(group.values for group in built.groups)):
             name = _record_combo(built.groups, combo, prefix=None)
             (excluded if name in exclude else generated)[name] = built.labels
@@ -384,28 +400,40 @@ def _extract_env_list_labels(env_list_raw: TomlTypes) -> _EnvListLabels:
         generated=excluded | generated,
         named_labels={label: all_labels[label] for label in named},
         all_labels=all_labels,
+        deferred=deferred,
     )
 
 
-def _env_list_entries(env_list_raw: TomlTypes) -> Iterator[tuple[_FactorGroups, set[str]]]:
-    for item in env_list_raw if isinstance(env_list_raw, list) else ():
-        if not isinstance(item, dict):
-            continue
-        if "product" in item:
-            raw_groups = item["product"]
-            if not isinstance(raw_groups, list) or not raw_groups:
-                continue
-            # Exclusions can be references. The loader validates them after substitution.
-            raw_exclude = item.get("exclude")
-            exclude = (
-                {entry for entry in raw_exclude if isinstance(entry, str)} if isinstance(raw_exclude, list) else set()
-            )
-            yield _build_factor_groups(raw_groups), exclude
-        elif (label := extract_label(item)) is not None:
-            values = expand_factor_group(item)
-            group = FactorGroup(values=values, default=extract_default(item, values))
-            labels = {label: group}
-            yield _FactorGroups(groups=[group], labels=labels, named=labels), set()
+def _has_substitution(value: TomlTypes) -> bool:
+    if isinstance(value, str):
+        return "{" in value or "[]" in value
+    if isinstance(value, list):
+        return any(_has_substitution(item) for item in value)
+    if isinstance(value, dict):
+        replace_kind = value.get("replace")
+        return (isinstance(replace_kind, str) and replace_kind in _REPLACE_DIRECTIVES) or any(
+            _has_substitution(item) for item in value.values()
+        )
+    return False
+
+
+def _env_list_entry(item: TomlTypes) -> tuple[_FactorGroups, set[str]] | None:
+    if not isinstance(item, dict):
+        return None
+    if "product" in item:
+        raw_groups = item["product"]
+        if not isinstance(raw_groups, list) or not raw_groups:
+            return None
+        # Exclusions can be references. The loader validates them after substitution.
+        raw_exclude = item.get("exclude")
+        exclude = {entry for entry in raw_exclude if isinstance(entry, str)} if isinstance(raw_exclude, list) else set()
+        return _build_factor_groups(raw_groups), exclude
+    if (label := extract_label(item)) is not None:
+        values = expand_factor_group(item)
+        group = FactorGroup(values=values, default=extract_default(item, values))
+        labels = {label: group}
+        return _FactorGroups(groups=[group], labels=labels, named=labels), set()
+    return None
 
 
 def _merge_groups(groups: list[tuple[FactorGroup, set[str]]], generated: KeysView[str]) -> FactorGroup:
@@ -429,6 +457,10 @@ class _EnvListLabels:
     generated: dict[str, dict[str, FactorGroup]]
     named_labels: dict[str, FactorGroup]
     all_labels: dict[str, FactorGroup]
+    deferred: bool = False
+
+
+_REPLACE_DIRECTIVES: Final[frozenset[str]] = frozenset({"env", "glob", "if", "posargs", "ref"})
 
 
 __all__ = [

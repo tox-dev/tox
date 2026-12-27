@@ -9,9 +9,15 @@ import pytest
 
 from tox.config.loader.str_convert import StrConvert
 from tox.config.types import Command
+from tox.plugin import impl
+from tox.pytest import register_inline_plugin
 
 if TYPE_CHECKING:
+    from pytest_mock import MockerFixture
+
+    from tox.config.sets import ConfigSet
     from tox.pytest import ToxProject, ToxProjectCreator, ToxRunOutcome
+    from tox.session.state import State
 
 
 def test_config_in_toml_core(tox_project: ToxProjectCreator) -> None:
@@ -671,3 +677,247 @@ def test_envlist_alias_resolves_product_reference(tox_project: ToxProjectCreator
     }).run("c", "-e", "py311-ci", "-k", "description")
     outcome.assert_success()
     outcome.assert_out_err("[testenv:py311-ci]\ndescription = py311 ci\n", "")
+
+
+@pytest.mark.parametrize(
+    ("env_list", "env_name", "description_template", "expected"),
+    [
+        pytest.param(
+            '[{ product = [{ replace = "ref", of = ["vars", "group"] }, ["ci"]] }]',
+            "py311-ci",
+            "{factor:0} {factor:1}",
+            "py311 ci",
+            id="product-ref-group",
+        ),
+        pytest.param(
+            '[{ product = [{ py = { replace = "ref", of = ["vars", "group"] } }, ["ci"]] }]',
+            "py312-ci",
+            "{factor:py} {factor:1}",
+            "py312 ci",
+            id="product-labeled-ref",
+        ),
+        pytest.param(
+            '[{ product = [{ py = { values = { replace = "ref", of = ["vars", "group"] }, '
+            'default = "py312" } }, ["ci"]] }]',
+            "other",
+            "{factor:py}",
+            "py312",
+            id="product-labeled-values-ref",
+        ),
+        pytest.param(
+            '[{ product = [{ prefix = "py3", start = { replace = "ref", of = ["vars", "min_py"] }, '
+            'stop = 12 }, ["ci"]] }]',
+            "py311-ci",
+            "{factor:0} {factor:1}",
+            "py311 ci",
+            id="product-range-bound-ref",
+        ),
+        pytest.param(
+            '[{ product = [["py311"], { replace = "ref", of = ["vars", "extra_groups"], extend = true }] }]',
+            "py311-ci",
+            "{factor:0} {factor:1}",
+            "py311 ci",
+            id="product-extend-ref",
+        ),
+        pytest.param(
+            '[{ product = [{ replace = "if", condition = "env.CI", '
+            'then = ["py311", "py312"], else = ["py312"] }, ["ci"]] }]',
+            "py311-ci",
+            "{factor:0} {factor:1}",
+            "py311 ci",
+            id="product-if-group",
+        ),
+        pytest.param(
+            '[{ product = [["py311", { replace = "env", name = "EXTRA_PY" }], ["ci"]] }]',
+            "py312-ci",
+            "{factor:0} {factor:1}",
+            "py312 ci",
+            id="product-list-item-env",
+        ),
+        pytest.param(
+            '[{ product = [{ replace = "posargs", default = ["py311", "py312"] }, ["ci"]] }]',
+            "py311-ci",
+            "{factor:0} {factor:1}",
+            "py311 ci",
+            id="product-posargs-default",
+        ),
+        pytest.param(
+            '[{ py = { replace = "ref", of = ["vars", "group"] } }]',
+            "py311",
+            "{factor:py}",
+            "py311",
+            id="bare-labeled-ref",
+        ),
+        pytest.param(
+            '[{ py = { values = ["py311", "py312"], default = { replace = "env", name = "EXTRA_PY" } } }]',
+            "other",
+            "{factor:py}",
+            "py312",
+            id="bare-labeled-default-replace-env",
+        ),
+        pytest.param(
+            '[{ py = { values = ["py311", "{env:EXTRA_PY}"], default = "py312" } }]',
+            "other",
+            "{factor:py}",
+            "py312",
+            id="string-sub-values-with-default",
+        ),
+        pytest.param(
+            '[{ py = { values = ["py311", "py312"], default = "{env:EXTRA_PY}" } }]',
+            "other",
+            "{factor:py}",
+            "py312",
+            id="string-sub-default",
+        ),
+        pytest.param(
+            '[{ py = { prefix = "{env:PY_PREFIX}", start = 11, stop = 12, default = "py312" } }]',
+            "other",
+            "{factor:py}",
+            "py312",
+            id="string-sub-range-prefix-with-default",
+        ),
+        pytest.param(
+            '[{ py = { values = ["{unknown}"], default = "{unknown}" } }]',
+            "other",
+            "{factor:py}",
+            "{unknown}",
+            id="unchanged-brace-string-keeps-label",
+        ),
+        pytest.param(
+            '[{ replace = ["py311", "py312"] }]',
+            "py311",
+            "{factor:replace}",
+            "py311",
+            id="replace-named-factor-label",
+        ),
+    ],
+)
+def test_env_list_substitutions_resolve_factor_labels(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    env_list: str,
+    env_name: str,
+    description_template: str,
+    expected: str,
+) -> None:
+    monkeypatch.setenv("CI", "1")
+    monkeypatch.setenv("EXTRA_PY", "py312")
+    monkeypatch.setenv("PY_PREFIX", "py3")
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": textwrap.dedent(f"""\
+            env_list = {env_list}
+
+            [vars]
+            group = ["py311", "py312"]
+            min_py = 11
+            extra_groups = [["ci"]]
+
+            [env_run_base]
+            package = "skip"
+            description = "{description_template}"
+
+            [env.other]
+        """),
+    }).run("c", "-e", env_name, "-k", "description")
+    outcome.assert_success()
+    outcome.assert_out_err(f"[testenv:{env_name}]\ndescription = {expected}\n", "")
+
+
+def test_pyproject_env_list_product_ref_resolves_factor_labels(tox_project: ToxProjectCreator) -> None:
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "pyproject.toml": textwrap.dedent("""\
+            [tool.tox]
+            env_list = [
+                { product = [{ py = { replace = "ref", of = ["tool", "tox", "vars", "group"] } }, ["ci"]] },
+            ]
+
+            [tool.tox.vars]
+            group = ["py311", "py312"]
+
+            [tool.tox.env_run_base]
+            package = "skip"
+            description = "{factor:py} {factor:1}"
+        """),
+    }).run("c", "-e", "py311-ci", "-k", "description")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py311-ci]\ndescription = py311 ci\n", "")
+
+
+@pytest.mark.parametrize(
+    ("env_list", "expected"),
+    [
+        pytest.param(
+            '[{ product = [{ py = { replace = "ref", of = ["vars", "bad"] } }] }]',
+            "failed to load core.env_list: labeled factor group 'py' list items must be strings, got int",
+            id="ref-to-non-string-items",
+        ),
+        pytest.param(
+            '[{ py = { values = ["py311", "py312"], default = "{env:BAD_DEFAULT:nope}" } }]',
+            "failed to load core.env_list: factor group 'default' 'nope' is not one of its factors: py311, py312",
+            id="substituted-invalid-default",
+        ),
+        pytest.param(
+            '[{ py = { values = ["{unknown}"], default = "nope" } }]',
+            "failed to load core.env_list: factor group 'default' 'nope' is not one of its factors: {unknown}",
+            id="unchanged-brace-invalid-default",
+        ),
+        pytest.param(
+            '[{ replace = "posargs" }]',
+            "failed to load core.env_list: env_list items must be strings, product dicts, range dicts, "
+            "or labeled dicts, got list",
+            id="single-key-posargs",
+        ),
+    ],
+)
+def test_env_list_invalid_after_substitution_reports_handled_error(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    env_list: str,
+    expected: str,
+) -> None:
+    monkeypatch.delenv("BAD_DEFAULT", raising=False)
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": textwrap.dedent(f"""\
+            env_list = {env_list}
+
+            [vars]
+            bad = [42]
+
+            [env_run_base]
+            package = "skip"
+        """),
+    }).run("l")
+    outcome.assert_failed(code=-2)
+    outcome.assert_out_err(f"ROOT: HandledError| {expected}\n", "")
+
+
+def test_env_list_early_env_read_preserves_raw_labels_with_string_substitution(
+    tox_project: ToxProjectCreator,
+    mocker: MockerFixture,
+) -> None:
+    @impl
+    def tox_add_core_config(
+        core_conf: ConfigSet,  # ruff:ignore[unused-function-parameter]  # interface signature
+        state: State,
+    ) -> None:
+        env_conf = state.conf.get_env("a1-ci")
+        env_conf.add_config("tag", str, "", "tag")
+        _ = env_conf["tag"]
+
+    register_inline_plugin(mocker, tox_add_core_config)
+    outcome: Final[ToxRunOutcome] = tox_project({
+        "tox.toml": textwrap.dedent("""\
+            env_list = [
+                { product = [{ v = ["a1", "{env:Q:a2}"] }, ["ci"]] },
+            ]
+
+            [env_run_base]
+            package = "skip"
+
+            [env.a1-ci]
+            tag = "T[{factor:v}|{factor:0}]"
+            description = "{tag}"
+        """),
+    }).run("c", "-e", "a1-ci", "-k", "description")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:a1-ci]\ndescription = T[a1|a1]\n", "")
