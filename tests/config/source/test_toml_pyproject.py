@@ -335,7 +335,8 @@ def test_config_in_toml_set_env_ref_substitutes_config_text_once(
         pytest.param(
             "src",
             "unknown",
-            "ROOT: HandledError| failed to load dest.set_env: 'unknown'",
+            "ROOT: HandledError| failed to load dest.set_env: "
+            "the reference to unknown of environment src does not exist",
             id="unknown-key",
         ),
     ],
@@ -511,6 +512,22 @@ def test_config_in_toml_replace_ref_of(tox_project: ToxProjectCreator, monkeypat
     outcome = project.run("c", "-e", "c", "-k", "extras")
     outcome.assert_success()
     outcome.assert_out_err("[testenv:c]\nextras =\n  a\n  b\n  c\n", "")
+
+
+@pytest.mark.parametrize(
+    ("ref", "message"),
+    [
+        pytest.param('of = ["nope", "deps"]', "the reference nope.deps does not exist", id="missing-table"),
+        pytest.param('of = ["env", "b", "nope"]', "the reference env.b.nope does not exist", id="missing-key"),
+        pytest.param('env = "b", key = "nope"', "the reference to nope of environment b does not exist", id="env-key"),
+    ],
+)
+def test_config_in_toml_replace_ref_missing(tox_project: ToxProjectCreator, ref: str, message: str) -> None:
+    project = tox_project({"tox.toml": f'[env.b]\n[env.a]\ndeps = [{{ replace = "ref", {ref} }}]\n'})
+
+    outcome = project.run("c", "-e", "a", "-k", "deps")
+
+    assert f"ROOT: HandledError| failed to load a.deps: {message}" in outcome.out.splitlines()
 
 
 def test_config_in_toml_replace_ref_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -257,9 +257,10 @@ class Unroll:
                 # the loaded set_env holds resolved values and tox's variables for its own environment, so sharing it
                 # would let an include re-parse a resolved value as new lines
                 return cast("TomlTypes", source.configured_set_env(self.args.chain))
+            if (name := validate(key, str)) not in source:
+                msg = f"the reference to {name} of environment {env} does not exist"
+                raise ValueError(msg)
             if skip_str:
-                if (name := validate(key, str)) not in source:
-                    raise KeyError(name)
                 # set_env substitutes a value when it reads it, so a resolved value would be substituted a second time
                 # and an include would split it into lines; the string reference resolves once and keeps it as data
                 section = cast("TomlSection", self.loader.section)
@@ -303,7 +304,11 @@ class Unroll:
         if (path := self.loader.section.SEP.join(of)) in self._refs:
             msg = f"circular reference {' -> '.join([*self._refs, path])}"
             raise MatchRecursionError(msg)
-        loaded: TomlTypes = self.loader.load_raw_from_root(path)
+        try:
+            loaded: TomlTypes = self.loader.load_raw_from_root(path)
+        except KeyError as exception:
+            msg = f"the reference {path} does not exist"
+            raise ValueError(msg) from exception
         if self.conf is not None:
             *namespace_parts, ref_key = of
             namespace = self.loader.section.SEP.join(namespace_parts)
