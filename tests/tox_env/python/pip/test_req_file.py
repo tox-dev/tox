@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 _BACKSLASH_ESCAPE: Final[pytest.MarkDecorator] = pytest.mark.skipif(
     sys.platform == "win32", reason=r"on windows the escaped \ is overloaded by path separator"
 )
+_BACKSLASH_SEPARATOR: Final[pytest.MarkDecorator] = pytest.mark.skipif(
+    sys.platform != "win32", reason=r"only on windows \ is a path separator"
+)
 
 
 @pytest.mark.parametrize(
@@ -613,6 +616,11 @@ def test_deps_option_equals_operand_with_space(tmp_path: Path, raw: str, expecte
         pytest.param("-r my req.txt # note", ["-r", "my req.txt"], id="path-with-space", marks=_BACKSLASH_ESCAPE),
         pytest.param(r"-f a\ #b # note", ["-f", "a #b"], id="escaped-space", marks=_BACKSLASH_ESCAPE),
         pytest.param("-f https://a.example/s#egg=b", ["-f", "https://a.example/s#egg=b"], id="fragment"),
+        pytest.param("-f wheels\\", ["-f", "wheels"], id="separator-no-comment", marks=_BACKSLASH_SEPARATOR),
+        pytest.param("-f wheels\\ # note", ["-f", "wheels"], id="separator", marks=_BACKSLASH_SEPARATOR),
+        pytest.param(
+            "-f wheels\\ # note\npkg", ["pkg", "-f", "wheels"], id="separator-next-line", marks=_BACKSLASH_SEPARATOR
+        ),
     ],
 )
 def test_deps_option_operand_with_comment(tmp_path: Path, raw: str, expected: list[str]) -> None:

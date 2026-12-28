@@ -36,10 +36,13 @@ _OPTION_END: Final[re.Pattern[str]] = re.compile(
     """,
     re.VERBOSE,
 )
+# On Windows a backslash before the comment ends a directory name. It goes with the comment, because at the end of the
+# line it would join the next one.
+_TRAILING_SEPARATOR: Final[str] = r"\\*" if sys.platform == "win32" else ""
 _TRAILING_COMMENT_RE: Final[re.Pattern[str]] = re.compile(
-    r"""
-    (?<! [\\\s] )  # an escaped space before # belongs to the path
-    \s+ \# .*
+    rf"""
+    (?<! [\\\s] )  # elsewhere an escaped space before # belongs to the path
+    {_TRAILING_SEPARATOR} \s+ \# .*
     """,
     re.VERBOSE,
 )
