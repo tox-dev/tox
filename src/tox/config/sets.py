@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "copy",
+    "functools",
     "pathlib",
     "tox.report",
     f"{__spec__.parent}.loader.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -13,6 +14,7 @@ __lazy_modules__ = [
 import sys
 from abc import ABC, abstractmethod
 from copy import copy
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast, get_origin, overload
 
@@ -491,8 +493,8 @@ class CoreConfigSet(ConfigSet):
             return (
                 first.of_type == second.of_type
                 and CoreConfigSet._values_compatible(first.default, second.default)
-                and CoreConfigSet._values_compatible(first.post_process, second.post_process)
-                and CoreConfigSet._values_compatible(first.factory, second.factory)
+                and CoreConfigSet._callbacks_compatible(first.post_process, second.post_process)
+                and CoreConfigSet._callbacks_compatible(first.factory, second.factory)
             )
         return False
 
@@ -504,6 +506,10 @@ class CoreConfigSet(ConfigSet):
         second_callable = callable(second)
         if first_callable or second_callable:
             return first_callable and second_callable
+        return CoreConfigSet._equal(first, second)
+
+    @staticmethod
+    def _equal(first: Any, second: Any) -> bool:
         try:
             equal = first == second
         except (TypeError, ValueError):
@@ -514,6 +520,24 @@ class CoreConfigSet(ConfigSet):
             return bool(equal)
         except (TypeError, ValueError):
             return False
+
+    @staticmethod
+    def _callbacks_compatible(
+        first: Callable[[Any], Any] | None,  # simplint: ignore[imprecise-annotation]  # callbacks have no single type
+        second: Callable[[Any], Any] | None,  # simplint: ignore[imprecise-annotation]  # callbacks have no single type
+    ) -> bool:
+        # a callback decides what the stored value becomes, so two different callbacks are not compatible - a
+        # callback that is not there at all is only compatible with another callback that is not there either
+        if first is None or second is None:
+            return first is None and second is None
+        # a partial carries the arguments it applies, so it is compared by the function and the arguments around it
+        if isinstance(first, partial) or isinstance(second, partial):
+            if not (isinstance(first, partial) and isinstance(second, partial)):
+                return False
+            return first.func == second.func and first.args == second.args and first.keywords == second.keywords
+        # a bound method is a new object on every attribute access, but it compares equal to the method it wraps, so
+        # the comparison stays stable across registrations
+        return CoreConfigSet._equal(first, second)
 
 
 class EnvConfigSet(ConfigSet):

@@ -232,6 +232,50 @@ def test_core_config_redefine_matching_partial_keeps_first(tox_ini_conf: ToxIniC
     assert duplicate is first
 
 
+def test_core_config_redefine_matching_bound_method_keeps_first(tox_ini_conf: ToxIniCreator) -> None:
+    root = Path.cwd()
+    core = tox_ini_conf("[tox]").core
+    first = core.add_config(
+        "duplicate",
+        of_type=Path,
+        default=root,
+        desc="duplicate",
+        post_process=root.joinpath,
+    )
+
+    duplicate = core.add_config(
+        "duplicate",
+        of_type=Path,
+        default=root,
+        desc="duplicate",
+        post_process=root.joinpath,
+    )
+
+    assert duplicate is first
+
+
+def test_core_config_redefine_different_post_process_fails(tox_ini_conf: ToxIniCreator) -> None:
+    core = tox_ini_conf("[tox]").core
+    core.add_config(
+        "duplicate",
+        of_type=str,
+        default="default",
+        desc="duplicate",
+        post_process=str.strip,
+    )
+
+    with pytest.raises(ValueError, match="duplicate configuration definition for tox"):
+        core.add_config(
+            "duplicate",
+            of_type=str,
+            default="default",
+            desc="duplicate",
+            post_process=str.title,
+        )
+
+    assert core.get("duplicate", str) == "default"
+
+
 def test_core_config_redefine_different_core_key_preserves_first(tox_ini_conf: ToxIniCreator) -> None:
     core = tox_ini_conf("[tox]").core
     root = core.get("tox_root", Path)
