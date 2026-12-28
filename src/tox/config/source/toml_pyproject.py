@@ -322,7 +322,7 @@ def _build_env_base_map(env_base_content: dict[str, TomlTypes]) -> _EnvBaseMap:
             all_labels.update(built.labels)
         else:
             per_base_labels[base_name] = {}
-            names = [f"{base_name}-{f}" for f in factors_raw]
+            names = [f"{base_name}-{factor}" for factor in expand_factor_group(factors_raw)]
         for name in names:
             result[name] = base_name
     return _EnvBaseMap(generated=result, labels=per_base_labels, named_labels=named_labels, all_labels=all_labels)

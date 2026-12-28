@@ -184,6 +184,9 @@ Environment base templates
 
 ``env_base`` sections define named templates that generate multiple environments from factor combinations. Each template
 requires a ``factors`` key -- a list of factor groups whose Cartesian product determines which environments are created.
+For a single group, you can use a flat list of strings, such as ``factors = ["lint", "test"]``. Quote numeric and
+boolean values to use them as factor names.
+
 The template name is joined with each factor combination using ``-``:
 
 .. code-block:: toml

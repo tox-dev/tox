@@ -228,6 +228,16 @@ def test_expand_factor_group_rejects_non_string_value(group: TomlTypes, message:
             "labeled factor group 'django' list items must be strings, got int",
             id="env-base-labeled",
         ),
+        pytest.param(
+            '[env_base.task]\nfactors = ["lint", true]\npackage = "skip"\n',
+            "factor group list items must be strings, got bool",
+            id="env-base-flat-bool",
+        ),
+        pytest.param(
+            '[env_base.task]\nfactors = [42]\npackage = "skip"\n',
+            "factor group list items must be strings, got int",
+            id="env-base-flat-int",
+        ),
     ],
 )
 def test_toml_invalid_factor_group_reports_handled_error(
