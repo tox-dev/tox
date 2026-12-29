@@ -59,6 +59,13 @@ _REQ_FILE_TEST_CASES: Final[list[pytest.ParameterSet]] = [
         id="find-links duplicate same line",
     ),
     pytest.param(
+        "--find-links /my/local/archives --find-links /my/other/archives",
+        {"find_links": ["/my/local/archives", "/my/other/archives"]},
+        [],
+        ["-f", "/my/local/archives", "-f", "/my/other/archives"],
+        id="find-links multiple same line",
+    ),
+    pytest.param(
         "--find-links /my/local/archives\n--find-links /my/local/archives",
         {"find_links": ["/my/local/archives"]},
         [],
@@ -554,6 +561,16 @@ def test_shared_requirement_include_is_not_a_cycle(tmp_path: Path) -> None:
     (tmp_path / "common.txt").write_text("shared\n")
     requirements = RequirementsFile(tmp_path / "root.txt", constraint=False).requirements
     assert {str(req) for req in requirements} == {"alpha", "beta", "shared"}
+
+
+def test_multiple_includes_on_one_line(tmp_path: Path) -> None:
+    (tmp_path / "root.txt").write_text("-r a.txt -c constraints.txt -r b.txt --find-links links\n")
+    (tmp_path / "a.txt").write_text("alpha\n")
+    (tmp_path / "b.txt").write_text("beta\n")
+    (tmp_path / "constraints.txt").write_text("gamma\n")
+    req_file = RequirementsFile(tmp_path / "root.txt", constraint=False)
+    assert {str(req) for req in req_file.requirements} == {"alpha", "beta", "-c gamma"}
+    assert req_file.options.find_links == ["links"]
 
 
 def test_recursive_requirement_url_redacts_credentials(tmp_path: Path, mocker: MockerFixture) -> None:

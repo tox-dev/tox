@@ -207,18 +207,19 @@ class RequirementsFile:
         include_chain: tuple[str, ...] = (),
     ) -> Iterator[_ParsedLine]:
         for line in self._parse_file(filename, constraint):
-            if not line.is_requirement and (line.opts.requirements or line.opts.constraints):
-                if line.opts.requirements:  # parse a nested requirements file
-                    nested_constraint, req_path = False, line.opts.requirements[0]
-                else:
-                    nested_constraint, req_path = True, line.opts.constraints[0]
-                req_path = self._resolve_include(filename, req_path)
-                if recurse:
+            if recurse and not line.is_requirement and (line.opts.requirements or line.opts.constraints):
+                # one options line can include several files, as requirements and as constraints
+                includes = [(False, req_path) for req_path in line.opts.requirements or []]
+                includes.extend((True, req_path) for req_path in line.opts.constraints or [])
+                for nested_constraint, included in includes:
+                    req_path = self._resolve_include(filename, included)
                     # internal access within the requirements parser
                     yield from self._req_parser._parse_and_recurse(  # ruff:ignore[private-member-access]
                         req_path, nested_constraint, recurse, self._extend_include_chain(req_path, include_chain)
                     )
-                    continue
+                # the included files are expanded above, so only the other options of the line remain to merge
+                line.opts.requirements = []
+                line.opts.constraints = []
             yield line
 
     def _parse_file(  # keeps the signature
@@ -729,16 +730,12 @@ def _local_requirement(req: str, from_file: str) -> str:
 
 
 def _merge_requirement_files(base_opt: Namespace, opt: Namespace) -> None:
-    if opt.requirements:
-        if not hasattr(base_opt, "requirements"):
-            base_opt.requirements = []
-        if opt.requirements[0] not in base_opt.requirements:
-            base_opt.requirements.append(opt.requirements[0])
-    if opt.constraints:
-        if not hasattr(base_opt, "constraints"):
-            base_opt.constraints = []
-        if opt.constraints[0] not in base_opt.constraints:
-            base_opt.constraints.append(opt.constraints[0])
+    for name in ("requirements", "constraints"):
+        for req_path in getattr(opt, name) or []:
+            if not hasattr(base_opt, name):
+                setattr(base_opt, name, [])
+            if req_path not in getattr(base_opt, name):
+                getattr(base_opt, name).append(req_path)
 
 
 def _merge_hashes_and_features(base_opt: Namespace, opt: Namespace) -> None:
@@ -775,12 +772,12 @@ def _merge_find_links(base_opt: Namespace, opt: Namespace, filename: str) -> Non
         # relative to a requirements file.
         if not hasattr(base_opt, "find_links"):
             base_opt.find_links = []
-        value = opt.find_links[0]
-        relative_to_reqs_file = Path(filename).absolute().parent / value
-        if os.path.exists(str(relative_to_reqs_file)):  # ruff:ignore[os-path-exists] # Path.exists fails on win32 <=3.7 with URI
-            value = str(relative_to_reqs_file)
-        if value not in base_opt.find_links:
-            base_opt.find_links.append(value)
+        for value in opt.find_links:
+            relative_to_reqs_file = Path(filename).absolute().parent / value
+            if os.path.exists(str(relative_to_reqs_file)):  # ruff:ignore[os-path-exists] # Path.exists fails on win32 <=3.7 with URI
+                value = str(relative_to_reqs_file)
+            if value not in base_opt.find_links:
+                base_opt.find_links.append(value)
 
 
 def _index_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
