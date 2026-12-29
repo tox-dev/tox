@@ -6,11 +6,13 @@ __lazy_modules__ = [
     "tomllib",
     "tox.tox_env.errors",
     "tox.util.redact",
+    "urllib.parse",
 ]
 
 import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
+from urllib.parse import urlsplit
 
 from packaging.markers import UndefinedComparison, default_environment
 from packaging.pylock import Package, PylockValidationError
@@ -24,6 +26,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from packaging.pylock import PackageArchive, PackageVcs
+
+_PYPI_FILES_HOST: Final[str] = "files.pythonhosted.org"
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -50,6 +54,43 @@ class Pylock:
         :raises Fail: when the lock file is invalid or incompatible with the target
 
         """
+        entries: Final[list[tuple[str, list[str]]]] = [self._to_entry(pkg) for pkg in self._active_packages()]
+        if all(hashes for _, hashes in entries):
+            # pip's hash-checking mode is all-or-nothing for a requirements file: verify when every line can carry
+            # a hash, otherwise fall back to unverified installs (directory/VCS sources cannot be hashed)
+            return [f"{line} {' '.join(f'--hash={h}' for h in hashes)}" for line, hashes in entries]
+        return [line for line, _ in entries]
+
+    def file_urls(self) -> list[str]:
+        """Return where the locked wheels and source distributions are, except for the files on PyPI.
+
+        :returns: the URLs of the files
+
+        :raises Fail: when the lock file is invalid or incompatible with the target
+
+        """
+        urls: Final[set[str]] = set()
+        for pkg in self._active_packages():
+            for dist in (pkg.sdist, *(pkg.wheels or [])):
+                if dist is None:
+                    continue
+                if dist.path:
+                    # keep a symlink's own name, because pip reads the package and version from it
+                    target = self.path.parent / dist.path
+                    urls.add((target.parent.resolve() / target.name).as_uri())
+                # the configured index, which can be a mirror, has the PyPI files
+                elif dist.url is not None and self._url_host(pkg, dist.url) != _PYPI_FILES_HOST:
+                    urls.add(dist.url)
+        return sorted(urls)
+
+    def _url_host(self, pkg: Package, url: str) -> str | None:
+        try:
+            return urlsplit(url).hostname
+        except ValueError:  # its message can hold credentials from the URL
+            msg = f"invalid pylock file {self.path}: package {pkg.name!r} has a malformed file url"
+            raise Fail(msg) from None
+
+    def _active_packages(self) -> list[Package]:
         try:
             parsed: Final[PackagingPylock] = PackagingPylock.from_dict(
                 tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
@@ -60,14 +101,7 @@ class Pylock:
         self._check_target(parsed)
         # PEP 751: when no dependency groups are selected, the lock's default-groups apply
         groups: Final[frozenset[str]] = self.groups or frozenset(parsed.default_groups or ())
-        entries: Final[list[tuple[str, list[str]]]] = [
-            self._to_entry(pkg) for pkg in parsed.packages if self._is_active(pkg, groups)
-        ]
-        if all(hashes for _, hashes in entries):
-            # pip's hash-checking mode is all-or-nothing for a requirements file: verify when every line can carry
-            # a hash, otherwise fall back to unverified installs (directory/VCS sources cannot be hashed)
-            return [f"{line} {' '.join(f'--hash={h}' for h in hashes)}" for line, hashes in entries]
-        return [line for line, _ in entries]
+        return [pkg for pkg in parsed.packages if self._is_active(pkg, groups)]
 
     def _check_target(self, lock: PackagingPylock) -> None:
         if lock.requires_python is not None:
