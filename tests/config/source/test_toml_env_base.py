@@ -152,6 +152,21 @@ def test_env_base_lists_generated_envs(tox_project: ToxProjectCreator, tox_toml:
     assert [env for env in expected if env in result.out] == expected
 
 
+@pytest.mark.parametrize(("first", "second"), [("test", "test-unit"), ("test-unit", "test")])
+def test_env_base_conflicting_templates(tox_project: ToxProjectCreator, first: str, second: str) -> None:
+    factors = {"test": '[["unit"], ["py313"]]', "test-unit": '["py313"]'}
+    config = "\n".join(f"[env_base.{name}]\nfactors = {factors[name]}" for name in (first, second))
+    result = tox_project({"tox.toml": config}).run("l")
+    result.assert_failed()
+    assert f"env_base.{first} and env_base.{second} both generate environment 'test-unit-py313'" in result.out
+
+
+def test_env_base_repeated_factor(tox_project: ToxProjectCreator) -> None:
+    result = tox_project({"tox.toml": '[env_base.test]\nfactors = ["unit", "unit"]'}).run("l")
+    result.assert_success()
+    assert result.out.count("test-unit") == 1
+
+
 def test_env_base_config_inheritance(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.toml": textwrap.dedent("""\
