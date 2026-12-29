@@ -206,6 +206,7 @@ class TomlLoader(Loader[TomlTypes]):
                 callbacks=RequirementLineCallbacks(
                     validate_options=of_type.validate_requirement_options,
                     protect_host_value=protect_env_variables,
+                    entries_are_paths=issubclass(of_type, PythonConstraints),
                 ),
             )
         if of_type in {Command, list[Command]}:

@@ -124,6 +124,7 @@ class Unroll:
                         callbacks=RequirementLineCallbacks(
                             validate_options=self.requirement_type.validate_requirement_options,
                             protect_host_value=protect_env_variables,
+                            entries_are_paths=issubclass(self.requirement_type, PythonConstraints),
                         ),
                     )
                 elif self._program_depth is not None:

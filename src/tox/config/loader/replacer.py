@@ -1420,10 +1420,12 @@ class _RequirementLinesReplacer(Replacer):
     def join_value(self, value: MatchArg) -> str:
         parts = list(self(value))
         for at, part in enumerate(parts):
+            start: re.Pattern[str] = _ENTRY_PATH_START if self._callbacks.entries_are_paths else _OPTION_PATH_START
             if (
                 isinstance(part, Arguments)
                 and part.is_path
-                and (match := _INCLUDE_PATH_START.fullmatch("".join(parts[:at]).rpartition("\n")[2]))
+                and not part.entry_has_line_break  # _flatten_arg rejects these, which quoting would hide
+                and (match := start.fullmatch("".join(parts[:at]).rpartition("\n")[2]))
             ):
                 if quote := match["quote"]:
                     parts[at] = _escape_within_quote(quote, part)
@@ -1481,16 +1483,19 @@ class _RequirementLinesReplacer(Replacer):
         return nested
 
 
-_INCLUDE_PATH_START: Final[re.Pattern[str]] = re.compile(
+_OPTION_PATH_START: Final[re.Pattern[str]] = re.compile(
     r"""
     \s*                                        # optional indentation
-    (?: -[rc] \s*                              # a short option can be joined to its path
+    (?: -[rcef] \s*                            # a short option can be joined to its path
       | --(?:requirement|constraint)(?:\s+|=)  # long options need a separator
+      | --(?:editable|find-links)\s+           # with = the requirement parser quotes the whole value itself
     )
     (?P<quote>['"]?)                           # an authored quote around the path
     """,
     re.VERBOSE,
 )
+# a constraints entry is the path itself, with no option before it
+_ENTRY_PATH_START: Final[re.Pattern[str]] = re.compile(r"""\s*(?P<quote>['"]?)""")
 _PATH_ESCAPE: Final[re.Pattern[str]] = re.compile(r"""[\s\\'"]""")
 
 
@@ -1508,11 +1513,13 @@ class RequirementLineCallbacks:
 
     :param validate_options: the callback that validates the options of a requirement line
     :param protect_host_value: the callback that protects the text that came from the configuration
+    :param entries_are_paths: whether each line is a file path or URL on its own, as in ``constraints``
 
     """
 
     validate_options: _RequirementOptionsValidator
     protect_host_value: _HostValueProtector
+    entries_are_paths: bool
 
 
 class _EntriesReplacer(Replacer):
