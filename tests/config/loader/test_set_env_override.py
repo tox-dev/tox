@@ -151,6 +151,23 @@ def test_set_env_override_reference_cycle_fails(
     assert "circular set_env reference" in result.out
 
 
+def test_raw_ref_override_keeps_quoted_env_names_distinct(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": """
+        [env."lint+test"]
+        set_env = { MAGIC = "base" }
+        [env."'lint+test'"]
+        package = "skip"
+        set_env = [{ replace = "ref", of = ["env", "lint+test", "set_env"] }]
+        """
+    })
+
+    outcome = project.run("c", "-e", "'lint+test'", "-k", "set_env", "-x", "env.lint+test.set_env+=EXTRA=added")
+    outcome.assert_success()
+    assert "MAGIC=base" in outcome.out
+    assert "EXTRA=added" in outcome.out
+
+
 _CHILD_KEYS_INI: Final[str] = (
     "[testenv]\nset_env=MAGIC=base\n[testenv:py]\nset_env=\n {[testenv]set_env}\n MAGIC=child\n"
 )

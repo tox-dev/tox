@@ -513,6 +513,86 @@ def test_config_in_toml_replace_ref_of(tox_project: ToxProjectCreator, monkeypat
     outcome.assert_out_err("[testenv:c]\nextras =\n  a\n  b\n  c\n", "")
 
 
+def test_raw_ref_distinguishes_dotted_key_from_nested_keys(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "pyproject.toml": """
+        [tool.tox.env.py]
+        package = "skip"
+        deps = [{ replace = "ref", of = ["tool", "pins", "test.py3"], extend = true }]
+        [tool.pins]
+        "test.py3" = ["pytest==8.4.2", { replace = "ref", of = ["tool", "pins", "test", "py3"], extend = true }]
+        test.py3 = ["coverage"]
+        """
+    })
+
+    outcome = project.run("c", "-e", "py", "-k", "deps")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py]\ndeps =\n  pytest==8.4.2\n  coverage\n", "")
+
+
+@pytest.mark.parametrize(
+    ("override", "first", "second"),
+    [
+        pytest.param(r"tool.pins\.test.deps=pytest==9", "pytest==9", "ruff==0.11", id="dotted-table"),
+        pytest.param("tool.pins.test.deps=ruff==0.12", "pytest==8", "ruff==0.12", id="nested-table"),
+    ],
+)
+def test_raw_ref_override_distinguishes_dotted_table_from_nested_tables(
+    tox_project: ToxProjectCreator, override: str, first: str, second: str
+) -> None:
+    project = tox_project({
+        "pyproject.toml": """
+        [tool.tox.env.py]
+        package = "skip"
+        deps = [
+          { replace = "ref", of = ["tool", "pins.test", "deps"], extend = true },
+          { replace = "ref", of = ["tool", "pins", "test", "deps"], extend = true },
+        ]
+        [tool."pins.test"]
+        deps = ["pytest==8"]
+        [tool.pins.test]
+        deps = ["ruff==0.11"]
+        """
+    })
+
+    outcome = project.run("c", "-e", "py", "-k", "deps", "-x", override)
+    outcome.assert_success()
+    outcome.assert_out_err(f"[testenv:py]\ndeps =\n  {first}\n  {second}\n", "")
+
+
+def test_raw_ref_dotted_shorthand_uses_nested_override(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "pyproject.toml": """
+        [tool.tox.env.py]
+        package = "skip"
+        deps = [{ replace = "ref", of = ["tool.pins", "deps"], extend = true }]
+        [tool.pins]
+        deps = ["pytest"]
+        """
+    })
+
+    outcome = project.run("c", "-e", "py", "-k", "deps", "-x", "tool.pins.deps+=ruff")
+    outcome.assert_success()
+    outcome.assert_out_err("[testenv:py]\ndeps =\n  pytest\n  ruff\n", "")
+
+
+def test_raw_ref_missing_key_in_literal_table_does_not_read_nested_table(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "pyproject.toml": """
+        [tool.tox.env.py]
+        package = "skip"
+        deps = [{ replace = "ref", of = ["tool", "pins.test", "deps"], extend = true }]
+        [tool."pins.test"]
+        [tool.pins.test]
+        deps = ["ruff"]
+        """
+    })
+
+    outcome = project.run("c", "-e", "py", "-k", "deps")
+    outcome.assert_failed()
+    assert "failed to load py.deps" in outcome.out
+
+
 def test_config_in_toml_replace_ref_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
     project = tox_project({
         "pyproject.toml": """

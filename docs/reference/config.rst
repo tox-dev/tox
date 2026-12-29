@@ -3118,6 +3118,10 @@ You can reference other configurations via the ``ref`` replacement. This can eit
 
   In this case ``dest`` environments ``extras`` will be ``A``, ``dest``, ``B``.
 
+  Each entry in ``of`` looks up a literal TOML key first. For example, ``of = ["pins", "test.py3"]`` reads
+  ``pins."test.py3"`` if that key exists. Otherwise, it follows the dots to ``pins.test.py3``. Use ``of = ["pins",
+  "test", "py3"]`` to select the nested key explicitly.
+
 The ``extend`` flag controls if after replacement the value should be replaced as is in the host structure (when flag is
 false -- by default) or be extended into. This flag only operates when the host is a list. A list (or set) result is
 spread into the host, while a scalar string result is appended as a single element -- so a scalar ``then``/``else``
