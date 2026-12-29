@@ -1,1 +1,2 @@
-Include previously selected requirements when adding entries to list-based dependencies such as ``dependency_groups`` so incremental ``pip install`` runs respect earlier version bounds.
+Include previously selected requirements when adding entries to list-based dependencies such as ``dependency_groups`` so
+incremental ``pip install`` runs respect earlier version bounds.
