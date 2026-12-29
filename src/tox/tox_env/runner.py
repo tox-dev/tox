@@ -73,7 +73,7 @@ class RunToxEnv(ToxEnv, ABC):
     @override
     def register_config(self) -> None:
         def ensure_one_line(value: str) -> str:
-            return _ENSURE_ONE_LINE_PATTERN.sub(" ", value.replace("\r", "").replace("\n", " "))
+            return _ENSURE_ONE_LINE_PATTERN.sub(" ", value)
 
         self.conf.add_config(
             keys=["description"],

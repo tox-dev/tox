@@ -148,3 +148,13 @@ def test_list_literal_env_name(tox_project: ToxProjectCreator, config: dict[str,
     c++-debug -> compile
     """
     outcome.assert_out_err(expected, "")
+
+
+@pytest.mark.parametrize(
+    "newline", [pytest.param(r"\r", id="cr"), pytest.param(r"\n", id="lf"), pytest.param(r"\r\n", id="crlf")]
+)
+def test_list_description_line_breaks(tox_project: ToxProjectCreator, newline: str) -> None:
+    config = f'env_list = ["check"]\n[env.check]\ndescription = "lint{newline}and test"'
+    outcome = tox_project({"tox.toml": config}).run("list")
+    outcome.assert_success()
+    outcome.assert_out_err("default environments:\ncheck -> lint and test\n", "")

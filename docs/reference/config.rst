@@ -1509,8 +1509,8 @@ Run
     :default: <empty string>
     :version_added: 2.7
 
-    A short description of the environment, this will be used to explain the environment to the user upon listing
-    environments.
+    A short description of the environment shown by ``tox list``. Runs of whitespace, including line breaks, become a
+    single space.
 
 .. conf::
     :keys: depends
