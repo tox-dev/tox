@@ -61,70 +61,6 @@ class Pylock:
             return [f"{line} {' '.join(f'--hash={h}' for h in hashes)}" for line, hashes in entries]
         return [line for line, _ in entries]
 
-    def file_urls(self) -> list[str]:
-        """Return where the locked wheels and source distributions are, except for the files on PyPI.
-
-        :returns: the URLs of the files
-
-        :raises Fail: when the lock file is invalid or incompatible with the target
-
-        """
-        urls: Final[set[str]] = set()
-        for pkg in self._active_packages():
-            for dist in (pkg.sdist, *(pkg.wheels or [])):
-                if dist is None:
-                    continue
-                if dist.path:
-                    # keep a symlink's own name, because pip reads the package and version from it
-                    target = self.path.parent / dist.path
-                    urls.add((target.parent.resolve() / target.name).as_uri())
-                # the configured index, which can be a mirror, has the PyPI files
-                elif dist.url is not None and self._url_host(pkg, dist.url) != _PYPI_FILES_HOST:
-                    urls.add(dist.url)
-        return sorted(urls)
-
-    def _url_host(self, pkg: Package, url: str) -> str | None:
-        try:
-            return urlsplit(url).hostname
-        except ValueError:  # its message can hold credentials from the URL
-            msg = f"invalid pylock file {self.path}: package {pkg.name!r} has a malformed file url"
-            raise Fail(msg) from None
-
-    def _active_packages(self) -> list[Package]:
-        try:
-            parsed: Final[PackagingPylock] = PackagingPylock.from_dict(
-                tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
-            )
-        except (UnicodeDecodeError, tomllib.TOMLDecodeError, PylockValidationError) as exc:
-            msg = f"invalid pylock file {self.path}: {redact_argv([str(exc)])[0]}"
-            raise Fail(msg) from exc
-        self._check_target(parsed)
-        # PEP 751: when no dependency groups are selected, the lock's default-groups apply
-        groups: Final[frozenset[str]] = self.groups or frozenset(parsed.default_groups or ())
-        return [pkg for pkg in parsed.packages if self._is_active(pkg, groups)]
-
-    def _check_target(self, lock: PackagingPylock) -> None:
-        if lock.requires_python is not None:
-            version: Final[str] = self._target_python_version()
-            if not lock.requires_python.contains(version, prereleases=True):
-                msg = f"target Python {version} does not satisfy requires-python {lock.requires_python} in {self.path}"
-                raise Fail(msg)
-        if lock.environments is None:
-            return
-        try:
-            if any(marker.evaluate(self.marker_env, context="requirement") for marker in lock.environments):
-                return
-        except (KeyError, UndefinedComparison) as exc:
-            msg = f"invalid environments in {self.path}: {exc}"
-            raise Fail(msg) from exc
-        msg = f"target does not match any environments in {self.path}"
-        raise Fail(msg)
-
-    def _target_python_version(self) -> str:
-        version: Final[str] = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
-        # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
-        return f"{version}local" if version.endswith("+") else version
-
     def _to_entry(self, pkg: Package) -> tuple[str, list[str]]:
         if pkg.directory is not None:
             uri: Final[str] = self._to_uri(pkg.directory.path, pkg.directory.subdirectory)
@@ -186,6 +122,41 @@ class Pylock:
             options.append(f"{algorithm}:{value}")
         return options
 
+    def _active_packages(self) -> list[Package]:
+        try:
+            parsed: Final[PackagingPylock] = PackagingPylock.from_dict(
+                tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
+            )
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError, PylockValidationError) as exc:
+            msg = f"invalid pylock file {self.path}: {redact_argv([str(exc)])[0]}"
+            raise Fail(msg) from exc
+        self._check_target(parsed)
+        # PEP 751: when no dependency groups are selected, the lock's default-groups apply
+        groups: Final[frozenset[str]] = self.groups or frozenset(parsed.default_groups or ())
+        return [pkg for pkg in parsed.packages if self._is_active(pkg, groups)]
+
+    def _check_target(self, lock: PackagingPylock) -> None:
+        if lock.requires_python is not None:
+            version: Final[str] = self._target_python_version()
+            if not lock.requires_python.contains(version, prereleases=True):
+                msg = f"target Python {version} does not satisfy requires-python {lock.requires_python} in {self.path}"
+                raise Fail(msg)
+        if lock.environments is None:
+            return
+        try:
+            if any(marker.evaluate(self.marker_env, context="requirement") for marker in lock.environments):
+                return
+        except (KeyError, UndefinedComparison) as exc:
+            msg = f"invalid environments in {self.path}: {exc}"
+            raise Fail(msg) from exc
+        msg = f"target does not match any environments in {self.path}"
+        raise Fail(msg)
+
+    def _target_python_version(self) -> str:
+        version: Final[str] = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
+        # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
+        return f"{version}local" if version.endswith("+") else version
+
     def _is_active(self, pkg: Package, groups: frozenset[str]) -> bool:
         env: dict[str, str | frozenset[str]] = {**self.marker_env}
         if self.extras:
@@ -197,6 +168,35 @@ class Pylock:
         if pkg.requires_python is not None:
             return pkg.requires_python.contains(self._target_python_version(), prereleases=True)
         return True
+
+    def file_urls(self) -> list[str]:
+        """Return where the locked wheels and source distributions are, except for the files on PyPI.
+
+        :returns: the URLs of the files
+
+        :raises Fail: when the lock file is invalid or incompatible with the target
+
+        """
+        urls: Final[set[str]] = set()
+        for pkg in self._active_packages():
+            for dist in (pkg.sdist, *(pkg.wheels or [])):
+                if dist is None:
+                    continue
+                if dist.path:
+                    # keep a symlink's own name, because pip reads the package and version from it
+                    target = self.path.parent / dist.path
+                    urls.add((target.parent.resolve() / target.name).as_uri())
+                # the configured index, which can be a mirror, has the PyPI files
+                elif dist.url is not None and self._url_host(pkg, dist.url) != _PYPI_FILES_HOST:
+                    urls.add(dist.url)
+        return sorted(urls)
+
+    def _url_host(self, pkg: Package, url: str) -> str | None:
+        try:
+            return urlsplit(url).hostname
+        except ValueError:  # its message can hold credentials from the URL
+            msg = f"invalid pylock file {self.path}: package {pkg.name!r} has a malformed file url"
+            raise Fail(msg) from None
 
 
 __all__ = [
