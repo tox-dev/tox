@@ -623,8 +623,7 @@ class Pip(PythonInstallerListDependencies):
             removed = ", ".join(item.partition(" #sha256=")[0] for item in redact_argv(miss))
             msg = f"dependencies removed: {removed}"
             raise Recreate(msg)  # pragma: no branch  # other outcome untested
-        # other outcome untested
-        if new_deps := sorted(req[key] for key in req.keys() - old_req) or list(req.values()):  # pragma: no branch
+        if new_deps := list(req.values()):  # pragma: no branch  # other outcome untested
             new_deps.extend(self.constraints.as_root_args)
             self._execute_installer(new_deps, req_of_type, redactors=(self.constraints.redact,))
 

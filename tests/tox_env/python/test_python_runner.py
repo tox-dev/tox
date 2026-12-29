@@ -492,6 +492,32 @@ def test_recreate_after_removing_last_dependency_group(tox_project: ToxProjectCr
     assert "recreate env because dependencies removed: example-package" in result.out
 
 
+def test_adding_dependency_group_keeps_existing_requirements(tox_project: ToxProjectCreator) -> None:
+    config = '[env_run_base]\npackage = "skip"\ndependency_groups = ["test"]\n'
+    project = tox_project({
+        "tox.toml": config,
+        "pyproject.toml": '[dependency-groups]\ntest = ["packaging<26"]\ncompat = ["packaging!=25.0"]\n',
+    })
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "-e", "py").assert_success()
+    assert [
+        call[0][3].cmd[5:] for call in execute_calls.call_args_list if call[0][3].run_id == "install_dependency-groups"
+    ] == [["packaging<26"]]
+    execute_calls.reset_mock()
+
+    (project.path / "tox.toml").write_text(config.replace('["test"]', '["test", "compat"]'), encoding="utf-8")
+    result_added = project.run("r", "-e", "py")
+    result_added.assert_success()
+    assert "recreate" not in result_added.out
+    assert [
+        call[0][3].cmd[5:] for call in execute_calls.call_args_list if call[0][3].run_id == "install_dependency-groups"
+    ] == [["packaging!=25.0", "packaging<26"]]
+    execute_calls.reset_mock()
+
+    project.run("r", "-e", "py").assert_success()
+    assert [call for call in execute_calls.call_args_list if "install" in call[0][3].run_id] == []
+
+
 @pytest.mark.parametrize(
     ("project_name", "requirement_name", "extra_name", "requested_extra"),
     [
