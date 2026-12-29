@@ -116,6 +116,16 @@ class Override:  # ruff:ignore[eq-without-hash]  # mutable value type
     def __ne__(self, other: object) -> bool:
         return not (self == other)
 
+    def matches_namespace(self, parts: list[str]) -> bool:
+        """Check whether this override targets the given namespace, preserving literal dots.
+
+        :param parts: the individual keys of the namespace
+
+        :returns: whether the namespace components match
+
+        """
+        return self._namespace_parts == parts
+
 
 class ConfigLoadArgs:
     """Arguments that help loading a configuration value.

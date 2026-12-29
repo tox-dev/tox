@@ -117,25 +117,40 @@ class TomlLoader(Loader[TomlTypes]):
     def load_raw(self, key: str, conf: Config | None, env_name: str | None) -> TomlTypes:
         return self.content[key]
 
-    def load_raw_from_root(self, path: str | list[str]) -> TomlTypes:
-        """Get a raw value from the root of the TOML content.
+    def load_raw_from_root(self, path: str) -> TomlTypes:
+        """Get a raw value from the root of the TOML content, by its dotted path.
 
-        :param path: a dotted string or a list of literal keys
+        :param path: the dotted path of the value
 
         :returns: the raw value found at that path
 
         :raises KeyError: when a part of the path is missing or is not a table
 
         """
+        return self.resolve_raw_ref(path.split(self.section.SEP))[1]
+
+    def resolve_raw_ref(self, path: list[str]) -> tuple[list[str], TomlTypes]:
+        """Resolve a raw reference, preferring literal keys over dotted shorthand.
+
+        :param path: the entries of the reference's ``of`` array
+
+        :returns: the actual keys traversed and the value they select
+
+        :raises KeyError: when a key is missing or its parent is not a table
+
+        """
         current = cast("TomlTypes", self._root_content)
-        for key in path.split(self.section.SEP) if isinstance(path, str) else path:
-            if isinstance(current, dict):
+        keys: list[str] = []
+        for part in path:
+            parts = [part] if isinstance(current, dict) and part in current else part.split(self.section.SEP)
+            for key in parts:
+                if not isinstance(current, dict):
+                    msg = f"Cannot load key {key} from {type(current).__name__} (expected a table)"
+                    logging.warning(msg)
+                    raise KeyError(msg)
                 current = current[key]
-            else:
-                msg = f"Cannot load key {key} from {type(current).__name__} (expected a table)"
-                logging.warning(msg)
-                raise KeyError(msg)
-        return current
+            keys.extend(parts)
+        return keys, current
 
     @override
     def build(

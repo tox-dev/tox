@@ -300,20 +300,25 @@ class Unroll:
         return cast("TomlTypes", value)
 
     def _replace_ref_of(self, of: list[str], depth: int, *, skip_str: bool) -> TomlTypes:
+        of, loaded = self.loader.resolve_raw_ref(of)
         # Keep quoted keys distinct from nested keys in both reference chains.
         path = self.loader.section.SEP.join(key if _BARE_KEY.fullmatch(key) else repr(key) for key in of)
         if path in self._refs:
             msg = f"circular reference {' -> '.join([*self._refs, path])}"
             raise MatchRecursionError(msg)
-        loaded: TomlTypes = self.loader.load_raw_from_root(of)
         if self.conf is not None:
             *namespace_parts, ref_key = of
             namespace = self.loader.section.SEP.join(namespace_parts)
             keys = {"set_env", "setenv"} if ref_key in {"set_env", "setenv"} else {ref_key}
-            overrides = [entry for entry in self.conf.overrides.get(namespace, []) if entry.key in keys]
+            overrides = [
+                entry
+                for entry in self.conf.overrides.get(namespace, [])
+                if entry.key in keys and entry.matches_namespace(namespace_parts)
+            ]
             if skip_str and ref_key in {"set_env", "setenv"} and overrides:
                 args = self.args.copy()
-                args.chain.append(path)
+                # Keep raw references distinct from section keys, which end in .set_env.
+                args.chain.append(f"ref({path})")
                 loaded = self.loader.set_env_reference(loaded, overrides, self.conf, args)
             # only a list of commands puts its program word below two lists: the command list, then its arguments
             elif overrides and (self._program_depth or 0) > 1:
