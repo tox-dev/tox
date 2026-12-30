@@ -27,8 +27,6 @@ if TYPE_CHECKING:
 
     from packaging.pylock import PackageArchive, PackageVcs
 
-_PYPI_FILES_HOST: Final[str] = "files.pythonhosted.org"
-
 
 @dataclass(frozen=True, kw_only=True, slots=True)
 class Pylock:
@@ -177,6 +175,7 @@ class Pylock:
         :raises Fail: when the lock file is invalid or incompatible with the target
 
         """
+        pypi_files_host: Final[str] = "files.pythonhosted.org"
         urls: Final[set[str]] = set()
         for pkg in self._active_packages():
             for dist in (pkg.sdist, *(pkg.wheels or [])):
@@ -187,7 +186,7 @@ class Pylock:
                     target = self.path.parent / dist.path
                     urls.add((target.parent.resolve() / target.name).as_uri())
                 # the configured index, which can be a mirror, has the PyPI files
-                elif dist.url is not None and self._url_host(pkg, dist.url) != _PYPI_FILES_HOST:
+                elif dist.url is not None and self._url_host(pkg, dist.url) != pypi_files_host:
                     urls.add(dist.url)
         return sorted(urls)
 

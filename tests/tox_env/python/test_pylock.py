@@ -907,6 +907,10 @@ def test_pylock_runs_pip_on_file_location_change(tox_project: ToxProjectCreator,
     assert _pylock_txt(project) == "alpha==1.0.0 --hash=sha256:abc123\nbeta==2.0.0 --hash=sha256:def456"
 
 
+def _pylock_txt(project: ToxProject) -> str:
+    return (project.path / ".tox" / "py" / "pylock.txt").read_text()
+
+
 def test_pylock_reinstall_on_resolution_env_change(tox_project: ToxProjectCreator, pylock_run_base: str) -> None:
     # Changing a pip resolution environment variable invalidates the pylock install cache.
     project = tox_project({"tox.toml": pylock_run_base, "pylock.toml": _PYLOCK_TOML})
@@ -1049,10 +1053,6 @@ def test_pylock_uses_complete_target_marker_environment(
     assert _pylock_txt(project) == "\n".join(
         sorted(f"marker-{index}==1.0 --hash=sha256:{index:03d}" for index in range(len(environment)))
     )
-
-
-def _pylock_txt(project: ToxProject) -> str:
-    return (project.path / ".tox" / "py" / "pylock.txt").read_text()
 
 
 def test_pylock_uses_discovery_without_marker_probe(pylock_install_project: ToxProject, mocker: MockerFixture) -> None:
