@@ -928,6 +928,22 @@ def quote_args(args: Sequence[str]) -> str:
     return " ".join(arg if arg and not _QUOTE_ARGS_PATTERN.search(arg) else shlex.quote(arg) for arg in normalized)
 
 
+def glob_matches(conf: Config | None, pattern: str) -> list[str]:
+    """Return sorted matches for a glob pattern relative to the tox root.
+
+    :param conf: the global config, if available
+    :param pattern: the user-supplied glob pattern
+
+    :returns: the matching paths
+
+    """
+    if conf is not None and not Path(pattern).is_absolute():
+        # Path drops the trailing separator that restricts glob matches to directories.
+        suffix = os.sep if pattern.endswith(("/", os.sep)) else ""
+        pattern = str(Path(glob.escape(str(conf.core["tox_root"]))) / pattern) + suffix
+    return sorted(glob.glob(pattern, recursive=True))  # ruff:ignore[glob]  # matches user pattern
+
+
 def _replace_glob(conf: Config | None, args: list[str]) -> str | ConfigDefault:
     if not args or not args[0]:
         msg = "No pattern was supplied in glob substitution"
@@ -946,9 +962,7 @@ def _replace_glob(conf: Config | None, args: list[str]) -> str | ConfigDefault:
     else:
         pattern = args[0]
         default_args = args[1:]
-    if conf is not None and not Path(pattern).is_absolute():
-        pattern = str(Path(glob.escape(str(conf.core["tox_root"]))) / pattern)
-    if matches := sorted(glob.glob(pattern, recursive=True)):  # ruff:ignore[glob]  # matches user pattern
+    if matches := glob_matches(conf, pattern):
         return _GlobMatches(matches)
     return ConfigDefault(
         text=HostText.from_parts(default_args, separator=_ARG_DELIMITER), start=3 if is_win_drive else 2
@@ -1715,6 +1729,7 @@ __all__ = [
     "RequirementLineCallbacks",
     "RequirementLines",
     "find_replace_expr",
+    "glob_matches",
     "load_posargs",
     "quote_args",
     "replace",

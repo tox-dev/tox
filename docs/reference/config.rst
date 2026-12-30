@@ -4006,7 +4006,8 @@ one argument. If no files match, the result is an empty string. You can provide 
 
     {glob:PATTERN:DEFAULT}
 
-Relative patterns are resolved against ``tox_root``. Use ``**`` for recursive matching across directories.
+Relative patterns are resolved against ``tox_root``. Use ``**`` for recursive matching across directories. End a pattern
+with a separator, for example ``dist/*/``, to match only directories.
 
 .. tab:: TOML
 

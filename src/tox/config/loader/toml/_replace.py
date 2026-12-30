@@ -38,6 +38,7 @@ from tox.config.loader.replacer import (
     ReplaceReference,
     RequirementLineCallbacks,
     find_replace_expr,
+    glob_matches,
     load_posargs,
     replace,
     replace_env,
@@ -436,10 +437,8 @@ def _replace_glob_toml(conf: Config | None, value: dict[str, TomlTypes], *, requ
     if not pattern:
         msg = "No pattern was supplied in glob replacement"
         raise MatchError(msg)
-    if conf is not None and not Path(pattern).is_absolute():
-        pattern = str(Path(glob.escape(str(conf.core["tox_root"]))) / pattern)
     extending = value.get("extend", False)
-    if matches := sorted(glob.glob(pattern, recursive=True)):  # ruff:ignore[glob]  # matches user pattern
+    if matches := glob_matches(conf, pattern):
         if requirement:
             matches = [protect_env_variables(match) for match in matches]
         extended: list[TomlTypes] = list(matches)
