@@ -115,9 +115,12 @@ class Pep723Mixin(Python, RunToxEnv):
             self._resolve_script_path()  # validates containment and existence, raises Fail on issue
         metadata = self._get_script_metadata()
         if metadata.requires_python:
-            info = self.base_python
-            py_version = Version(f"{info.version_info.major}.{info.version_info.minor}.{info.version_info.micro}")
-            if py_version not in SpecifierSet(metadata.requires_python):
+            info = self.base_python.version_info
+            release = f"{info.major}.{info.minor}.{info.micro}"
+            if info.releaselevel != "final":
+                suffix = {"alpha": "a", "beta": "b", "candidate": "rc"}[info.releaselevel]
+                release += f"{suffix}{info.serial}"
+            if (py_version := Version(release)) not in SpecifierSet(metadata.requires_python):
                 msg = f"python {py_version} does not satisfy requires-python {metadata.requires_python!r}"
                 raise Fail(msg)
         if getattr(self.options, "skip_env_install", False):

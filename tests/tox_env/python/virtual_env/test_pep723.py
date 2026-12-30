@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING, Final
 
 import pytest
 from packaging.requirements import Requirement
+
+from tox.tox_env.python.api import PythonInfo, VersionInfo
+from tox.tox_env.python.virtual_env.api import VirtualEnv
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture, MockType
@@ -90,6 +94,42 @@ def test_requires_python_not_satisfied(tox_project: ToxProjectCreator) -> None:
     result, _ = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})
     result.assert_failed()
     assert "does not satisfy requires-python" in result.out
+
+
+@pytest.mark.parametrize(
+    ("releaselevel", "requires_python", "expected_code", "expected_output"),
+    [
+        pytest.param("alpha", ">=3.16", 1, "python 3.16.0a2 does not satisfy requires-python", id="alpha-before-final"),
+        pytest.param("alpha", "==3.16.0a2", 0, "check: OK", id="exact-alpha"),
+        pytest.param("beta", "==3.16.0b2", 0, "check: OK", id="exact-beta"),
+        pytest.param("candidate", "==3.16.0rc2", 0, "check: OK", id="exact-rc"),
+    ],
+)
+def test_requires_python_prerelease(
+    tox_project: ToxProjectCreator,
+    mocker: MockerFixture,
+    releaselevel: str,
+    requires_python: str,
+    expected_code: int,
+    expected_output: str,
+) -> None:
+    mocker.patch.object(
+        VirtualEnv,
+        "_get_python",
+        autospec=True,
+        return_value=PythonInfo(
+            implementation=sys.implementation.name,
+            version_info=VersionInfo(3, 16, 0, releaselevel, 2),
+            version="",
+            is_64=sys.maxsize > 2**32,
+            platform=sys.platform,
+            extra={"executable": Path(sys.executable)},
+        ),
+    )
+    script = f'# /// script\n# requires-python = "{requires_python}"\n# ///\nprint("ok")\n'
+    result, _ = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})
+    assert result.code == expected_code, result.out
+    assert expected_output in result.out
 
 
 @pytest.mark.parametrize(
