@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tox.execute.request import shell_cmd
 from tox.pytest import MonkeyPatch, ToxProjectCreator, check_os_environ
 from tox.report import HandledError
 
@@ -107,10 +108,11 @@ def test_tox_run_fails_before_state_setup(tox_project: ToxProjectCreator, mocker
 def test_tox_run_outcome_repr(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": ""})
     outcome = project.run("l")
+    cmd = shell_cmd([sys.executable, "-m", "tox", "l"])  # quotes the interpreter path when it holds a space
     msg = dedent(
         f"""
     code: 0
-    cmd: {sys.executable} -m tox l
+    cmd: {cmd}
     cwd: {project.path}
     standard output
     default environments:
@@ -118,7 +120,7 @@ def test_tox_run_outcome_repr(tox_project: ToxProjectCreator) -> None:
     """,
     ).lstrip()
     assert repr(outcome) == msg
-    assert outcome.shell_cmd == f"{sys.executable} -m tox l"
+    assert outcome.shell_cmd == cmd
 
 
 def test_tox_run_assert_out_err_no_dedent(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:

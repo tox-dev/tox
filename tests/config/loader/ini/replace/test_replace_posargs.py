@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
+from tox.config.loader.replacer import quote_args
 from tox.config.types import Command
 
 if TYPE_CHECKING:
@@ -35,7 +36,7 @@ def test_replace_pos_args_empty_sys_argv(syntax: str, replace_one: ReplaceOne) -
 )
 def test_replace_pos_args_extra_sys_argv(syntax: str, replace_one: ReplaceOne) -> None:
     result = replace_one(syntax, [sys.executable, "magic"])
-    assert result == f"{sys.executable} magic"
+    assert result == quote_args([sys.executable, "magic"])  # the interpreter path may hold a space
 
 
 @pytest.mark.parametrize(
