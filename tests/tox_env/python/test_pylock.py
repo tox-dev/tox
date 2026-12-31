@@ -370,6 +370,27 @@ def _render_pylock(header: str, packages: list[tuple[str, str, str, str | None]]
     return "\n".join(blocks)
 
 
+def test_pylock_rejects_overlapping_groups(tox_project: ToxProjectCreator, pylock_run_base: str) -> None:
+    lock = _render_pylock(
+        'dependency-groups = ["unit", "integration"]\n',
+        [
+            ("alpha", "1.0", "abc", "'unit' in dependency_groups"),
+            ("alpha", "2.0", "def", "'integration' in dependency_groups"),
+        ],
+    )
+    project = tox_project({"tox.toml": f'{pylock_run_base}dependency_groups = ["unit"]\n', "pylock.toml": lock})
+    execute = project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+    execute.reset_mock()
+
+    result = project.run("r", "-e", "py", "-x", "env_run_base.dependency_groups+=integration")
+    result.assert_failed()
+    assert "pylock.toml: multiple active entries for package 'alpha'" in result.out
+    assert "files.example.com" not in result.out
+    project.run("r", "-e", "py").assert_success()
+    execute.assert_not_called()
+
+
 @pytest.mark.parametrize(
     ("present", "absent"),
     [
