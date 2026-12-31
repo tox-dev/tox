@@ -73,7 +73,7 @@ def gen_schema(state: State) -> int:
     sections = {
         key: conf
         for s, conf in state.conf._key_to_conf_set.items()  # ruff:ignore[private-member-access]  # internal access
-        if (key := s[0].split(".")[0]) not in {"env_run_base", "env_pkg_base", "env"}
+        if (key := s[0].split(".")[0]) not in {"env_run_base", "env_pkg_base", "env_base", "env"}
     }
     for key, conf in sections.items():
         properties[key] = {
@@ -105,6 +105,26 @@ def gen_schema(state: State) -> int:
                 "description": "base configuration for packaging environments",
                 "x-taplo": {"links": {"key": f"{docs_base}/config.html#packaging-environment"}},
                 "additionalProperties": not strict,
+            },
+            "env_base": {
+                "type": "object",
+                "description": "environment templates keyed by name",
+                "x-taplo": {"links": {"key": f"{docs_base}/reference/config.html#env-base-templates"}},
+                "additionalProperties": {
+                    "type": "object",
+                    "required": ["factors"],
+                    "properties": {
+                        **{key: {"$ref": f"#/properties/env_run_base/properties/{key}"} for key in env_properties},
+                        "factors": {
+                            "description": "factor names or groups whose Cartesian product generates environments",
+                            "anyOf": [
+                                {"type": "array", "items": {"type": "string"}},
+                                {"type": "array", "items": {"$ref": "#/definitions/product_factor_group"}},
+                            ],
+                        },
+                    },
+                    "additionalProperties": not strict,
+                },
             },
             "env": {
                 "type": "object",

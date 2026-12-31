@@ -213,6 +213,50 @@ def test_show_schema_empty_dir(tox_project: ToxProjectCreator, monkeypatch: Monk
     assert "tox_root" in schema["properties"]
 
 
+@pytest.fixture
+def strict_tombi_cfg(tox_project: ToxProjectCreator, tmp_path: Path, default_tombi_cfg: str) -> str:
+    strict_path = tmp_path / "strict.json"
+    strict_path.write_text(tox_project({}).run("-qq", "schema", "--strict").out, encoding="utf-8")
+    return default_tombi_cfg.replace("tox.schema.json", strict_path.name)
+
+
+def test_schema_strict_env_base(strict_tombi_cfg: str, lint_workspace: LintWorkspace) -> None:
+    content = dedent("""\
+        [env_base.test]
+        factors = ["unit", "integration"]
+        package = "skip"
+
+        [env_base.matrix]
+        factors = [["linux", "mac"], { prefix = "py3", start = 12, stop = 14 }, { db = ["sqlite", "postgres"] }]
+
+        [env.unit]
+        package = "skip"
+    """)
+    lint_workspace("tox.toml", content, strict_tombi_cfg)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        'env_base.test.package = "skip"',
+        'env_base.test.factors = "unit"',
+        'env_base.test.factors = ["unit", ["integration"]]',
+        'env_base.test = { factors = ["unit"], packagee = "skip" }',
+        'env_base.test = { factors = ["unit"], package = 42 }',
+        'env.unit.factors = ["unit"]',
+    ],
+)
+def test_schema_strict_rejects_invalid_templates(
+    strict_tombi_cfg: str, lint_workspace: LintWorkspace, content: str
+) -> None:
+    lint_workspace("tox.toml", content, strict_tombi_cfg, returncode=1)
+
+
+def test_schema_env_base_allows_plugin_settings(lint_workspace: LintWorkspace) -> None:
+    lint_workspace("tox.toml", 'env_base.test = { factors = ["unit"], plugin_option = true }')
+    lint_workspace("tox.toml", "env_base.test.plugin_option = true", returncode=1)
+
+
 def test_schema_freshness(
     tox_project: ToxProjectCreator,
     monkeypatch: MonkeyPatch,
