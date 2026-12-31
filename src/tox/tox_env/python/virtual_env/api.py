@@ -109,20 +109,15 @@ class VirtualEnv(Python, ABC):
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
-                self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False"),
-            ),
+            default=lambda conf, name: self._virtualenv_bool("VIRTUALENV_SYSTEM_SITE_PACKAGES"),  # ruff:ignore[unused-lambda-parameter]
             desc="create virtual environments that also have access to globally installed packages.",
         )
         self.conf.add_config(
             keys=["always_copy", "alwayscopy"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
-                self.environment_variables.get(
-                    "VIRTUALENV_COPIES",
-                    self.environment_variables.get("VIRTUALENV_ALWAYS_COPY", "False"),
-                ),
+            default=lambda conf, name: self._virtualenv_bool(  # ruff:ignore[unused-lambda-parameter]
+                "VIRTUALENV_COPIES", "VIRTUALENV_ALWAYS_COPY"
             ),
             desc="force virtualenv to always copy rather than symlink",
         )
@@ -130,9 +125,7 @@ class VirtualEnv(Python, ABC):
             keys=["download"],
             of_type=bool,
             # add_config fixes the default callback signature
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
-                self.environment_variables.get("VIRTUALENV_DOWNLOAD", "False"),
-            ),
+            default=lambda conf, name: self._virtualenv_bool("VIRTUALENV_DOWNLOAD"),  # ruff:ignore[unused-lambda-parameter]
             desc="true if you want virtualenv to upgrade pip/wheel/setuptools to the latest version",
         )
         self.conf.add_config(
@@ -144,6 +137,16 @@ class VirtualEnv(Python, ABC):
             "incompatible with the installed virtualenv. Left empty it is derived automatically: tox pins an "
             "older virtualenv only when the installed one can no longer create the targeted Python version.",
         )
+
+    def _virtualenv_bool(self, *variables: str) -> bool:
+        for variable in variables:
+            if variable in self.environment_variables:
+                try:
+                    return StrConvert().to_bool(self.environment_variables[variable])
+                except TypeError:
+                    msg = f"{variable} must be a boolean"
+                    raise HandledError(msg) from None
+        return False
 
     def _default_virtualenv_spec(  # override signature
         self,

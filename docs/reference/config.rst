@@ -2410,6 +2410,9 @@ tox rejects a wheel if a ``.dist-info`` metadata entry it reads declares more th
 Python virtual environment
 ==========================
 
+The environment variables used as defaults for the following boolean settings must contain valid boolean values. An
+explicit tox setting takes precedence over its environment variable default.
+
 .. conf::
     :keys: system_site_packages, sitepackages
     :default: False

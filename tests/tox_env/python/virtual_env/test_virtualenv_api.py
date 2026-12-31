@@ -72,6 +72,86 @@ def test_virtualenv_default_settings(tox_project: ToxProjectCreator, virtualenv_
 
 
 @pytest.mark.parametrize(
+    ("variable", "key"),
+    [
+        ("VIRTUALENV_SYSTEM_SITE_PACKAGES", "system_site_packages"),
+        ("VIRTUALENV_DOWNLOAD", "download"),
+        ("VIRTUALENV_COPIES", "always_copy"),
+        ("VIRTUALENV_ALWAYS_COPY", "always_copy"),
+    ],
+)
+def test_invalid_virtualenv_boolean_default(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, variable: str, key: str
+) -> None:
+    monkeypatch.delenv("VIRTUALENV_COPIES", raising=False)
+    monkeypatch.delenv("VIRTUALENV_ALWAYS_COPY", raising=False)
+    monkeypatch.setenv(variable, "secret-invalid-value")
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip\n"})
+    result = project.run("r", "-e", "py")
+    result.assert_failed(code=1)
+    assert f"{variable} must be a boolean" in result.out
+    assert "secret-invalid-value" not in result.out
+    assert "Traceback" not in result.out
+    assert not (project.path / ".tox" / "py").exists()
+
+    result = project.run("c", "-e", "py", "-k", key, "--format", "json", raise_on_config_fail=False)
+    result.assert_failed(code=-1)
+    error = json.loads(result.out)["env"]["py"][key]["error"]
+    assert f"{variable} must be a boolean" in error
+    assert "secret-invalid-value" not in result.out
+
+
+@pytest.mark.parametrize(
+    ("variable", "key"),
+    [
+        ("VIRTUALENV_SYSTEM_SITE_PACKAGES", "system_site_packages"),
+        ("VIRTUALENV_DOWNLOAD", "download"),
+        ("VIRTUALENV_COPIES", "always_copy"),
+        ("VIRTUALENV_ALWAYS_COPY", "always_copy"),
+    ],
+)
+@pytest.mark.parametrize(("value", "expected"), [(" YES ", True), ("off", False), ("", False)])
+def test_virtualenv_boolean_default(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, variable: str, key: str, value: str, *, expected: bool
+) -> None:
+    monkeypatch.delenv("VIRTUALENV_COPIES", raising=False)
+    monkeypatch.delenv("VIRTUALENV_ALWAYS_COPY", raising=False)
+    monkeypatch.setenv(variable, value)
+    result = tox_project({"tox.ini": "[testenv]\npackage = skip\n"}).run("c", "-e", "py", "-k", key)
+    result.assert_success()
+    assert result.env_conf("py")[key] is expected
+
+
+@pytest.mark.parametrize(
+    ("variable", "key"),
+    [
+        ("VIRTUALENV_SYSTEM_SITE_PACKAGES", "system_site_packages"),
+        ("VIRTUALENV_DOWNLOAD", "download"),
+        ("VIRTUALENV_COPIES", "always_copy"),
+        ("VIRTUALENV_ALWAYS_COPY", "always_copy"),
+    ],
+)
+def test_virtualenv_boolean_explicit_config_and_lazy_default(
+    tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch, variable: str, key: str
+) -> None:
+    monkeypatch.setenv(variable, "invalid")
+    project = tox_project({"tox.ini": f"[testenv]\npackage = skip\n{key} = true\n"})
+    result = project.run("c", "-e", "py", "-k", key)
+    result.assert_success()
+    assert result.env_conf("py")[key] is True
+    project = tox_project({"tox.ini": "[testenv]\npackage = skip\n"})
+    project.run("c", "-e", "py", "-k", "package").assert_success()
+
+
+def test_virtualenv_copies_takes_priority(tox_project: ToxProjectCreator, monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("VIRTUALENV_COPIES", "yes")
+    monkeypatch.setenv("VIRTUALENV_ALWAYS_COPY", "invalid")
+    result = tox_project({"tox.ini": "[testenv]\npackage = skip\n"}).run("c", "-e", "py", "-k", "always_copy")
+    result.assert_success()
+    assert result.env_conf("py")["always_copy"] is True
+
+
+@pytest.mark.parametrize(
     "key",
     [
         pytest.param("PYTHONPATH", id="uppercase"),
