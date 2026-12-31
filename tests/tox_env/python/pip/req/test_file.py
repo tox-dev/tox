@@ -1166,7 +1166,10 @@ def test_join_lines_keeps_leading_and_escaped_backslashes(tmp_path: Path) -> Non
         encoding="utf-8",
     )
     unc = [str(r.requirement) for r in RequirementsFile(unc_req, constraint=False).requirements]
-    assert unc == [rf"./{bs}{bs}server{bs}share{bs}pkg"]
+    unc_path = rf"{bs}{bs}server{bs}share{bs}pkg"
+    # UNC paths are absolute on Windows, so no relative prefix is added there.
+    expected = unc_path if sys.platform == "win32" else f".{os.sep}{unc_path}"
+    assert unc == [expected]
 
     escaped_req = tmp_path / "escaped.txt"
     escaped_req.write_text("\n".join([rf"pkg @ file:///tmp/a{bs}{bs}", "b"]), encoding="utf-8")
