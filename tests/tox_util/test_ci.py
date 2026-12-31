@@ -39,7 +39,7 @@ def test_is_ci(env_var: tuple[str, str | None], monkeypatch: pytest.MonkeyPatch)
         "TF_BUILD": "",  # Azure Pipelines
         "BUILDKITE": "",  # Buildkite
         "CIRCLECI": "",  # Circle CI
-        "CIRRUS_CI": "",  # Travis CI
+        "CIRRUS_CI": "",  # Cirrus CI
         "GITHUB_ACTIONS": "",  # GitHub Actions
         "TRAVIS": "",  # Travis CI
     }.items(),
