@@ -357,7 +357,11 @@ def _queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
             # an unbounded pool (-p all) sizes to the selection; keep at least one worker so an empty
             # selection does not raise ValueError from ThreadPoolExecutor
             workers = max(1, len(to_run_list)) if max_workers is None else max_workers
-            _do_queue_and_wait(state, to_run_list, results, future_to_env, interrupt, workers, spinner, live)
+            stopped = _do_queue_and_wait(state, to_run_list, results, future_to_env, interrupt, workers, spinner, live)
+            if stopped and not interrupt.is_set() and state.conf.options.result_json is not None:
+                # Environments never queued have no future to report their result.
+                for name in set(to_run_list).difference(result.name for result in results):
+                    _record_result(state.envs[name], _skipped_result(name))
         except BaseException as exception:  # ruff:ignore[catch-exception-or-base-exception] # re-raised in the main thread
             error.append(exception)
     finally:
@@ -377,7 +381,7 @@ def _do_queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
     max_workers: int,
     spinner: _ToxSpinner,
     live: bool,  # ruff:ignore[boolean-annotated-positional-parameter]  # keeps the signature
-) -> None:
+) -> bool:
     options = state._options  # ruff:ignore[private-member-access]  # internal access
     cpu_groups = _worker_cpu_groups(options.parsed, max_workers)
     if cpu_groups is not None:
@@ -434,6 +438,8 @@ def _do_queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
                     _handle_one_run_done(result, spinner, state, live)
                 if final_run:
                     break
+
+    return stop_scheduling
 
 
 def _worker_cpu_groups(options: Parsed, max_workers: int) -> deque[list[int]] | None:
@@ -595,13 +601,7 @@ def _handle_one_run_done(
     success = result.code == Outcome.OK
     spinner.update_spinner(result, success)
     tox_env = cast("RunToxEnv", state.envs[result.name])
-    if tox_env.journal:  # add overall journal entry
-        tox_env.journal["result"] = {
-            "success": success,
-            "exit_code": result.code,
-            "duration": result.duration,
-            "skipped": result.skipped,
-        }
+    _record_result(tox_env, result)
     if live is False and state.conf.options.parallel_live is False:  # teardown background run
         out_err = tox_env.close_and_read_out_err()  # sync writes from buffer to stdout/stderr
         pkg_out_err_list = []
@@ -617,6 +617,20 @@ def _handle_one_run_done(
                 state._options.log_handler.write_out_err(  # ruff:ignore[private-member-access]  # internal access
                     out_err
                 )
+
+
+def _record_result(tox_env: ToxEnv, result: ToxEnvRunResult) -> None:
+    if tox_env.journal:
+        tox_env.journal["result"] = {
+            "success": result.code == Outcome.OK,
+            "exit_code": result.code,
+            "duration": result.duration,
+            "skipped": result.skipped,
+        }
+
+
+def _skipped_result(name: str) -> ToxEnvRunResult:
+    return ToxEnvRunResult(name=name, skipped=True, code=-2, outcomes=[], duration=MISS_DURATION)
 
 
 def _tear_down(tox_env: ToxEnv) -> None:
@@ -690,10 +704,7 @@ def _finalize_run(
 
 def _order_results(state: State, results: list[ToxEnvRunResult], to_run_list: list[str]) -> list[ToxEnvRunResult]:
     name_to_run = {r.name: r for r in results}
-    ordered: list[ToxEnvRunResult] = [
-        name_to_run.get(env, ToxEnvRunResult(name=env, skipped=True, code=-2, outcomes=[], duration=MISS_DURATION))
-        for env in to_run_list
-    ]
+    ordered = [name_to_run.get(env) or _skipped_result(env) for env in to_run_list]
     # add results for unavailable environments
     ordered.extend(
         ToxEnvRunResult(name=env_name, skipped=False, code=0, outcomes=[], duration=MISS_DURATION, unavailable=True)

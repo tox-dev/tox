@@ -1798,6 +1798,9 @@ Run
     enabled globally via the ``--fail-fast`` (``-x``) CLI flag. The behavior respects :ref:`ignore_outcome` --
     environments with ``ignore_outcome = true`` will not trigger fail-fast even if they fail.
 
+    For each selected environment that fail-fast prevents from starting, ``--result-json`` records ``skipped: true``,
+    ``exit_code: -2`` and ``success: false`` in its ``result`` object.
+
 .. conf::
     :keys: skip_install
     :default: False

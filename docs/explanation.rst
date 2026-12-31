@@ -740,8 +740,7 @@ You can also enable it per-environment via the ``fail_fast`` configuration:
 The fail-fast behavior:
 
 - Works in both sequential and parallel execution modes.
-- In parallel mode, environments already running when a failure occurs will continue to completion. Only environments
-  not yet queued will be skipped.
+- In parallel mode, environments already running when a failure occurs will continue to completion.
 - Respects :ref:`ignore_outcome` -- environments with ``ignore_outcome = true`` will not trigger fail-fast even if they
   fail.
 - Respects environment dependencies defined via :ref:`depends` -- dependent environments will not run if a dependency
