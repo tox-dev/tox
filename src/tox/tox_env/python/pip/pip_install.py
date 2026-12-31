@@ -571,25 +571,28 @@ class Pip(PythonInstallerListDependencies):
     ) -> tuple[dict[str, list[str]], dict[str, str]]:
         groups: dict[str, list[str]] = defaultdict(list)
         config_settings: dict[str, str] = {}
-        package_deps: list[Requirement] = []
+        run_deps: list[Requirement] = []
+        force_requirements = of_type == "package_deps" or (
+            of_type == "dependency-groups" and self._env.name != self._env.core["provision_tox_env"]
+        )
         for arg in arguments:
             if isinstance(arg, Requirement):
-                if of_type == "package_deps":  # deps-only passes the package metadata dependencies as requirements
-                    package_deps.append(arg)
+                if force_requirements:
+                    run_deps.append(arg)
                 else:
                     groups["req"].append(self._requirement_arg(arg))
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
-                package_deps.extend(arg.deps)
+                run_deps.extend(arg.deps)
                 groups["pkg"].append(str(arg.path))
                 if isinstance(arg, SdistPackage) and arg.config_settings:
                     config_settings.update(arg.config_settings)
             elif isinstance(arg, EditableLegacyPackage):
-                package_deps.extend(arg.deps)
+                run_deps.extend(arg.deps)
                 groups["dev_pkg"].append(arg.path.as_uri() if arg.path.name.endswith("]") else str(arg.path))
             else:
                 logging.warning("pip cannot install %r", arg)
                 raise SystemExit(1)
-        groups["req"].extend(self._apply_force_deps(package_deps))
+        groups["req"].extend(self._apply_force_deps(run_deps))
         return groups, config_settings
 
     def _requirement_arg(self, requirement: Requirement) -> str:
