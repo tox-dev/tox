@@ -39,7 +39,7 @@ def test_is_ci(env_var: tuple[str, str | None], monkeypatch: pytest.MonkeyPatch)
         "TF_BUILD": "",  # Azure Pipelines
         "BUILDKITE": "",  # Buildkite
         "CIRCLECI": "",  # Circle CI
-        "CIRRUS_CI": "",  # Cirrus CI
+        "CIRRUS_CI": "",  # Travis CI
         "GITHUB_ACTIONS": "",  # GitHub Actions
         "TRAVIS": "",  # Travis CI
     }.items(),
@@ -56,11 +56,12 @@ def test_is_ci_not(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not is_ci()
 
 
-def test_is_ci_not_teamcity_local(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("value", ["LOCAL", "local", "Local"])
+def test_is_ci_not_teamcity_local(value: str, monkeypatch: pytest.MonkeyPatch) -> None:
     # pycharm sets this
     monkeypatch.setattr(os, "environ", {})
 
-    monkeypatch.setenv("TEAMCITY_VERSION", "LOCAL")
+    monkeypatch.setenv("TEAMCITY_VERSION", value)
     assert not is_ci()
 
 

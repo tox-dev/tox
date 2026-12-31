@@ -30,7 +30,7 @@ def is_ci() -> bool:
     for env_key, value in _ENV_VARS.items():
         # a vendor sets its flag in its own casing, such as Azure Pipelines writing TF_BUILD=True
         if env_key in os.environ if value is None else os.environ.get(env_key, "").lower() == value:
-            if env_key == "TEAMCITY_VERSION" and os.environ.get(env_key) == "LOCAL":
+            if env_key == "TEAMCITY_VERSION" and os.environ.get(env_key, "").lower() == "local":
                 continue
             # the generic flag is the one users toggle: CI=false (or empty) is an explicit opt-out, the
             # vendor-specific variables keep their pure presence semantics
