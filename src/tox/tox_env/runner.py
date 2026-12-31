@@ -141,11 +141,9 @@ class RunToxEnv(ToxEnv, ABC):
         super()._teardown()
         self._call_pkg_envs("teardown_env", self.conf)
 
-    def _call_pkg_envs(self, method_name: str, *args: object, suspend: bool | None = None) -> None:
-        if suspend is None:
-            suspend = self._has_display_suspended
+    def _call_pkg_envs(self, method_name: str, *args: object) -> None:
         for package_env in self.package_envs:
-            with package_env.display_context(suspend=suspend):
+            with package_env.display_context(suspend=self._has_display_suspended):
                 _call_guarded(package_env, method_name, *args)
 
     @property
@@ -159,8 +157,11 @@ class RunToxEnv(ToxEnv, ABC):
     def interrupt(self) -> None:
         super().interrupt()
         # the interrupt arrives on the main thread while the run thread may be collecting and closing the captured
-        # output, so log on the live streams rather than into a buffer that is about to disappear
-        self._call_pkg_envs("interrupt", suspend=False)
+        # output, so log on the live streams rather than into a buffer that is about to disappear; no display_context,
+        # it takes the lock the build holds
+        for package_env in self.package_envs:
+            with package_env.log_handler.with_context(package_env.conf.name):
+                _call_guarded(package_env, "interrupt")
 
     def get_package_env_types(self) -> tuple[str, str] | None:
         """Get the packaging environment types the run environment uses.

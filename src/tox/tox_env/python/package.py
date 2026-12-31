@@ -235,7 +235,7 @@ class PythonPackageToxEnv(Python, PackageToxEnv, ABC):
 
     @override
     def child_pkg_envs(self, run_conf: EnvConfigSet) -> Iterator[PackageToxEnv]:
-        if run_conf["package"] in {"wheel", "sdist-wheel"}:
+        if "wheel_build_env" in run_conf:
             try:
                 conf = run_conf["wheel_build_env"]
             except Skip:
