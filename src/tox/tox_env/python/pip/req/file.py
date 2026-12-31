@@ -260,7 +260,7 @@ class RequirementsFile:
             else:
                 if not new_line:  # pragma: no branch  # other outcome untested
                     primary_line_number = line_number
-                new_line.append(line.strip("\\"))
+                new_line.append(line[:-1])
         # last line contains \
         if new_line:
             assert primary_line_number is not None  # ruff:ignore[assert]  # invariant, narrows type

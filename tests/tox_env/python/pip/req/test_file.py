@@ -1156,3 +1156,19 @@ def test_requirement_to_path_one_level_up(tmp_path: Path) -> None:
     other_req.write_text("-e ..")
     result = RequirementsFile(other_req, constraint=False).requirements
     assert result[0].requirement == str(tmp_path.parent.resolve())
+
+
+def test_join_lines_keeps_leading_and_escaped_backslashes(tmp_path: Path) -> None:
+    bs = chr(92)
+    unc_req = tmp_path / "unc.txt"
+    unc_req.write_text(
+        "\n".join([rf"{bs}{bs}server{bs}share{bs}pkg {bs}", f"  --hash=sha256:{'a' * 64}"]),
+        encoding="utf-8",
+    )
+    unc = [str(r.requirement) for r in RequirementsFile(unc_req, constraint=False).requirements]
+    assert unc == [rf"./{bs}{bs}server{bs}share{bs}pkg"]
+
+    escaped_req = tmp_path / "escaped.txt"
+    escaped_req.write_text("\n".join([rf"pkg @ file:///tmp/a{bs}{bs}", "b"]), encoding="utf-8")
+    escaped = [str(r.requirement) for r in RequirementsFile(escaped_req, constraint=False).requirements]
+    assert escaped == [rf"pkg @ file:///tmp/a{bs}b"]
