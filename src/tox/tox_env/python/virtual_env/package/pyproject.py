@@ -40,7 +40,7 @@ from zipfile import BadZipFile
 
 from cachetools import cached
 from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import InvalidSdistFilename, canonicalize_name, parse_sdist_filename, parse_wheel_filename
+from packaging.utils import InvalidSdistFilename, parse_sdist_filename, parse_wheel_filename
 from packaging.version import Version
 from pyproject_api import (
     BackendFailed,
@@ -630,9 +630,9 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
         except (BadZipFile, OSError, ValueError) as exc:
             msg = f"could not read the metadata of {wheel}: {redact_argv([str(exc)])[0]}"
             raise Fail(msg) from None
-        known = {canonicalize_name(dep.name) for dep in deps}
+        known = {str(dep) for dep in deps}  # a bare name in the project must not drop the backend's version constraint
         wheel_deps = dependencies_with_extras(requires, for_env.get("extras", set[str]), name)
-        return [dep for dep in wheel_deps if canonicalize_name(dep.name) not in known]
+        return [dep for dep in wheel_deps if str(dep) not in known]
 
     def _local_version(self, package: PythonPathPackageWithDeps, for_env: EnvConfigSet) -> str:
         if isinstance(package, (WheelPackage, EditablePackage)):

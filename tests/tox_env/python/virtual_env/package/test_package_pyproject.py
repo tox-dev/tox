@@ -1191,15 +1191,21 @@ def test_pyproject_no_build_editable_fallback_static_meta(
 
 
 @pytest.mark.parametrize(
-    ("package", "extras", "expected"),
+    ("package", "extras", "added", "expected"),
     [
-        pytest.param("editable", "", ["A", "import-hook>=1"], id="editable"),
-        pytest.param("editable", "extras=test", ["A", "B", "import-hook>=1"], id="editable-with-extra"),
-        pytest.param("wheel", "", ["A"], id="wheel"),
+        pytest.param("editable", "", [], ["A", "import-hook>=1"], id="editable"),
+        pytest.param("editable", "extras=test", [], ["A", "B", "import-hook>=1"], id="editable-with-extra"),
+        pytest.param("editable", "", ["Requires-Dist: A>=2"], ["A", "A>=2", "import-hook>=1"], id="constrained-dup"),
+        pytest.param("wheel", "", [], ["A"], id="wheel"),
     ],
 )
 def test_editable_installs_deps_added_by_backend(
-    tox_project: ToxProjectCreator, demo_pkg_inline: Path, package: str, extras: str, expected: list[str]
+    tox_project: ToxProjectCreator,
+    demo_pkg_inline: Path,
+    package: str,
+    extras: str,
+    added: list[str],
+    expected: list[str],
 ) -> None:
     pyproject = (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8")
     ini = f"""
@@ -1221,6 +1227,7 @@ def test_editable_installs_deps_added_by_backend(
         "Requires-Dist: A",
         'Requires-Dist: B; extra == "test"',
         "Requires-Dist: import-hook>=1",
+        *added,
     ]
     proj.monkeypatch.setenv("METADATA_EXTRA", "\n".join(requires))
     execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
