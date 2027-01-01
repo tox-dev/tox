@@ -38,7 +38,7 @@ from tox.config.source.discover import discover_source
 from tox.config.types import EnvList
 from tox.report import HandledError
 from tox.tox_env.api import ToxEnvCreateArgs
-from tox.tox_env.errors import RunnerUnavailable, Skip
+from tox.tox_env.errors import Fail, RunnerUnavailable, Skip
 from tox.tox_env.package import PackageToxEnv
 from tox.tox_env.python.api import PY_FACTORS_RE_EXPLICIT_VERSION, Python
 from tox.tox_env.register import REGISTER
@@ -367,7 +367,9 @@ class EnvSelector:
                 self._define_pkg_env(run_env, name, pkg_name_type, env_name_to_active, failed)
         # report the first failure in definition order - later ones may be fallout from it
         if (first_failed := next((name for name in failed if name not in self._defined_envs_), None)) is not None:
-            raise failed[first_failed]
+            if isinstance(exception := failed[first_failed], Fail):  # a configuration error, not a crash of tox
+                raise HandledError(str(exception)) from exception
+            raise exception
         for name, count in self._pkg_env_counter.items():
             if not count:
                 self._defined_envs_.pop(name)  # pragma: no cover  # setup not built by tests
