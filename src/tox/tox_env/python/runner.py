@@ -4,6 +4,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "functools",
+    "itertools",
     "logging",
     "packaging.markers",
     "packaging.utils",
@@ -24,6 +25,7 @@ __lazy_modules__ = [
 import logging
 from abc import ABC
 from functools import partial
+from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, TypeAlias, get_args
 
@@ -35,7 +37,7 @@ from tox.config.types import Command
 from tox.execute import Outcome
 from tox.report import HandledError
 from tox.session.cmd.run.single import run_command_set
-from tox.tox_env.errors import Fail, Skip
+from tox.tox_env.errors import Fail, Recreate, Skip
 from tox.tox_env.runner import RunToxEnv
 from tox.util.typing_compat import override
 
@@ -188,6 +190,23 @@ class PythonRun(Python, RunToxEnv, ABC):
         if getattr(self.options, "skip_env_install", False):
             logging.warning("skip installing dependencies and package")
             return
+        pkg_type: Final[str] = "skip" if self.package_env is None else self.pkg_type
+        # a full install leaves its record under the run environment, with the key package when an installer such as
+        # tox-uv installs the project itself; a deps-only install leaves it under this class
+        full: Final[tuple[tuple[str, str], ...]] = (
+            (RunToxEnv.__name__, "package_deps"),
+            (RunToxEnv.__name__, "package"),
+        )
+        records: Final[dict[str, tuple[tuple[str, str], ...]]] = {
+            "skip": (*full, (PythonRun.__name__, "package_deps")),
+            "deps-only": full,
+        }
+        keeps_package: Final[bool] = getattr(self.options, "package_only", False) or getattr(
+            self.options, "skip_pkg_install", False
+        )
+        if not keeps_package and any(starmap(self.cache.has, records.get(pkg_type, ()))):
+            msg = f"package changed to {pkg_type}"
+            raise Recreate(msg)
         if self.conf["pylock"]:
             self._install_pylock()
         else:
