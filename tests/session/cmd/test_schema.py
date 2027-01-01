@@ -213,6 +213,21 @@ def test_show_schema_empty_dir(tox_project: ToxProjectCreator, monkeypatch: Monk
     assert "tox_root" in schema["properties"]
 
 
+@pytest.mark.parametrize(
+    ("entry", "returncode"),
+    [
+        ('{ prefix = "py3" }', 1),
+        ('{ python = { prefix = "py3" } }', 1),
+        ('{ product = [{ prefix = "py3" }] }', 1),
+        ('{ prefix = "py3", start = 12 }', 0),
+        ('{ prefix = "py3", stop = 14 }', 0),
+        ('{ prefix = "py3", start = 12, stop = 14 }', 0),
+    ],
+)
+def test_schema_factor_range_bounds(lint_workspace: LintWorkspace, entry: str, returncode: int) -> None:
+    lint_workspace("tox.toml", f"env_list = [{entry}]", returncode=returncode)
+
+
 def test_schema_freshness(
     tox_project: ToxProjectCreator,
     monkeypatch: MonkeyPatch,

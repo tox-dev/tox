@@ -400,6 +400,10 @@ def gen_schema(state: State) -> int:
             "factor_range_dict": {
                 "type": "object",
                 "required": ["prefix"],
+                "anyOf": [
+                    {"properties": {"start": {}}, "required": ["start"]},
+                    {"properties": {"stop": {}}, "required": ["stop"]},
+                ],
                 "properties": {
                     "prefix": {"type": "string"},
                     "start": {"type": "integer"},
