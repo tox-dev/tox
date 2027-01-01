@@ -213,7 +213,7 @@ class Unroll:
             if not isinstance(default, list):
                 msg = "posargs default must be an array"
                 raise TypeError(msg)
-            return [self(v, depth, skip_str=skip_str) for v in default]
+            return self._replace_list(default, depth, skip_str=skip_str)
         if validate(value.get("substitute", False), bool):
             return [self(arg, depth, skip_str=skip_str) for arg in got_posargs]
         if self.requirement_type is not None:

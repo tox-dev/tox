@@ -118,6 +118,9 @@ def test_config_in_toml_replace_from_section_absolute_nok(tox_project: ToxProjec
         pytest.param('["a", "b"]', ["--", "c", "d"], "python c d", id="set"),
         pytest.param('"xy"', ["--", "c"], "python c", id="unused-default"),
         pytest.param('[{ replace = "if", condition = "factor.A", then = "a" }]', [], "python a", id="nested"),
+        pytest.param(
+            '[{ replace = "ref", of = ["tool", "tox", "x"], extend = true }]', [], "python a b", id="extended-reference"
+        ),
     ],
 )
 def test_config_in_toml_replace_posargs(
@@ -125,6 +128,8 @@ def test_config_in_toml_replace_posargs(
 ) -> None:
     project = tox_project({
         "pyproject.toml": f"""
+        [tool.tox]
+        x = ["a", "b"]
         [tool.tox.env.A]
         commands = [["python", {{ replace = "posargs", default = {default}, extend = true }}]]
         """
