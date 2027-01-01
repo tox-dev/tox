@@ -13,7 +13,7 @@ from tox.util.ci import is_ci
     {
         "CI": "true",  # generic flag
         "TF_BUILD": "true",  # Azure Pipelines
-        "bamboo.buildKey": None,  # Bamboo
+        "bamboo_buildKey": None,  # Bamboo
         "BUILDKITE": "true",  # Buildkite
         "CIRCLECI": "true",  # Circle CI
         "CIRRUS_CI": "true",  # Cirrus CI
