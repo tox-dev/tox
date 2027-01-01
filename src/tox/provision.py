@@ -181,9 +181,18 @@ def provision(state: State) -> int | bool:
         msg = f"provisioning explicitly disabled within {sys.executable}, but {miss_msg}"
         if isinstance(no_provision, str):
             msg += f" and wrote to {no_provision}"
-            tox_specifier = next(i.specifier for i in requires if i.name == "tox")
+            minversion = next(
+                (
+                    spec.version
+                    for req in requires
+                    if canonicalize_name(req.name) == "tox" and (not req.marker or req.marker.evaluate())
+                    for spec in req.specifier
+                    if spec.operator in {">=", "=="}
+                ),
+                None,
+            )
             requires_dict = {
-                "minversion": next((s.version for s in tox_specifier if s.operator in {">=", "=="}), None),
+                "minversion": minversion,
                 "requires": [str(i) for i in requires],
             }
             Path(no_provision).write_text(
