@@ -615,6 +615,28 @@ def test_sequential_run_all(tox_project: ToxProjectCreator) -> None:
     assert "integration: OK" in outcome.out
 
 
+@pytest.mark.parametrize(
+    "ini",
+    [
+        pytest.param("[tox]\nenv_list = unit\nlabels = build = .pkg\n", id="label"),
+        pytest.param("[tox]\nenv_list = unit\n[testenv:.pkg]\npass_env = FOO\n", id="section"),
+    ],
+)
+def test_sequential_run_all_skips_packaging_env(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, ini: str
+) -> None:
+    project = tox_project({"tox.ini": ini})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    outcome = project.run(
+        "r", "-e", "ALL", "--notest", "--root", str(demo_pkg_inline), "--workdir", str(project.path / ".tox")
+    )
+
+    outcome.assert_success()
+    assert "unit: OK" in outcome.out
+    assert ".pkg: OK" not in outcome.out
+
+
 def test_virtualenv_cache(tox_project: ToxProjectCreator) -> None:
     proj = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     result_first = proj.run("r", "-v", "-v")

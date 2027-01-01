@@ -853,6 +853,8 @@ class EnvSelector:
 
         """
         envs, active = self._defined_envs, self._env_name_to_active()
+        if (cli_envs := self._cli_envs) is not None and cli_envs.is_all:  # ALL selects packaging envs only by accident
+            return
         if invalid := [n for n, a in active.items() if a and isinstance(envs[n].env, PackageToxEnv)]:
             msg = f"cannot run packaging environment(s) {','.join(invalid)}"
             raise HandledError(msg)
