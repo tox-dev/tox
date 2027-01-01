@@ -234,6 +234,14 @@ def test_legacy_devenv_sitepackages_with_package(tox_project: ToxProjectCreator,
     assert "include-system-site-packages = true" in (into / "pyvenv.cfg").read_text(encoding="utf-8")
 
 
+def test_legacy_devenv_alwayscopy_copies_interpreter(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    into = tmp_path / "b"
+    project = tox_project({"tox.ini": "[tox]\nenv_list = a\n[testenv]\npackage = skip"})
+
+    project.run("le", "--devenv", str(into), "-e", "py", "--alwayscopy").assert_success()
+    assert not any(path.is_symlink() for path in into.rglob("python*"))
+
+
 def test_legacy_run_parallel(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
     run_parallel = mocker.patch("tox.session.cmd.legacy.run_parallel", autospec=True)
 
