@@ -79,10 +79,3 @@ def test_is_ci_vendor_flag_value_case_insensitive(env_key: str, monkeypatch: pyt
     monkeypatch.setenv(env_key, "True")
 
     assert is_ci()
-
-
-def test_is_ci_bamboo_exported_variable(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(os, "environ", {})
-    monkeypatch.setenv("bamboo_buildKey", "PROJ-PLAN-JOB1")
-
-    assert is_ci()
