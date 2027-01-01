@@ -4,6 +4,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "functools",
+    "itertools",
     "logging",
     "packaging.markers",
     "packaging.utils",
@@ -24,6 +25,7 @@ __lazy_modules__ = [
 import logging
 from abc import ABC
 from functools import partial
+from itertools import starmap
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, TypeAlias, get_args
 
@@ -189,13 +191,20 @@ class PythonRun(Python, RunToxEnv, ABC):
             logging.warning("skip installing dependencies and package")
             return
         pkg_type: Final[str] = "skip" if self.package_env is None else self.pkg_type
-        # a full install leaves its record under the run environment, a deps-only one under this class
-        records: Final[dict[str, tuple[str, ...]]] = {
-            "skip": (RunToxEnv.__name__, PythonRun.__name__),
-            "deps-only": (RunToxEnv.__name__,),
+        # a full install leaves its record under the run environment, with the key package when an installer such as
+        # tox-uv installs the project itself; a deps-only install leaves it under this class
+        full: Final[tuple[tuple[str, str], ...]] = (
+            (RunToxEnv.__name__, "package_deps"),
+            (RunToxEnv.__name__, "package"),
+        )
+        records: Final[dict[str, tuple[tuple[str, str], ...]]] = {
+            "skip": (*full, (PythonRun.__name__, "package_deps")),
+            "deps-only": full,
         }
-        keeps_package: Final[bool] = self.options.package_only or getattr(self.options, "skip_pkg_install", False)
-        if not keeps_package and any(self.cache.has(section, "package_deps") for section in records.get(pkg_type, ())):
+        keeps_package: Final[bool] = getattr(self.options, "package_only", False) or getattr(
+            self.options, "skip_pkg_install", False
+        )
+        if not keeps_package and any(starmap(self.cache.has, records.get(pkg_type, ()))):
             msg = f"package changed to {pkg_type}"
             raise Recreate(msg)
         if self.conf["pylock"]:

@@ -1045,6 +1045,26 @@ def test_recreate_after_dropping_package(
     assert "recreate env" not in second.out
 
 
+def test_recreate_after_dropping_package_installed_by_plugin(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path
+) -> None:
+    project = tox_project({"tox.toml": '[env_run_base]\npackage = "wheel"\n'})
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    args = ("r", "-e", "py", "--root", str(demo_pkg_inline), "--workdir", str(project.path / ".tox"))
+    project.run(*args).assert_success()
+    # tox-uv records the project it installs itself under package rather than package_deps
+    info = project.path / ".tox" / "py" / ".tox-info.json"
+    record = json.loads(info.read_text(encoding="utf-8"))
+    record["RunToxEnv"]["package"] = record["RunToxEnv"].pop("package_deps")
+    info.write_text(json.dumps(record), encoding="utf-8")
+
+    (project.path / "tox.toml").write_text('[env_run_base]\npackage = "skip"\n', encoding="utf-8")
+    result = project.run(*args)
+
+    result.assert_success()
+    assert "py: recreate env because package changed to skip\n" in result.out
+
+
 def test_recreate_after_dropping_deps_only(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.toml": '[env_run_base]\npackage = "deps-only"\n',
