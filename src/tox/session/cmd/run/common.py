@@ -764,10 +764,9 @@ def _report(
                 f"{color_ if options.is_colored else ''}{message}{Fore.RESET if options.is_colored else ''}"
             )
 
-    successful, skipped = [], []
+    successful = []
     for run in runs:
         successful.append(run.code == Outcome.OK or run.ignore_outcome or run.unavailable)
-        skipped.append(run.skipped)
         duration_individual = [o.elapsed for o in run.outcomes] if options.verbosity >= DEFAULT_VERBOSITY else []
         extra = f"+cmd[{','.join(f'{i:.2f}' for i in duration_individual)}]" if duration_individual else ""
         setup = run.duration - sum(duration_individual)
@@ -776,12 +775,13 @@ def _report(
         _print(color, out)
 
     duration = time.monotonic() - options.start
-    if not journal_failed and all(successful) and not all(skipped):
+    available = [run for run in runs if not run.unavailable]  # a missing runner must not change the exit code
+    if not journal_failed and all(successful) and not all(run.skipped for run in available):
         _print(Fore.GREEN, f"  congratulations :) ({duration:.2f} seconds)")
         return Outcome.OK
     _print(Fore.RED, f"  evaluation failed :( ({duration:.2f} seconds)")
-    if len(runs) == 1:
-        return runs[0].code if not runs[0].skipped else 1
+    if len(available) == 1:
+        return available[0].code if not available[0].skipped else 1
     if fail_fast:
         # under fail fast the run stops at the first failure, whose code is the documented overall exit code
         first_failed = next(

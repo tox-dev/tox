@@ -921,6 +921,36 @@ def test_multiple_unavailable_runners_implicit(tox_project: ToxProjectCreator) -
     assert "unavailable2: NOT AVAILABLE" in outcome.out
 
 
+@pytest.mark.parametrize(
+    ("args", "code"),
+    [
+        pytest.param(["r", "-e", "failing"], 3, id="run-keeps-command-exit-code"),
+        pytest.param(["e", "-e", "failing", "--", "python", "-c", "raise SystemExit(4)"], 4, id="exec-keeps-exit-code"),
+        pytest.param(["r", "-e", "skipped"], 1, id="only-skipped-environment-fails"),
+        pytest.param(["r"], 1, id="nothing-available-fails"),
+    ],
+)
+def test_unavailable_runner_keeps_exit_code(tox_project: ToxProjectCreator, args: list[str], code: int) -> None:
+    tox_toml: Final[str] = """
+        env_list = ["unavailable"]
+
+        [env_run_base]
+        skip_install = true
+
+        [env.failing]
+        commands = [["python", "-c", "raise SystemExit(3)"]]
+
+        [env.skipped]
+        platform = "wrong_platform"
+
+        [env.unavailable]
+        runner = "nonexistent-runner"
+        """
+    outcome: Final[ToxRunOutcome] = tox_project({"tox.toml": tox_toml}).run(*args)
+    outcome.assert_failed(code=code)
+    assert "unavailable: NOT AVAILABLE" in outcome.out
+
+
 _UNAVAILABLE_WARNING: Final[str] = (
     "unavailable: environment unavailable marked as unavailable, runner 'nonexistent-runner' is not available\n"
 )
