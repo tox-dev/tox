@@ -39,6 +39,9 @@ _REQ_FILE_TEST_CASES: Final[list[pytest.ParameterSet]] = [
     ),
     pytest.param("--prefer-binary", {"prefer_binary": True}, [], ["--prefer-binary"], id="prefer-binary"),
     pytest.param("--require-hashes", {"require_hashes": True}, [], ["--require-hashes"], id="requires-hashes"),
+    pytest.param(
+        "--no-require-hashes", {"no_require_hashes": True}, [], ["--no-require-hashes"], id="no-require-hashes"
+    ),
     pytest.param("--pre ", {"pre": True}, [], ["--pre"], id="space after"),
     pytest.param(" --pre", {"pre": True}, [], ["--pre"], id="space before"),
     pytest.param("--pre\\\n", {"pre": True}, [], ["--pre"], id="newline after"),
@@ -271,6 +274,29 @@ _REQ_FILE_TEST_CASES: Final[list[pytest.ParameterSet]] = [
         ["--only-binary", ":all:", "--no-binary", "foo"],
         id="only-binary all with no-binary exception on the same line",
     ),
+    pytest.param(
+        "--all-releases foo,Bar_baz",
+        {"all_releases": {"bar-baz", "foo"}},
+        [],
+        ["--all-releases", "bar-baz,foo"],
+        id="all-releases multiple joined",
+    ),
+    pytest.param("--only-final=:all:", {"only_final": {":all:"}}, [], ["--only-final", ":all:"], id="only-final all"),
+    pytest.param(
+        "--all-releases foo\n--all-releases bar\n--only-final foo",
+        {"all_releases": {"bar"}, "only_final": {"foo"}},
+        [],
+        ["--all-releases", "bar", "--only-final", "foo"],
+        id="all-releases then only-final on different lines",
+    ),
+    pytest.param(
+        "--only-final :all:\n--all-releases foo",
+        {"only_final": {":all:"}, "all_releases": {"foo"}},
+        [],
+        ["--only-final", ":all:", "--all-releases", "foo"],
+        id="only-final all with all-releases exception on different lines",
+    ),
+    pytest.param("--all-releases foo\n--all-releases :none:", {}, [], [], id="all-releases none clears earlier lines"),
     pytest.param(
         "--only-binary foo; sys_platform == 'aix'",
         {"only_binary": {"foo;"}},

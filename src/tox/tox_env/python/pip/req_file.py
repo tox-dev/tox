@@ -484,6 +484,8 @@ ONE_ARG: Final[frozenset[str]] = frozenset({
     "--use-feature",
     "--no-binary",
     "--only-binary",
+    "--all-releases",
+    "--only-final",
 })
 """The options of a requirement file that take one argument."""
 

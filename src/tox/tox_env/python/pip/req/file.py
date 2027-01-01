@@ -490,8 +490,6 @@ class RequirementsFile:
         _merge_hashes_and_features(base_opt, opt)
         _merge_index_urls(base_opt, opt)
         _merge_find_links(base_opt, opt, filename)
-        if opt.pre:
-            base_opt.pre = True
         if opt.prefer_binary:
             base_opt.prefer_binary = True
         for host in opt.trusted_host or []:
@@ -500,20 +498,36 @@ class RequirementsFile:
             if host not in base_opt.trusted_hosts:
                 base_opt.trusted_hosts.append(host)
         if opt.binary_options:
-            self._merge_binary_options(base_opt, opt.binary_options)
+            self._merge_package_sets(base_opt, opt.binary_options, ("no_binary", "only_binary"))
+        if opt.release_options or opt.pre:
+            self._merge_release_options(base_opt, opt)
 
     @staticmethod
-    def _merge_binary_options(base_opt: Namespace, binary_options: list[tuple[str, str]]) -> None:
+    def _merge_package_sets(base_opt: Namespace, options: list[tuple[str, str]], pair: tuple[str, str]) -> None:
         # pip keeps one set per option across all lines, and a later value can clear names an earlier one added
-        for name in ("no_binary", "only_binary"):
+        for name in pair:
             if not hasattr(base_opt, name):
                 setattr(base_opt, name, set())
-        sets: dict[str, set[str]] = {name: getattr(base_opt, name) for name in ("no_binary", "only_binary")}
-        for name, value in binary_options:
-            handle_binary_option(value, sets[name], sets["only_binary" if name == "no_binary" else "no_binary"])
+        sets: dict[str, set[str]] = {name: getattr(base_opt, name) for name in pair}
+        for name, value in options:
+            handle_binary_option(value, sets[name], sets[pair[1] if name == pair[0] else pair[0]])
         for name, names in sets.items():
             if not names:
                 delattr(base_opt, name)
+
+    @classmethod
+    def _merge_release_options(cls, base_opt: Namespace, opt: Namespace) -> None:
+        # Older pip versions need --pre, but newer ones reject it alongside explicit release options.
+        if opt.release_options:
+            if base_opt.__dict__.pop("pre", False):
+                base_opt.all_releases = {":all:"}
+            cls._merge_package_sets(base_opt, opt.release_options, ("all_releases", "only_final"))
+        if opt.pre:
+            if not (hasattr(base_opt, "all_releases") or hasattr(base_opt, "only_final")):
+                base_opt.pre = True
+                return
+            # pip adds :all: for --pre without clearing package-specific exceptions.
+            base_opt.all_releases = {":all:"}
 
     def _key_func(  # ruff:ignore[unused-self]  # override keeps self
         self, line: ParsedRequirement
@@ -561,9 +575,12 @@ class RequirementsFile:
             yield ("--prefer-binary",)
         if hasattr(opt, "require_hashes"):
             yield ("--require-hashes",)
+        if hasattr(opt, "no_require_hashes"):
+            yield ("--no-require-hashes",)
         for feature in getattr(opt, "features_enabled", []):
             yield "--use-feature", feature
-        yield from _binary_option_groups(opt)
+        yield from _package_set_groups(opt, "no_binary", "only_binary")
+        yield from _package_set_groups(opt, "all_releases", "only_final")
 
 
 class _ParsedLine:
@@ -744,6 +761,8 @@ def _merge_requirement_files(base_opt: Namespace, opt: Namespace) -> None:
 def _merge_hashes_and_features(base_opt: Namespace, opt: Namespace) -> None:
     if opt.require_hashes:
         base_opt.require_hashes = True
+    if opt.no_require_hashes:
+        base_opt.no_require_hashes = True
     if opt.features_enabled:
         if not hasattr(base_opt, "features_enabled"):
             base_opt.features_enabled = []
@@ -794,12 +813,17 @@ def _index_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
             yield ("--no-index",)
 
 
-def _binary_option_groups(opt: Namespace) -> Iterator[tuple[str, ...]]:
-    # pip drops the --no-binary names it read before an --only-binary :all:, so that one goes first
-    only_binary_first = ":all:" in getattr(opt, "only_binary", ())
-    for name in ("only_binary", "no_binary") if only_binary_first else ("no_binary", "only_binary"):
-        if hasattr(opt, name):
-            yield f"--{name.replace('_', '-')}", ",".join(sorted(getattr(opt, name)))
+def _package_set_groups(opt: Namespace, first: str, second: str) -> Iterator[tuple[str, ...]]:
+    left: set[str] = getattr(opt, first, set())
+    right: set[str] = getattr(opt, second, set())
+    # --pre can shadow a final-only default until a later --all-releases :none: restores it.
+    if ":all:" in left:
+        right = right.difference({":all:"})
+    # pip drops earlier exceptions when it sees :all:, so emit the default first.
+    groups = ((first, left), (second, right))
+    for name, names in reversed(groups) if ":all:" in right else groups:
+        if names:
+            yield f"--{name.replace('_', '-')}", ",".join(sorted(names))
 
 
 def spans_lines(text: str) -> bool:

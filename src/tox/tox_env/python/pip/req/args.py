@@ -55,11 +55,18 @@ def _global_options(parser: ArgumentParser) -> None:
     parser.add_argument("-r", "--requirement", action=_AddUniqueAction, dest="requirements")
     parser.add_argument("-e", "--editable", action=_AddUniqueAction, dest="editables")
     parser.add_argument("-f", "--find-links", action=_AddUniqueAction)
-    parser.add_argument("--no-binary", action=_BinaryAction, nargs="+", dest="binary_options", const="no_binary")
-    parser.add_argument("--only-binary", action=_BinaryAction, nargs="+", dest="binary_options", const="only_binary")
+    parser.add_argument("--no-binary", action=_PackageSetAction, nargs="+", dest="binary_options", const="no_binary")
+    parser.add_argument(
+        "--only-binary", action=_PackageSetAction, nargs="+", dest="binary_options", const="only_binary"
+    )
     parser.add_argument("--prefer-binary", action="store_true", default=False)
     parser.add_argument("--require-hashes", action="store_true", default=False)
+    parser.add_argument("--no-require-hashes", action="store_true", default=False)
     parser.add_argument("--pre", action="store_true", default=False)
+    parser.add_argument(
+        "--all-releases", action=_PackageSetAction, nargs="+", dest="release_options", const="all_releases"
+    )
+    parser.add_argument("--only-final", action=_PackageSetAction, nargs="+", dest="release_options", const="only_final")
     parser.add_argument("--trusted-host", action=_AddSortedUniqueAction)
     parser.add_argument(
         "--use-feature",
@@ -84,7 +91,7 @@ class _AddUniqueAction(Action):
             current.append(values)
 
 
-class _BinaryAction(Action):
+class _PackageSetAction(Action):
     # Every line parses into its own namespace, while pip lets a later line edit the sets of an earlier one, so record
     # the values in order for the merge to apply.
     @override
@@ -96,7 +103,7 @@ class _BinaryAction(Action):
         option_string: str | None = None,
     ) -> None:
         assert values is not None  # ruff:ignore[assert]  # invariant, narrows type
-        namespace.binary_options = [*(namespace.binary_options or []), (self.const, values[0])]
+        setattr(namespace, self.dest, [*(getattr(namespace, self.dest) or []), (self.const, values[0])])
 
 
 class _AddSortedUniqueAction(Action):
