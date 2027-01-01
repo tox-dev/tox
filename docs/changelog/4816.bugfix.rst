@@ -1,0 +1,2 @@
+Stop masking values whose names contain a sensitive word only as the start of ``apidoc``, ``author``, ``keyboard`` or
+``tokenizer``, such as ``SPHINX_APIDOC_OPTIONS``, in ``tox config`` output and logs.

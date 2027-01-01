@@ -18,19 +18,20 @@ if TYPE_CHECKING:
 # Based on the gitleaks ``generic-api-key`` rule. We err on the side of false positives because over-redaction is
 # reversible by the user but a leaked secret is not.
 # See https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml#L587
+# The lookaheads skip common words that only start with a keyword, such as SPHINX_APIDOC_OPTIONS and AUTHOR_NAME.
 _SECRET_KEYWORDS: Final[tuple[str, ...]] = (
     "access",
-    "api",
-    "auth",
+    "api(?!doc)",
+    "auth(?!or(?!i[sz]))",
     "client",
     "cred",
-    "key",
+    "key(?!board)",
     "passwd",
     "password",
     "private",
     "pwd",
     "secret",
-    "token",
+    "token(?!iz)",
 )
 _SECRET_ENV_VAR_REGEX: Final[re.Pattern[str]] = re.compile(
     r"""
