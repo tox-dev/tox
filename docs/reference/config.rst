@@ -193,9 +193,9 @@ The template name is joined with each factor combination using ``-``:
     deps = ["pytest>=8"]
     commands = [["pytest"]]
 
-This generates ``test-3.13`` and ``test-3.14``. A single group may also be written as a flat list, for example
-``factors = ["3.13", "3.14"]``. Both forms require string values; quote numeric or boolean-looking factor names.
-For multi-dimensional matrices:
+This generates ``test-3.13`` and ``test-3.14``. A single group may also be written as a flat list, for example ``factors
+= ["3.13", "3.14"]``. Both forms require string values; quote numeric or boolean-looking factor names. For
+multi-dimensional matrices:
 
 .. code-block:: toml
 
