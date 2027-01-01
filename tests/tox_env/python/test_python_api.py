@@ -81,6 +81,17 @@ def test_conflicting_base_python_factor_run(tox_project: ToxProjectCreator, base
     assert "unit-py3.10-2.16: failed with conflicting factors py3.10, 2.16 in unit-py3.10-2.16" in result.out
 
 
+@pytest.mark.parametrize("package", ["wheel", "editable"])
+def test_conflicting_base_python_factor_with_package(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, package: str
+) -> None:
+    project = tox_project({"tox.ini": f"[testenv]\npackage={package}\n"})
+    result = project.run("r", "-e", "py312-3.13", "--root", str(demo_pkg_inline), "--workdir", str(project.path / ".t"))
+
+    result.assert_failed(code=-2)
+    assert "HandledError| conflicting factors py312, 3.13 in py312-3.13" in result.out
+
+
 @pytest.mark.parametrize(
     ("files", "env"),
     [
