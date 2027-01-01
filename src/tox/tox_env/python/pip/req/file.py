@@ -636,7 +636,7 @@ class ParsedRequirement:
         req = req.encode("utf-8").decode("utf-8")
         # pip ends the URL of a direct reference at the semicolon, with or without a space before it
         if (match := _UNSPACED_MARKER.fullmatch(req)) is not None:
-            with suppress(InvalidRequirement):  # without a valid marker the semicolon stays in the URL
+            with suppress(InvalidRequirement):  # pip reports an invalid marker when it installs
                 req = str(Requirement(f"{match['reference']} ;{match['marker']}"))
         try:
             self._requirement: Requirement | Path | str = Requirement(req)

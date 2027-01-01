@@ -1178,7 +1178,7 @@ def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: di
         pytest.param(
             "demo @ https://example.com/demo-1.0.zip;build=1",
             "demo @ https://example.com/demo-1.0.zip;build=1",
-            id="semicolon-in-url",
+            id="invalid-marker-left-to-pip",
         ),
     ],
 )
