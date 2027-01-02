@@ -784,14 +784,17 @@ def test_pylock_locked_sources_install_as_locked(
             sdist = { url = "https://example.com/pkg-1.0.tar.gz", hashes = { sha256 = "abc" } }
             wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl", hashes = { sha256 = "abc" } }]
             """,
-            ["https://example.com/pkg-1.0-py3-none-any.whl", "https://example.com/pkg-1.0.tar.gz"],
+            [
+                "https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc",
+                "https://example.com/pkg-1.0.tar.gz#sha256=abc",
+            ],
             id="url",
         ),
         pytest.param(
             """
             wheels = [{ path = "dist/pkg-1.0-py3-none-any.whl", hashes = { sha256 = "abc" } }]
             """,
-            ["{project_uri}/dist/pkg-1.0-py3-none-any.whl"],
+            ["{project_uri}/dist/pkg-1.0-py3-none-any.whl#sha256=abc"],
             id="path relative to the lock file",
         ),
         pytest.param(
@@ -801,7 +804,7 @@ def test_pylock_locked_sources_install_as_locked(
             path = "pkg-1.0-py3-none-any.whl"
             hashes = { sha256 = "abc" }
             """,
-            ["{project_uri}/pkg-1.0-py3-none-any.whl"],
+            ["{project_uri}/pkg-1.0-py3-none-any.whl#sha256=abc"],
             id="path before url",
         ),
         pytest.param(
@@ -811,7 +814,7 @@ def test_pylock_locked_sources_install_as_locked(
             path = ""
             hashes = { sha256 = "abc" }
             """,
-            ["https://example.com/pkg-1.0-py3-none-any.whl"],
+            ["https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc"],
             id="empty path",
         ),
         pytest.param(
@@ -821,8 +824,40 @@ def test_pylock_locked_sources_install_as_locked(
             url = "https://example.com/pkg-1.0-py3-none-any.whl?a=1&b=\\"2"
             hashes = { sha256 = "abc" }
             """,
-            ["https://example.com/pkg-1.0-py3-none-any.whl?a=1&amp;b=&quot;2"],
+            ["https://example.com/pkg-1.0-py3-none-any.whl?a=1&amp;b=&quot;2#sha256=abc"],
             id="escaped url",
+        ),
+        pytest.param(
+            """
+            wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl", hashes = { sha512 = "def" } }]
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl#sha512=def"],
+            id="other hash algorithm",
+        ),
+        pytest.param(
+            """
+            wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl", hashes = { md5 = "def" } }]
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl"],
+            id="hash pip does not accept in --hash",
+        ),
+        pytest.param(
+            """
+            wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc", hashes = { sha256 = "abc" } }]
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc"],
+            id="url with its own fragment",
+        ),
+        pytest.param(
+            """
+            wheels = [{ path = "dist/pkg-1.0-py3-none-any.whl", hashes = { sha256 = "abc" } }]
+
+            [[packages]]
+            name = "project"
+            directory = { path = "." }
+            """,
+            ["{project_uri}/dist/pkg-1.0-py3-none-any.whl"],
+            id="lock without hash-checking mode",
         ),
     ],
 )
@@ -879,7 +914,9 @@ def test_pylock_keeps_symlink_name(tmp_path: Path) -> None:
     lock: Final[str] = _PYLOCK_TOML.replace('url = "https://files.pythonhosted.org/', 'path = "../', 1)
     pylock.write_text(lock, encoding="utf-8")
 
-    assert Pylock(path=pylock).file_urls() == [(tmp_path / "project" / "alpha-1.0.0-py3-none-any.whl").as_uri()]
+    assert Pylock(path=pylock).file_urls() == [
+        f"{(tmp_path / 'project' / 'alpha-1.0.0-py3-none-any.whl').as_uri()}#sha256=abc123"
+    ]
 
 
 def test_pylock_rejects_malformed_file_url(tmp_path: Path) -> None:

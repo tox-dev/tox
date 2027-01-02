@@ -177,17 +177,22 @@ class Pylock:
         """
         pypi_files_host: Final[str] = "files.pythonhosted.org"
         urls: Final[set[str]] = set()
-        for pkg in self._active_packages():
+        packages: Final[list[Package]] = self._active_packages()
+        # pip checks a link's hash even outside hash-checking mode, so only add it when install_lines turns that mode on
+        hashed: Final[bool] = all(hashes for _, hashes in map(self._to_entry, packages))
+        for pkg in packages:
             for dist in (pkg.sdist, *(pkg.wheels or [])):
                 if dist is None:
                     continue
                 if dist.path:
                     # keep a symlink's own name, because pip reads the package and version from it
                     target = self.path.parent / dist.path
-                    urls.add((target.parent.resolve() / target.name).as_uri())
+                    urls.add(
+                        _with_hash((target.parent.resolve() / target.name).as_uri(), dist.hashes if hashed else None)
+                    )
                 # the configured index, which can be a mirror, has the PyPI files
                 elif dist.url is not None and self._url_host(pkg, dist.url) != pypi_files_host:
-                    urls.add(dist.url)
+                    urls.add(_with_hash(dist.url, dist.hashes if hashed else None))
         return sorted(urls)
 
     def _url_host(self, pkg: Package, url: str) -> str | None:
@@ -196,6 +201,17 @@ class Pylock:
         except ValueError:  # its message can hold credentials from the URL
             msg = f"invalid pylock file {self.path}: package {pkg.name!r} has a malformed file url"
             raise Fail(msg) from None
+
+
+def _with_hash(url: str, hashes: Mapping[str, str] | None) -> str:
+    # pip ranks a link whose hash --hash allows above an index file with the same name and version; --hash takes
+    # only these algorithms, and a URL's own fragment already carries its hash
+    algorithm: Final[str | None] = next(
+        (name for name in ("sha256", "sha384", "sha512") if name in (hashes or {})), None
+    )
+    if hashes is None or algorithm is None or urlsplit(url).fragment:
+        return url
+    return f"{url}#{algorithm}={hashes[algorithm]}"
 
 
 __all__ = [
