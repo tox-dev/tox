@@ -564,8 +564,8 @@ class Pip(PythonInstallerListDependencies):
         cache_value: Final[dict[str, JsonValue]] = {"req": list(requirements), **self._install_options()}
         constraints: Final[list[str]] = self._constraint_lines() if requirements else []
         pins: Final[dict[str, str]] = self._masked_pins(self.constraints) if constraints else {}
-        # Omit unused constraints so caches written before tox tracked them still match.
-        if constraints:
+        # record an empty list too, so the first line added to a constraints file is seen as a change
+        if requirements:
             cache_value["constraints"] = constraints
         if pins:
             cache_value["masked_pins"] = sorted(pins)
@@ -573,9 +573,10 @@ class Pip(PythonInstallerListDependencies):
             if not eq:  # pragma: no branch  # other outcome untested
                 self._recreate_if_pip_pre_changed(old)
                 old_req: list[str] = old["req"] if isinstance(old, dict) else (old or [])
-                # constraints have no effect while there is nothing to install
-                if isinstance(old, dict) and old_req and requirements:
-                    old_constraints: Final[list[str]] = old.get("constraints", [])
+                # constraints have no effect while there is nothing to install, and a cache written before tox
+                # tracked them has no record to compare against
+                if isinstance(old, dict) and "constraints" in old and old_req and requirements:
+                    old_constraints: Final[list[str]] = old["constraints"]
                     self._recreate_if_constraints_changed(old_constraints, constraints)
                     self._check_masked_pins(pins, old.get("masked_pins"), old_req, old_constraints)
                 self._install_new_deps(requirements, old_req, req_of_type)

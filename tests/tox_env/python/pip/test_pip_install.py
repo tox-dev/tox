@@ -3154,6 +3154,39 @@ def test_change_constraints_recreates_packaging_env(
     assert "install_requires>" not in unchanged.out
 
 
+def test_cache_without_constraints_keeps_packaging_env(build_requires_project: ToxProject) -> None:
+    build_requires_project.run("r", "-e", "py").assert_success()
+    # a tox release before constraints were tracked wrote the build requirements without them
+    info = build_requires_project.path / ".tox" / ".pkg" / ".tox-info.json"
+    record = json.loads(info.read_text(encoding="utf-8"))
+    for section in record.values():
+        for value in section.values():
+            if isinstance(value, dict):
+                value.pop("constraints", None)
+                value.pop("masked_pins", None)
+    info.write_text(json.dumps(record), encoding="utf-8")
+
+    upgraded = build_requires_project.run("r", "-e", "py")
+    upgraded.assert_success()
+    assert "recreate env" not in upgraded.out
+    (build_requires_project.path / "pins.txt").write_text("helper==2", encoding="utf-8")
+    changed = build_requires_project.run("r", "-e", "py")
+    changed.assert_success()
+    assert ".pkg: recreate env because changed constraint(s) removed helper==1 added helper==2\n" in changed.out
+
+
+@pytest.mark.parametrize("before", [pytest.param("", id="empty"), pytest.param("# pins", id="comment")])
+def test_first_constraint_recreates_packaging_env(build_requires_project: ToxProject, before: str) -> None:
+    (build_requires_project.path / "pins.txt").write_text(before, encoding="utf-8")
+    build_requires_project.run("r", "-e", "py").assert_success()
+    (build_requires_project.path / "pins.txt").write_text("helper==1", encoding="utf-8")
+
+    result = build_requires_project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert ".pkg: recreate env because changed constraint(s) added helper==1\n" in result.out
+
+
 def test_change_masked_constraint_recreates_packaging_env(
     build_requires_project: ToxProject, monkeypatch: pytest.MonkeyPatch
 ) -> None:
