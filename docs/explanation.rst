@@ -648,7 +648,7 @@ the constraints no provisioning is done (to avoid setup cost and indirection).
  Parallel mode
 ***************
 
-tox allows running environments in parallel mode via the ``parallel`` sub-command:
+tox allows running environments in parallel mode via the ``run-parallel`` sub-command:
 
 - After the packaging phase completes tox runs environments in parallel processes (multi-thread based).
 - The ``--parallel`` flag takes an argument specifying the degree of parallelization, defaulting to ``auto``:
