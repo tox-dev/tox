@@ -1168,6 +1168,21 @@ def test_provision_no_recreate_json_pinned_tox(tox_project: ToxProjectCreator) -
             id="upper_bound_before_min_version",
         ),
         pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox>=4\nskipsdist=true\n",
+            ["tox>=4", "tox>=999"],
+            id="lower_bound_before_min_version",
+        ),
+        pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox==998.*\nskipsdist=true\n",
+            ["tox==998.*", "tox>=999"],
+            id="wildcard_pin_before_min_version",
+        ),
+        pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox>=1000; python_version < '3'\nskipsdist=true\n",
+            ['tox>=1000; python_version < "3"', "tox>=999"],
+            id="inactive_marker_ignored",
+        ),
+        pytest.param(
             "[tox]\nrequires = TOX>=999\nskipsdist=true\n",
             ["TOX>=999", "tox"],
             id="uppercase_tox_requirement",
