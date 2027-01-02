@@ -399,6 +399,18 @@ _REQ_FILE_TEST_CASES: Final[list[pytest.ParameterSet]] = [
         id="config-settings-repeated",
     ),
     pytest.param(
+        "attrs --config-settings '--build-option=--plat-name=any' -C --global-option=--quiet -C foo=bar",
+        {},
+        [
+            (
+                "attrs --config-settings --build-option=--plat-name=any --config-settings --global-option=--quiet "
+                "--config-settings foo=bar"
+            )
+        ],
+        ["attrs"],
+        id="config-settings-dash",
+    ),
+    pytest.param(
         "attrs --hash=sha256:af957b369adcd07e5b3c64d2cdb76d6808c5e0b16c35ca41c79c8eee34808152\\\n "
         "--hash sha384:142d9b02f3f4511ccabf6c14bd34d2b0a9ed043a898228b48343cfdf4eb10856ef7ad5"
         "e2ff2c528ecae04912224782ab\n",
@@ -674,6 +686,16 @@ def test_requirements_txt_transitive(tmp_path: Path, flag: str) -> None:
             id="dash-dash-index-dash-url-argument-space-dash-i-slash-dash-dash-index-dash-url-slash-dash-dash-pypi-dash-url-colon-space-expected-space-one-space-argument",
         ),
         pytest.param("-k", "unrecognized arguments: -k", id="dash-k-unrecognized-space-arguments-colon-space-dash-k"),
+        pytest.param(
+            "demo -C -C foo=bar",
+            "argument -C/--config-settings: expected one argument",
+            id="config-settings-followed-by-config-settings",
+        ),
+        pytest.param(
+            "demo --config-settings --pre",
+            "argument -C/--config-settings: expected one argument",
+            id="config-settings-followed-by-option",
+        ),
     ],
 )
 def test_bad_line(tmp_path: Path, raw: str, capfd: CaptureFixture, error: str) -> None:
