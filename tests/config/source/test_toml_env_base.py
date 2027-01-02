@@ -309,6 +309,38 @@ def test_env_base_factors_not_a_list(tox_project: ToxProjectCreator) -> None:
     assert "env_base.lib.factors must be a list" in result.out
 
 
+@pytest.mark.parametrize(
+    ("first", "second", "first_factors", "second_factors"),
+    [
+        ("test", "test-unit", '[["unit"], ["py313"]]', '["py313"]'),
+        ("test-unit", "test", '["py313"]', '[["unit"], ["py313"]]'),
+    ],
+)
+def test_env_base_rejects_generated_name_conflict(
+    tox_project: ToxProjectCreator,
+    first: str,
+    second: str,
+    first_factors: str,
+    second_factors: str,
+) -> None:
+    project = tox_project({
+        "tox.toml": textwrap.dedent(f"""\
+            [env_base.{first}]
+            factors = {first_factors}
+            package = "skip"
+            commands = [["python", "-c", "print('suite A')"]]
+
+            [env_base.{second}]
+            factors = {second_factors}
+            package = "skip"
+            commands = [["python", "-c", "print('suite B')"]]
+        """),
+    })
+    result = project.run("l")
+    result.assert_failed()
+    assert f"env_base.{first} and env_base.{second} both generate environment test-unit-py313" in result.out
+
+
 def test_env_base_env_run_base_override_order(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.toml": textwrap.dedent("""\

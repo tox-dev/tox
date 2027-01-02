@@ -324,6 +324,9 @@ def _build_env_base_map(env_base_content: dict[str, TomlTypes]) -> _EnvBaseMap:
             per_base_labels[base_name] = {}
             names = [f"{base_name}-{f}" for f in factors_raw]
         for name in names:
+            if (owner := result.get(name)) is not None and owner != base_name:
+                msg = f"env_base.{owner} and env_base.{base_name} both generate environment {name}"
+                raise HandledError(msg)
             result[name] = base_name
     return _EnvBaseMap(generated=result, labels=per_base_labels, named_labels=named_labels, all_labels=all_labels)
 
