@@ -2073,6 +2073,8 @@ Python run
     installation will happen before installing the package or any of its dependencies. Clearing the list recreates the
     environment if the previously selected groups supplied requirements.
 
+    Unless :ref:`pylock` is set, ``--force-dep`` replaces the entire matching requirement from a dependency group.
+
     A self-reference such as ``demo_pkg[extra_1]`` expands the project's ``optional-dependencies``. Project and extra
     names ignore case and treat each run of ``-``, ``_``, or ``.`` as ``-``. This example resolves to ``pytest>=8``:
 

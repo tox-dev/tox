@@ -1648,6 +1648,20 @@ def test_force_dep_applies_to_package_deps(
     assert calls == [[forced]]
 
 
+def test_force_dep_applies_to_dependency_groups(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.toml": '[env_run_base]\npackage = "skip"\ndependency_groups = ["test"]',
+        "pyproject.toml": '[dependency-groups]\ntest = ["Demo_Dep>=2"]',
+    })
+    execute = project.patch_execute()
+    project.run("le", "-e", "py", "--force-dep", "demo-dep==1").assert_success()
+    project.run("le", "-e", "py", "--force-dep", "demo-dep==2").assert_success()
+    project.run("le", "-e", "py").assert_success()
+
+    calls = [call[0][3].cmd[5:] for call in execute.call_args_list if call[0][3].run_id == "install_dependency-groups"]
+    assert calls == [["demo-dep==1"], ["demo-dep==2"], ["Demo_Dep>=2"]]
+
+
 def test_force_dep_private_url(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.ini": "[testenv]\npackage=deps-only",
@@ -3165,7 +3179,10 @@ def test_force_dep_change_keeps_packaging_env(tox_project: ToxProjectCreator, de
 
 @pytest.mark.parametrize("pin", ["helper<2", "tox<4.14"])
 def test_force_dep_keeps_provision_env(tox_project: ToxProjectCreator, pin: str) -> None:
-    project = tox_project({"tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip"})
+    project = tox_project({
+        "tox.ini": "[tox]\nrequires = tox<4.14\n[testenv]\npackage = skip\n[testenv:.tox]\ndependency_groups = test",
+        "pyproject.toml": '[dependency-groups]\ntest = ["helper>=2"]',
+    })
     project.patch_execute(lambda _request: 0)
     project.run("le").assert_success()
     (marker := project.path / ".tox" / ".tox" / "marker").touch()
