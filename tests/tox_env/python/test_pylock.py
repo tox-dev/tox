@@ -35,7 +35,7 @@ _PYLOCK_TOML: Final[str] = dedent("""\
     version = "1.0.0"
 
     [[packages.wheels]]
-    url = "https://files.example.com/alpha-1.0.0-py3-none-any.whl"
+    url = "https://files.pythonhosted.org/alpha-1.0.0-py3-none-any.whl"
 
     [packages.wheels.hashes]
     sha256 = "abc123"
@@ -45,7 +45,7 @@ _PYLOCK_TOML: Final[str] = dedent("""\
     version = "2.0.0"
 
     [packages.sdist]
-    url = "https://files.example.com/beta-2.0.0.tar.gz"
+    url = "https://files.pythonhosted.org/beta-2.0.0.tar.gz"
 
     [packages.sdist.hashes]
     sha256 = "def456"
@@ -62,7 +62,7 @@ _PYLOCK_REQUIRES_PYTHON: Final[str] = dedent("""\
     requires-python = "<3.11"
 
     [[packages.wheels]]
-    url = "https://files.example.com/example_pkg-1.0-py3-none-any.whl"
+    url = "https://files.pythonhosted.org/example_pkg-1.0-py3-none-any.whl"
 
     [packages.wheels.hashes]
     sha256 = "aaa111"
@@ -73,7 +73,7 @@ _PYLOCK_REQUIRES_PYTHON: Final[str] = dedent("""\
     requires-python = ">=3.11"
 
     [[packages.wheels]]
-    url = "https://files.example.com/example_pkg-2.0-py3-none-any.whl"
+    url = "https://files.pythonhosted.org/example_pkg-2.0-py3-none-any.whl"
 
     [packages.wheels.hashes]
     sha256 = "bbb222"
@@ -255,7 +255,7 @@ def test_pylock_recreate_on_change(tox_project: ToxProjectCreator) -> None:
             version = "1.0.0"
 
             [[packages.wheels]]
-            url = "https://files.example.com/alpha-1.0.0-py3-none-any.whl"
+            url = "https://files.pythonhosted.org/alpha-1.0.0-py3-none-any.whl"
 
             [packages.wheels.hashes]
             sha256 = "abc123"
@@ -364,7 +364,7 @@ def _render_pylock(header: str, packages: list[tuple[str, str, str, str | None]]
         marker_line = f'marker = "{marker}"\n' if marker else ""
         blocks.append(
             f'[[packages]]\nname = "{name}"\nversion = "{version}"\n{marker_line}\n'
-            f'[[packages.wheels]]\nurl = "https://files.example.com/{name}-{version}-py3-none-any.whl"\n\n'
+            f'[[packages.wheels]]\nurl = "https://files.pythonhosted.org/{name}-{version}-py3-none-any.whl"\n\n'
             f'[packages.wheels.hashes]\nsha256 = "{sha256}"\n'
         )
     return "\n".join(blocks)
@@ -412,7 +412,7 @@ def test_pylock_filters_by_platform_marker(
                 version = "1.0.0"
 
                 [[packages.wheels]]
-                url = "https://files.example.com/alpha-1.0.0-py3-none-any.whl"
+                url = "https://files.pythonhosted.org/alpha-1.0.0-py3-none-any.whl"
 
                 [packages.wheels.hashes]
                 sha256 = "abc"
@@ -423,7 +423,7 @@ def test_pylock_filters_by_platform_marker(
                 marker = "sys_platform == 'linux'"
 
                 [[packages.wheels]]
-                url = "https://files.example.com/linuxonly-1.0.0-py3-none-any.whl"
+                url = "https://files.pythonhosted.org/linuxonly-1.0.0-py3-none-any.whl"
 
                 [packages.wheels.hashes]
                 sha256 = "def"
@@ -434,7 +434,7 @@ def test_pylock_filters_by_platform_marker(
                 marker = "sys_platform == 'win32'"
 
                 [[packages.wheels]]
-                url = "https://files.example.com/winonly-1.0.0-py3-none-any.whl"
+                url = "https://files.pythonhosted.org/winonly-1.0.0-py3-none-any.whl"
 
                 [packages.wheels.hashes]
                 sha256 = "ghi"
@@ -524,7 +524,7 @@ def test_pylock_requirements_filters_extras(tmp_path: Path) -> None:
         version = "1.0.0"
 
         [[packages.wheels]]
-        url = "https://files.example.com/alpha-1.0.0-py3-none-any.whl"
+        url = "https://files.pythonhosted.org/alpha-1.0.0-py3-none-any.whl"
 
         [packages.wheels.hashes]
         sha256 = "abc"
@@ -535,7 +535,7 @@ def test_pylock_requirements_filters_extras(tmp_path: Path) -> None:
         marker = "'docs' in extras"
 
         [[packages.wheels]]
-        url = "https://files.example.com/sphinx-7.0.0-py3-none-any.whl"
+        url = "https://files.pythonhosted.org/sphinx-7.0.0-py3-none-any.whl"
 
         [packages.wheels.hashes]
         sha256 = "def"
@@ -599,9 +599,8 @@ def test_pylock_requirements_with_utf8_bom(tmp_path: Path) -> None:
 def test_pylock_install_integration(
     tox_project: ToxProjectCreator, demo_pkg_inline_wheel: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # resolve name==version from a local folder, so a slow or unreachable index cannot stall the install
+    # without an index, pip can only install the wheel from the location in the lock file
     monkeypatch.setenv("PIP_NO_INDEX", "1")
-    monkeypatch.setenv("PIP_FIND_LINKS", str(demo_pkg_inline_wheel.parent))
     project: Final[ToxProject] = tox_project({
         "tox.toml": """
             [env_run_base]
@@ -777,6 +776,178 @@ def test_pylock_locked_sources_install_as_locked(
     )
 
 
+@pytest.mark.parametrize(
+    ("package", "expected"),
+    [
+        pytest.param(
+            """
+            sdist = { url = "https://example.com/pkg-1.0.tar.gz", hashes = { sha256 = "abc" } }
+            wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl", hashes = { sha256 = "abc" } }]
+            """,
+            [
+                "https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc",
+                "https://example.com/pkg-1.0.tar.gz#sha256=abc",
+            ],
+            id="url",
+        ),
+        pytest.param(
+            """
+            wheels = [{ path = "dist/pkg-1.0-py3-none-any.whl", hashes = { sha256 = "abc" } }]
+            """,
+            ["{project_uri}/dist/pkg-1.0-py3-none-any.whl#sha256=abc"],
+            id="path relative to the lock file",
+        ),
+        pytest.param(
+            """
+            [[packages.wheels]]
+            url = "https://example.com/pkg-1.0-py3-none-any.whl"
+            path = "pkg-1.0-py3-none-any.whl"
+            hashes = { sha256 = "abc" }
+            """,
+            ["{project_uri}/pkg-1.0-py3-none-any.whl#sha256=abc"],
+            id="path before url",
+        ),
+        pytest.param(
+            """
+            [[packages.wheels]]
+            url = "https://example.com/pkg-1.0-py3-none-any.whl"
+            path = ""
+            hashes = { sha256 = "abc" }
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc"],
+            id="empty path",
+        ),
+        pytest.param(
+            """
+            [[packages.wheels]]
+            name = "pkg-1.0-py3-none-any.whl"
+            url = "https://example.com/pkg-1.0-py3-none-any.whl?a=1&b=\\"2"
+            hashes = { sha256 = "abc" }
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl?a=1&amp;b=&quot;2#sha256=abc"],
+            id="escaped url",
+        ),
+        pytest.param(
+            """
+            wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl", hashes = { sha512 = "def" } }]
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl#sha512=def"],
+            id="other hash algorithm",
+        ),
+        pytest.param(
+            """
+            wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl", hashes = { md5 = "def" } }]
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl"],
+            id="hash pip does not accept in --hash",
+        ),
+        pytest.param(
+            """
+            wheels = [{ url = "https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc", hashes = { sha256 = "abc" } }]
+            """,
+            ["https://example.com/pkg-1.0-py3-none-any.whl#sha256=abc"],
+            id="url with its own fragment",
+        ),
+        pytest.param(
+            """
+            wheels = [{ path = "dist/pkg-1.0-py3-none-any.whl", hashes = { sha256 = "abc" } }]
+
+            [[packages]]
+            name = "project"
+            directory = { path = "." }
+            """,
+            ["{project_uri}/dist/pkg-1.0-py3-none-any.whl"],
+            id="lock without hash-checking mode",
+        ),
+    ],
+)
+def test_pylock_points_pip_to_locked_files(
+    tox_project: ToxProjectCreator, pylock_run_base: str, package: str, expected: list[str]
+) -> None:
+    lock: Final[str] = 'lock-version = "1.0"\ncreated-by = "test-tool"\n[[packages]]\nname = "pkg"\nversion = "1.0"\n'
+    project: Final[ToxProject] = tox_project({
+        "tox.toml": pylock_run_base,
+        "pylock.toml": f"{lock}{dedent(package)}",
+    })
+    execute_calls: Final[MockType] = project.patch_execute()
+
+    project.run("r", "-e", "py").assert_success()
+
+    page: Final[Path] = project.path / ".tox" / "py" / "pylock.html"
+    assert execute_calls.call_args[0][3].cmd[-2:] == ["--find-links", str(page)]
+    assert page.read_text(encoding="utf-8").splitlines()[1:] == [
+        f'<a href="{url.format(project_uri=project.path.as_uri())}"></a>' for url in expected
+    ]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        pytest.param("set_env.PIP_NO_INDEX = '1'", id="environment"),
+        pytest.param("set_env.PIP_NO_INDEX = 'Y'", id="environment short value"),
+        pytest.param(
+            "install_command = ['python', '-m', 'pip', 'install', '--no-index', '{opts}', '{packages}']",
+            id="install_command",
+        ),
+    ],
+)
+def test_pylock_no_index_ignores_remote_files(
+    tox_project: ToxProjectCreator, pylock_run_base: str, setting: str
+) -> None:
+    lock: Final[str] = _PYLOCK_TOML.replace("files.pythonhosted.org", "example.com")
+    project: Final[ToxProject] = tox_project({"tox.toml": f"{pylock_run_base}{setting}\n", "pylock.toml": lock})
+    execute_calls: Final[MockType] = project.patch_execute()
+
+    project.run("r", "-e", "py").assert_success()
+
+    assert "--find-links" not in execute_calls.call_args[0][3].cmd
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="creating symlinks needs privileges on Windows")
+def test_pylock_keeps_symlink_name(tmp_path: Path) -> None:
+    locks: Final[Path] = tmp_path / "project" / "locks"
+    locks.mkdir(parents=True)
+    (tmp_path / "project" / "blob").touch()
+    (tmp_path / "project" / "alpha-1.0.0-py3-none-any.whl").symlink_to("blob")
+    (tmp_path / "locks").symlink_to(locks, target_is_directory=True)
+    pylock: Final[Path] = tmp_path / "locks" / "pylock.toml"
+    lock: Final[str] = _PYLOCK_TOML.replace('url = "https://files.pythonhosted.org/', 'path = "../', 1)
+    pylock.write_text(lock, encoding="utf-8")
+
+    assert Pylock(path=pylock).file_urls() == [
+        f"{(tmp_path / 'project' / 'alpha-1.0.0-py3-none-any.whl').as_uri()}#sha256=abc123"
+    ]
+
+
+def test_pylock_rejects_malformed_file_url(tmp_path: Path) -> None:
+    pylock: Final[Path] = tmp_path / "pylock.toml"
+    named_url: Final[str] = 'name = "alpha-1.0.0-py3-none-any.whl"\nurl = "https://user:secret@[bad/'
+    lock: Final[str] = _PYLOCK_TOML.replace('url = "https://files.pythonhosted.org/', named_url, 1)
+    pylock.write_text(lock, encoding="utf-8")
+
+    with pytest.raises(Fail, match=r"invalid pylock file .*'alpha' has a malformed file url$") as error:
+        Pylock(path=pylock).file_urls()
+    assert error.value.__cause__ is None
+
+
+def test_pylock_runs_pip_on_file_location_change(tox_project: ToxProjectCreator, pylock_run_base: str) -> None:
+    lock: Final[str] = _PYLOCK_TOML.replace("files.pythonhosted.org", "old.example.com")
+    project: Final[ToxProject] = tox_project({"tox.toml": pylock_run_base, "pylock.toml": lock})
+    execute_calls: Final[MockType] = project.patch_execute()
+    project.run("r", "-e", "py").assert_success()
+    execute_calls.reset_mock()
+
+    (project.path / "pylock.toml").write_text(lock.replace("old.example.com", "new.example.com"), encoding="utf-8")
+    project.run("r", "-e", "py").assert_success()
+
+    assert len(execute_calls.call_args_list) == 1
+    assert _pylock_txt(project) == "alpha==1.0.0 --hash=sha256:abc123\nbeta==2.0.0 --hash=sha256:def456"
+
+
+def _pylock_txt(project: ToxProject) -> str:
+    return (project.path / ".tox" / "py" / "pylock.txt").read_text()
+
+
 def test_pylock_reinstall_on_resolution_env_change(tox_project: ToxProjectCreator, pylock_run_base: str) -> None:
     # Changing a pip resolution environment variable invalidates the pylock install cache.
     project = tox_project({"tox.toml": pylock_run_base, "pylock.toml": _PYLOCK_TOML})
@@ -904,7 +1075,7 @@ def test_pylock_uses_complete_target_marker_environment(
     packages: Final[str] = "\n\n".join(
         f'[[packages]]\nname = "marker-{index}"\nversion = "1.0"\n'
         f"marker = {json.dumps(f'{key} == {json.dumps(value)}')}\n\n"
-        f'[[packages.wheels]]\nurl = "https://example.invalid/marker_{index}-1.0-py3-none-any.whl"\n\n'
+        f'[[packages.wheels]]\nurl = "https://files.pythonhosted.org/marker_{index}-1.0-py3-none-any.whl"\n\n'
         f'[packages.wheels.hashes]\nsha256 = "{index:03d}"'
         for index, (key, value) in enumerate(environment.items())
     )
@@ -919,10 +1090,6 @@ def test_pylock_uses_complete_target_marker_environment(
     assert _pylock_txt(project) == "\n".join(
         sorted(f"marker-{index}==1.0 --hash=sha256:{index:03d}" for index in range(len(environment)))
     )
-
-
-def _pylock_txt(project: ToxProject) -> str:
-    return (project.path / ".tox" / "py" / "pylock.txt").read_text()
 
 
 def test_pylock_uses_discovery_without_marker_probe(pylock_install_project: ToxProject, mocker: MockerFixture) -> None:
@@ -998,7 +1165,7 @@ def target_marker_lock() -> str:
         marker = "implementation_version == '0.0.1' and platform_release == 'target-release'"
 
         [[packages.wheels]]
-        url = "https://files.example.com/target-1.0-py3-none-any.whl"
+        url = "https://files.pythonhosted.org/target-1.0-py3-none-any.whl"
 
         [packages.wheels.hashes]
         sha256 = "abc"
@@ -1009,7 +1176,7 @@ def target_marker_lock() -> str:
         marker = "implementation_version != '0.0.1' or platform_release != 'target-release'"
 
         [[packages.wheels]]
-        url = "https://files.example.com/host-2.0-py3-none-any.whl"
+        url = "https://files.pythonhosted.org/host-2.0-py3-none-any.whl"
 
         [packages.wheels.hashes]
         sha256 = "def"
@@ -1152,7 +1319,7 @@ def test_pylock_pinned_virtualenv_uses_discovered_markers(
             marker = "platform_release == 'target-release'"
 
             [[packages.wheels]]
-            url = "https://files.example.com/target-1.0-py3-none-any.whl"
+            url = "https://files.pythonhosted.org/target-1.0-py3-none-any.whl"
 
             [packages.wheels.hashes]
             sha256 = "abc"

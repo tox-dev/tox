@@ -282,6 +282,12 @@ tox) to filter packages at install time. When no dependency groups are selected,
 using the ``packaging.pylock`` module, evaluates markers to filter packages, writes matching packages to a temporary
 UTF-8 requirements file (``{env_dir}/pylock.txt``), and passes it to pip with ``--no-deps``. The ``--no-deps`` flag
 prevents pip from re-resolving transitive dependencies, ensuring the exact versions from the lock file are installed.
+pip gets files on PyPI from the index you configured. For locked files elsewhere, tox writes a page with links to them
+(``{env_dir}/pylock.html``) and passes it to pip with ``--find-links``. When every package tox installs from the lock
+has a hash, pip runs in hash-checking mode and each link carries its sha256, sha384 or sha512 hash, so pip installs the
+locked file even if the index has another with the same name and version. With ``PIP_NO_INDEX`` or ``--no-index`` in
+``install_command``, the page has only the local files. tox does not read ``no-index`` from ``pip.conf``, so set
+``PIP_NO_INDEX=1`` too for offline installs of files locked elsewhere.
 
 tox rejects whitespace and control characters in source and hash fields written to the pip requirements file because
 those characters could add another requirement or pip option. A VCS ``requested-revision`` remains informational;

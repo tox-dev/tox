@@ -6,11 +6,13 @@ __lazy_modules__ = [
     "tomllib",
     "tox.tox_env.errors",
     "tox.util.redact",
+    "urllib.parse",
 ]
 
 import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final
+from urllib.parse import urlsplit
 
 from packaging.markers import UndefinedComparison, default_environment
 from packaging.pylock import Package, PylockValidationError
@@ -50,46 +52,12 @@ class Pylock:
         :raises Fail: when the lock file is invalid or incompatible with the target
 
         """
-        try:
-            parsed: Final[PackagingPylock] = PackagingPylock.from_dict(
-                tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
-            )
-        except (UnicodeDecodeError, tomllib.TOMLDecodeError, PylockValidationError) as exc:
-            msg = f"invalid pylock file {self.path}: {redact_argv([str(exc)])[0]}"
-            raise Fail(msg) from exc
-        self._check_target(parsed)
-        # PEP 751: when no dependency groups are selected, the lock's default-groups apply
-        groups: Final[frozenset[str]] = self.groups or frozenset(parsed.default_groups or ())
-        entries: Final[list[tuple[str, list[str]]]] = [
-            self._to_entry(pkg) for pkg in parsed.packages if self._is_active(pkg, groups)
-        ]
+        entries: Final[list[tuple[str, list[str]]]] = [self._to_entry(pkg) for pkg in self._active_packages()]
         if all(hashes for _, hashes in entries):
             # pip's hash-checking mode is all-or-nothing for a requirements file: verify when every line can carry
             # a hash, otherwise fall back to unverified installs (directory/VCS sources cannot be hashed)
             return [f"{line} {' '.join(f'--hash={h}' for h in hashes)}" for line, hashes in entries]
         return [line for line, _ in entries]
-
-    def _check_target(self, lock: PackagingPylock) -> None:
-        if lock.requires_python is not None:
-            version: Final[str] = self._target_python_version()
-            if not lock.requires_python.contains(version, prereleases=True):
-                msg = f"target Python {version} does not satisfy requires-python {lock.requires_python} in {self.path}"
-                raise Fail(msg)
-        if lock.environments is None:
-            return
-        try:
-            if any(marker.evaluate(self.marker_env, context="requirement") for marker in lock.environments):
-                return
-        except (KeyError, UndefinedComparison) as exc:
-            msg = f"invalid environments in {self.path}: {exc}"
-            raise Fail(msg) from exc
-        msg = f"target does not match any environments in {self.path}"
-        raise Fail(msg)
-
-    def _target_python_version(self) -> str:
-        version: Final[str] = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
-        # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
-        return f"{version}local" if version.endswith("+") else version
 
     def _to_entry(self, pkg: Package) -> tuple[str, list[str]]:
         if pkg.directory is not None:
@@ -152,6 +120,41 @@ class Pylock:
             options.append(f"{algorithm}:{value}")
         return options
 
+    def _active_packages(self) -> list[Package]:
+        try:
+            parsed: Final[PackagingPylock] = PackagingPylock.from_dict(
+                tomllib.loads(self.path.read_text(encoding="utf-8-sig"))
+            )
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError, PylockValidationError) as exc:
+            msg = f"invalid pylock file {self.path}: {redact_argv([str(exc)])[0]}"
+            raise Fail(msg) from exc
+        self._check_target(parsed)
+        # PEP 751: when no dependency groups are selected, the lock's default-groups apply
+        groups: Final[frozenset[str]] = self.groups or frozenset(parsed.default_groups or ())
+        return [pkg for pkg in parsed.packages if self._is_active(pkg, groups)]
+
+    def _check_target(self, lock: PackagingPylock) -> None:
+        if lock.requires_python is not None:
+            version: Final[str] = self._target_python_version()
+            if not lock.requires_python.contains(version, prereleases=True):
+                msg = f"target Python {version} does not satisfy requires-python {lock.requires_python} in {self.path}"
+                raise Fail(msg)
+        if lock.environments is None:
+            return
+        try:
+            if any(marker.evaluate(self.marker_env, context="requirement") for marker in lock.environments):
+                return
+        except (KeyError, UndefinedComparison) as exc:
+            msg = f"invalid environments in {self.path}: {exc}"
+            raise Fail(msg) from exc
+        msg = f"target does not match any environments in {self.path}"
+        raise Fail(msg)
+
+    def _target_python_version(self) -> str:
+        version: Final[str] = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
+        # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
+        return f"{version}local" if version.endswith("+") else version
+
     def _is_active(self, pkg: Package, groups: frozenset[str]) -> bool:
         env: dict[str, str | frozenset[str]] = {**self.marker_env}
         if self.extras:
@@ -163,6 +166,52 @@ class Pylock:
         if pkg.requires_python is not None:
             return pkg.requires_python.contains(self._target_python_version(), prereleases=True)
         return True
+
+    def file_urls(self) -> list[str]:
+        """Return where the locked wheels and source distributions are, except for the files on PyPI.
+
+        :returns: the URLs of the files
+
+        :raises Fail: when the lock file is invalid or incompatible with the target
+
+        """
+        pypi_files_host: Final[str] = "files.pythonhosted.org"
+        urls: Final[set[str]] = set()
+        packages: Final[list[Package]] = self._active_packages()
+        # pip checks a link's hash even outside hash-checking mode, so only add it when install_lines turns that mode on
+        hashed: Final[bool] = all(hashes for _, hashes in map(self._to_entry, packages))
+        for pkg in packages:
+            for dist in (pkg.sdist, *(pkg.wheels or [])):
+                if dist is None:
+                    continue
+                if dist.path:
+                    # keep a symlink's own name, because pip reads the package and version from it
+                    target = self.path.parent / dist.path
+                    urls.add(
+                        _with_hash((target.parent.resolve() / target.name).as_uri(), dist.hashes if hashed else None)
+                    )
+                # the configured index, which can be a mirror, has the PyPI files
+                elif dist.url is not None and self._url_host(pkg, dist.url) != pypi_files_host:
+                    urls.add(_with_hash(dist.url, dist.hashes if hashed else None))
+        return sorted(urls)
+
+    def _url_host(self, pkg: Package, url: str) -> str | None:
+        try:
+            return urlsplit(url).hostname
+        except ValueError:  # its message can hold credentials from the URL
+            msg = f"invalid pylock file {self.path}: package {pkg.name!r} has a malformed file url"
+            raise Fail(msg) from None
+
+
+def _with_hash(url: str, hashes: Mapping[str, str] | None) -> str:
+    # pip ranks a link whose hash --hash allows above an index file with the same name and version; --hash takes
+    # only these algorithms, and a URL's own fragment already carries its hash
+    algorithm: Final[str | None] = next(
+        (name for name in ("sha256", "sha384", "sha512") if name in (hashes or {})), None
+    )
+    if hashes is None or algorithm is None or urlsplit(url).fragment:
+        return url
+    return f"{url}#{algorithm}={hashes[algorithm]}"
 
 
 __all__ = [

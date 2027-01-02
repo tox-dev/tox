@@ -5,6 +5,7 @@ __lazy_modules__ = [
     "collections.abc",
     "functools",
     "hashlib",
+    "html",
     "json",
     "logging",
     "operator",
@@ -34,6 +35,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from functools import partial
+from html import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 from urllib.error import URLError
@@ -114,6 +116,7 @@ class PythonInstallerListDependencies(Installer[Python], ABC):
 _AS_CONSTRAINT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\[[^\]]*\]$")
 
 _PIP_ENV_VAR_PATTERN: Final[re.Pattern[str]] = re.compile(r"\$\{([A-Z0-9_]+)\}")
+_PIP_TRUE_VALUES: Final[frozenset[str]] = frozenset({"y", "yes", "t", "true", "on", "1"})
 
 
 class Pip(PythonInstallerListDependencies):
@@ -520,6 +523,11 @@ class Pip(PythonInstallerListDependencies):
     def _install_pylock(self, pylock: Pylock, section: str, of_type: str) -> None:
         new_reqs = sorted(pylock.install_lines())
         environment: Final[dict[str, str]] = self._pip_environment()
+        file_urls = pylock.file_urls()
+        no_index: Final[bool] = environment.get("PIP_NO_INDEX", "").lower() in _PIP_TRUE_VALUES
+        if no_index or "--no-index" in self._env.conf["install_command"].args:
+            # an offline install takes remote files from the user's own --find-links, which pip ranks below this page
+            file_urls = [url for url in file_urls if url.startswith("file:")]
         referenced: Final[dict[str, str]] = {
             name: value
             for line in new_reqs
@@ -534,6 +542,8 @@ class Pip(PythonInstallerListDependencies):
                 msg = f"pylock environment variable {name} contains a URL fragment delimiter (#)"
                 raise Fail(msg)
         cache_value: Final[dict[str, JsonValue]] = {"req": new_reqs, "env": self._install_env_vars()}
+        if file_urls:  # a URL can hold credentials
+            cache_value["file_urls"] = hashlib.sha256(json.dumps(file_urls).encode()).hexdigest()
         if referenced:
             cache_value["referenced_env"] = hashlib.sha256(json.dumps(referenced, sort_keys=True).encode()).hexdigest()
         with self._env.cache.compare(cache_value, section, of_type) as (eq, old):
@@ -545,7 +555,17 @@ class Pip(PythonInstallerListDependencies):
                 if new_deps := sorted(set(new_reqs) - set(old_req)) or new_reqs:
                     req_file = Path(self._env.env_dir) / "pylock.txt"
                     req_file.write_text("\n".join(new_deps), encoding="utf-8")
-                    self._execute_installer(["--no-deps", "-r", str(req_file)], of_type)
+                    links = self._write_pylock_links(file_urls)
+                    self._execute_installer(["--no-deps", "-r", str(req_file), *links], of_type)
+
+    def _write_pylock_links(self, file_urls: list[str]) -> list[str]:
+        if not file_urls:
+            return []
+        # pip requests each --find-links URL for every package, a local page of links needs no request
+        page: Final[Path] = Path(self._env.env_dir) / "pylock.html"
+        links: Final[str] = "\n".join(f'<a href="{escape(url)}"></a>' for url in file_urls)
+        page.write_text(f"<!DOCTYPE html>\n{links}\n", encoding="utf-8")
+        return ["--find-links", str(page)]
 
     def _install_list_of_deps(
         self,
