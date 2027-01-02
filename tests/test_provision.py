@@ -1154,6 +1154,59 @@ def test_provision_no_recreate_json_pinned_tox(tox_project: ToxProjectCreator) -
     assert requires == {"minversion": "999", "requires": ["tox==999", "tox"]}
 
 
+@pytest.mark.parametrize(
+    ("tox_ini", "expected_requires"),
+    [
+        pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox\nskipsdist=true\n",
+            ["tox", "tox>=999"],
+            id="bare_tox_before_min_version",
+        ),
+        pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox<1000\nskipsdist=true\n",
+            ["tox<1000", "tox>=999"],
+            id="upper_bound_before_min_version",
+        ),
+        pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox>=4\nskipsdist=true\n",
+            ["tox>=4", "tox>=999"],
+            id="lower_bound_before_min_version",
+        ),
+        pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox==998.*\nskipsdist=true\n",
+            ["tox==998.*", "tox>=999"],
+            id="wildcard_pin_before_min_version",
+        ),
+        pytest.param(
+            "[tox]\nmin_version = 999\nrequires = tox>=1000; python_version < '3'\nskipsdist=true\n",
+            ['tox>=1000; python_version < "3"', "tox>=999"],
+            id="inactive_marker_ignored",
+        ),
+        pytest.param(
+            "[tox]\nrequires = TOX>=999\nskipsdist=true\n",
+            ["TOX>=999", "tox"],
+            id="uppercase_tox_requirement",
+        ),
+    ],
+)
+def test_provision_no_recreate_json_minversion_from_matching_tox_req(
+    tox_project: ToxProjectCreator, tox_ini: str, expected_requires: list[str]
+) -> None:
+    project = tox_project({"tox.ini": tox_ini})
+
+    project.run("c", "-e", "py", "--no-provision", "out.json").assert_failed()
+    requires = json.loads((project.path / "out.json").read_text())
+    assert requires == {"minversion": "999", "requires": expected_requires}
+
+
+def test_provision_no_recreate_json_compatible_release_tox(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[tox]\nmin_version = 4\nrequires = tox~=999.0\nskipsdist=true\n"})
+
+    project.run("c", "-e", "py", "--no-provision", "out.json").assert_failed()
+    requires = json.loads((project.path / "out.json").read_text())
+    assert requires == {"minversion": "999.0", "requires": ["tox~=999.0", "tox>=4"]}
+
+
 def test_provision_reports_work_dir_file(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[tox]\nrequires = tox>=99\n[testenv]\npackage=skip", ".tox": ""})
 
