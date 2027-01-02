@@ -161,7 +161,7 @@ class TomlLoader(Loader[TomlTypes]):
         unroll.install_template = install_template
         unrolled = unroll(raw, skip_str=True) if delay_replace else unroll(raw)
         result = self.to(unrolled, of_type, factory)
-        if self.on_env_list is not None and key in {"env_list", "envlist"} and unrolled != self.content.get("env_list"):
+        if self.on_env_list is not None and key in {"env_list", "envlist"}:
             self.on_env_list(unrolled)
         if install_template and isinstance(result, Command):
             return cast("_T", InstallCommand(result.raw_args))
