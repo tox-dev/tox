@@ -3841,8 +3841,8 @@ In substitutions, the backslash character ``\`` will act as an escape when prece
     .. code-block:: toml
 
         commands = [
-          ["python", "-c", 'print("\{posargs} = \{}".format("{posargs}"))'],
-          ["python", "-c", 'print("host: \{}".format("{env:HOSTNAME:host\: not set}")'],
+          ["python", "-c", 'print("\{posargs} =", "{posargs}")'],
+          ["python", "-c", 'print("host: \{}".format("{env:HOSTNAME:host\: not set}"))'],
         ]
 
 .. tab:: INI (deprecated)
@@ -3850,8 +3850,8 @@ In substitutions, the backslash character ``\`` will act as an escape when prece
     .. code-block:: ini
 
         commands =
-          python -c 'print("\{posargs} = \{}".format("{posargs}"))'
-          python -c 'print("host: \{}".format("{env:HOSTNAME:host\: not set}")'
+          python -c 'print("\{posargs} =", "{posargs}")'
+          python -c 'print("host: \{}".format("{env:HOSTNAME:host\: not set}"))'
 
 Note that any backslashes remaining after substitution may be processed by ``shlex`` during command parsing. On POSIX
 platforms, the backslash escapes the following character. On Windows, it escapes quotes and other backslashes;
