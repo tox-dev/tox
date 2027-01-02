@@ -20,6 +20,7 @@ from tox import __version__
 from tox.tox_env.api import ToxEnv
 from tox.tox_env.errors import Fail
 from tox.tox_env.info import Info
+from tox.util.spinner import MISS_DURATION
 
 _INTERRUPT_SIGNAL: Final[int] = signal.CTRL_C_EVENT if sys.platform == "win32" else signal.SIGINT
 
@@ -654,7 +655,7 @@ def test_missing_command_success_if_ignored(tox_project: ToxProjectCreator) -> N
 
 
 @pytest.mark.parametrize(
-    ("tox_toml", "run_args", "present"),
+    ("tox_toml", "run_args", "present", "skipped"),
     [
         pytest.param(
             """
@@ -669,6 +670,7 @@ def test_missing_command_success_if_ignored(tox_project: ToxProjectCreator) -> N
             """,
             ["r", "-e", "env1,env2,env3", "--fail-fast"],
             ["env1", "env2"],
+            ["env3"],
             id="cli-flag",
         ),
         pytest.param(
@@ -685,6 +687,7 @@ def test_missing_command_success_if_ignored(tox_project: ToxProjectCreator) -> N
             """,
             ["r", "-e", "env1,env2,env3"],
             [],
+            ["env3"],
             id="config",
         ),
         pytest.param(
@@ -705,17 +708,22 @@ def test_missing_command_success_if_ignored(tox_project: ToxProjectCreator) -> N
             """,
             ["p", "-e", "env1,env2,env3,env4", "--fail-fast"],
             ["env1", "env2"],
+            ["env3", "env4"],
             id="parallel-mode",
         ),
     ],
 )
 def test_fail_fast_skips_remaining_envs(
-    tox_project: ToxProjectCreator, tox_toml: str, run_args: list[str], present: list[str]
+    tox_project: ToxProjectCreator, tox_toml: str, run_args: list[str], present: list[str], skipped: list[str]
 ) -> None:
-    result = tox_project({"tox.toml": tox_toml}).run(*run_args)
+    project = tox_project({"tox.toml": tox_toml})
+    result = project.run(*run_args, "--result-json", "out.json")
     assert result.code != 0
     assert [env for env in present if env in result.out] == present
     assert "SKIP" in result.out
+    envs = json.loads((project.path / "out.json").read_text(encoding="utf-8"))["testenvs"]
+    skipped_result = {"result": {"success": False, "exit_code": -2, "duration": MISS_DURATION, "skipped": True}}
+    assert {name: envs[name] for name in skipped} == dict.fromkeys(skipped, skipped_result)
 
 
 def test_fail_fast_respects_ignore_outcome(tox_project: ToxProjectCreator) -> None:
