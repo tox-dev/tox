@@ -1,0 +1,2 @@
+Pass every selected requirement to pip, not only the new ones, when an existing environment gains a dependency group or
+package dependency, so version bounds from earlier selections still hold.

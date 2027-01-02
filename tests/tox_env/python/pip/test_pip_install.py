@@ -1620,6 +1620,35 @@ def test_pkg_dep_remove_recreate(tox_project: ToxProjectCreator, demo_pkg_inline
     assert run_ids == ["_optional_hooks", "get_requires_for_build_wheel", "build_wheel", "install_package", "_exit"]
 
 
+def test_pkg_dep_add_keeps_existing_requirements(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text()
+    first_build = build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: dep<3\n")
+    second_build = first_build.replace(
+        "Requires-Dist: dep<3\n", "Requires-Dist: dep<3\n        Requires-Dist: dep!=2.0\n"
+    )
+    proj = tox_project(
+        {
+            "tox.ini": "[testenv]\npackage=wheel",
+            "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+            "build.py": first_build,
+        },
+    )
+    execute_calls = proj.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    proj.run("r").assert_success()
+    assert [
+        call[0][3].cmd[5:] for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
+    ] == [["dep<3"]]
+    execute_calls.reset_mock()
+
+    (proj.path / "build.py").write_text(second_build, encoding="utf-8")
+    result_second = proj.run("r")
+    result_second.assert_success()
+    assert "recreate" not in result_second.out
+    assert [
+        call[0][3].cmd[5:] for call in execute_calls.call_args_list if call[0][3].run_id == "install_package_deps"
+    ] == [["dep!=2.0", "dep<3"]]
+
+
 @pytest.mark.parametrize(
     ("requires", "forced"),
     [
