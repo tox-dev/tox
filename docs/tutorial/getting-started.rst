@@ -233,8 +233,8 @@ the environment name:
     description = "run the tests under Python {factor:py_version}"
 
 A group can also name the value to assume when an environment contains none of its factors, which saves repeating a
-fallback at every mention. To check one run against a version the matrix does not list, set ``TOX_FACTOR_py_version``
-for that run.
+fallback at every mention. Setting ``TOX_FACTOR_py_version`` for one run changes what ``{factor:py_version}`` resolves
+to, not the Python version the environment runs on.
 
 See :ref:`env-base-templates` for details.
 
