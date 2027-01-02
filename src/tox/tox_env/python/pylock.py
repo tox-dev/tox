@@ -60,9 +60,16 @@ class Pylock:
         self._check_target(parsed)
         # PEP 751: when no dependency groups are selected, the lock's default-groups apply
         groups: Final[frozenset[str]] = self.groups or frozenset(parsed.default_groups or ())
-        entries: Final[list[tuple[str, list[str]]]] = [
-            self._to_entry(pkg) for pkg in parsed.packages if self._is_active(pkg, groups)
-        ]
+        entries: Final[list[tuple[str, list[str]]]] = []
+        seen: Final[set[str]] = set()
+        for pkg in parsed.packages:
+            if not self._is_active(pkg, groups):
+                continue
+            if pkg.name in seen:
+                msg = f"invalid pylock file {self.path}: multiple active entries for package {pkg.name!r}"
+                raise Fail(msg)
+            seen.add(pkg.name)
+            entries.append(self._to_entry(pkg))
         if all(hashes for _, hashes in entries):
             # pip's hash-checking mode is all-or-nothing for a requirements file: verify when every line can carry
             # a hash, otherwise fall back to unverified installs (directory/VCS sources cannot be hashed)
@@ -90,6 +97,18 @@ class Pylock:
         version: Final[str] = self.marker_env.get("python_full_version") or default_environment()["python_full_version"]
         # Untagged Python builds can end in a bare +, which needs a local version label for PEP 440.
         return f"{version}local" if version.endswith("+") else version
+
+    def _is_active(self, pkg: Package, groups: frozenset[str]) -> bool:
+        env: dict[str, str | frozenset[str]] = {**self.marker_env}
+        if self.extras:
+            env["extras"] = self.extras
+        if groups:
+            env["dependency_groups"] = groups
+        if pkg.marker is not None and not pkg.marker.evaluate(env, context="lock_file"):
+            return False
+        if pkg.requires_python is not None:
+            return pkg.requires_python.contains(self._target_python_version(), prereleases=True)
+        return True
 
     def _to_entry(self, pkg: Package) -> tuple[str, list[str]]:
         if pkg.directory is not None:
@@ -151,18 +170,6 @@ class Pylock:
             self._check_tokens(pkg, {"hash algorithm": algorithm, f"{algorithm} hash": value})
             options.append(f"{algorithm}:{value}")
         return options
-
-    def _is_active(self, pkg: Package, groups: frozenset[str]) -> bool:
-        env: dict[str, str | frozenset[str]] = {**self.marker_env}
-        if self.extras:
-            env["extras"] = self.extras
-        if groups:
-            env["dependency_groups"] = groups
-        if pkg.marker is not None and not pkg.marker.evaluate(env, context="lock_file"):
-            return False
-        if pkg.requires_python is not None:
-            return pkg.requires_python.contains(self._target_python_version(), prereleases=True)
-        return True
 
 
 __all__ = [

@@ -2140,8 +2140,9 @@ Python run
     fails.
 
     For each package, tox checks ``requires-python`` and evaluates environment markers against the target
-    Python interpreter and the configured :ref:`extras` and :ref:`dependency_groups`. tox converts each match to a pip
-    requirement and installs it with ``--no-deps``. The path is resolved relative to the
+    Python interpreter and the configured :ref:`extras` and :ref:`dependency_groups`. If multiple entries for the same
+    package match, tox stops before installing any locked dependencies, even when reusing an environment. Otherwise,
+    tox converts each match to a pip requirement and installs it with ``--no-deps``. The path is resolved relative to the
     :ref:`package_root` (or :ref:`tox_root` if no package root is configured). Change detection is automatic: adding,
     removing, or changing packages triggers environment recreation as needed. See :ref:`pylock-explanation` for details.
 
