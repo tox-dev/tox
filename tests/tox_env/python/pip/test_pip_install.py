@@ -3115,6 +3115,146 @@ def test_change_pip_pre_recreates_for_package_deps(tox_project: ToxProjectCreato
     assert "py: recreate env because pip_pre changed" in result.out
 
 
+@pytest.fixture
+def build_requires_project(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> ToxProject:
+    toml = (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8")
+    project = tox_project({
+        "tox.toml": '[env_run_base]\npackage = "wheel"\n'
+        '[env_pkg_base]\nconstraints = ["pins.txt"]\npass_env = ["CLIENT_*"]',
+        "pins.txt": "helper==1",
+        "pyproject.toml": toml.replace("requires = []", 'requires = ["helper"]'),
+        "build.py": (demo_pkg_inline / "build.py").read_text(encoding="utf-8"),
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    return project
+
+
+@pytest.mark.parametrize(
+    ("pins", "message"),
+    [
+        pytest.param("helper==2", "changed constraint(s) removed helper==1 added helper==2", id="change"),
+        pytest.param("helper==1\nother==1", "changed constraint(s) added other==1", id="add"),
+        pytest.param("", "changed constraint(s) removed helper==1", id="remove"),
+    ],
+)
+def test_change_constraints_recreates_packaging_env(
+    build_requires_project: ToxProject, pins: str, message: str
+) -> None:
+    build_requires_project.run("r", "-e", "py").assert_success()
+    (build_requires_project.path / "pins.txt").write_text(pins, encoding="utf-8")
+
+    changed = build_requires_project.run("r", "-e", "py")
+
+    changed.assert_success()
+    assert f".pkg: recreate env because {message}\n" in changed.out
+    assert ".pkg: install_requires> python -I -m pip install helper" in changed.out
+    unchanged = build_requires_project.run("r", "-e", "py")
+    unchanged.assert_success()
+    assert "recreate env" not in unchanged.out
+    assert "install_requires>" not in unchanged.out
+
+
+def test_cache_without_constraints_keeps_packaging_env(build_requires_project: ToxProject) -> None:
+    build_requires_project.run("r", "-e", "py").assert_success()
+    # a tox release before constraints were tracked wrote the build requirements without them
+    info = build_requires_project.path / ".tox" / ".pkg" / ".tox-info.json"
+    record = json.loads(info.read_text(encoding="utf-8"))
+    for section in record.values():
+        for value in section.values():
+            if isinstance(value, dict):
+                value.pop("constraints", None)
+                value.pop("masked_pins", None)
+    info.write_text(json.dumps(record), encoding="utf-8")
+
+    upgraded = build_requires_project.run("r", "-e", "py")
+    upgraded.assert_success()
+    assert "recreate env" not in upgraded.out
+    (build_requires_project.path / "pins.txt").write_text("helper==2", encoding="utf-8")
+    changed = build_requires_project.run("r", "-e", "py")
+    changed.assert_success()
+    assert ".pkg: recreate env because changed constraint(s) removed helper==1 added helper==2\n" in changed.out
+
+
+@pytest.mark.parametrize("before", [pytest.param("", id="empty"), pytest.param("# pins", id="comment")])
+def test_first_constraint_recreates_packaging_env(build_requires_project: ToxProject, before: str) -> None:
+    (build_requires_project.path / "pins.txt").write_text(before, encoding="utf-8")
+    build_requires_project.run("r", "-e", "py").assert_success()
+    (build_requires_project.path / "pins.txt").write_text("helper==1", encoding="utf-8")
+
+    result = build_requires_project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert ".pkg: recreate env because changed constraint(s) added helper==1\n" in result.out
+
+
+def test_change_masked_constraint_recreates_packaging_env(
+    build_requires_project: ToxProject, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (build_requires_project.path / "pins.txt").write_text("helper==${CLIENT_VERSION}", encoding="utf-8")
+    monkeypatch.setenv("CLIENT_VERSION", "1.2.3")
+    build_requires_project.run("r", "-e", "py").assert_success()
+    monkeypatch.setenv("CLIENT_VERSION", "1.2.4")
+
+    result = build_requires_project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert ".pkg: recreate env because masked dependency version changed" in result.out
+    assert "1.2.4" not in (build_requires_project.path / ".tox" / ".pkg" / ".tox-info.json").read_text(encoding="utf-8")
+
+
+def test_first_build_requirement_keeps_constrained_packaging_env(build_requires_project: ToxProject) -> None:
+    pyproject = build_requires_project.path / "pyproject.toml"
+    toml = pyproject.read_text(encoding="utf-8")
+    pyproject.write_text(toml.replace('requires = ["helper"]', "requires = []"), encoding="utf-8")
+    build_requires_project.run("r", "-e", "py").assert_success()
+    pyproject.write_text(toml, encoding="utf-8")
+
+    result = build_requires_project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert ".pkg: install_requires> python -I -m pip install helper -c pins.txt" in result.out
+    assert "recreate env" not in result.out
+
+
+def test_unreadable_constraints_fail_packaging_env(build_requires_project: ToxProject) -> None:
+    (build_requires_project.path / "pins.txt").unlink()
+
+    result = build_requires_project.run("r", "-e", "py")
+
+    result.assert_failed()
+    assert "for tox env .pkg within constraints" in result.out
+
+
+def test_option_only_constraints_keep_packaging_env(build_requires_project: ToxProject) -> None:
+    (build_requires_project.path / "pins.txt").write_text("--pre", encoding="utf-8")
+    build_requires_project.run("r", "-e", "py").assert_success()
+
+    result = build_requires_project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert "recreate env" not in result.out
+
+
+def test_change_constraints_recreates_for_package_deps(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    build = (demo_pkg_inline / "build.py").read_text(encoding="utf-8")
+    project = tox_project({
+        # A lock bypasses the deps cache, which would otherwise trigger recreation first.
+        "tox.ini": "[testenv]\npackage = wheel\npylock = pylock.toml\nconstraints = pins.txt",
+        "pins.txt": "helper==1",
+        "pylock.toml": 'lock-version = "1.0"\ncreated-by = "test-tool"\npackages = []',
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8"),
+        "build.py": build.replace("Summary: UNKNOWN\n", "Summary: UNKNOWN\n        Requires-Dist: helper\n"),
+    })
+    project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    project.run("r", "-e", "py").assert_success()
+    (project.path / "pins.txt").write_text("helper==2", encoding="utf-8")
+
+    result = project.run("r", "-e", "py")
+
+    result.assert_success()
+    assert "py: recreate env because changed constraint(s) removed helper==1 added helper==2" in result.out
+
+
 _FORCED_URL: Final[str] = "helper @ https://user:hunter2@example.invalid/helper-1.0-py3-none-any.whl"
 
 

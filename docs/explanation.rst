@@ -251,8 +251,8 @@ tox discovers package dependency changes (via :PEP:`621` or :PEP:`517`
 the next run. When a dependency is removed the entire environment is automatically recreated. This also works for
 ``requirements`` files within :ref:`deps`. Turning :ref:`pip_pre` on or off also recreates the environment, as pip would
 otherwise keep the versions it already installed. So does adding, changing or dropping a ``--force-dep`` requirement in
-an environment that lists :ref:`deps`. In most cases you should never need to use the ``--recreate`` flag -- tox detects
-changes and applies them automatically.
+an environment that lists :ref:`deps`, or a line in the :ref:`constraints` files of a run or packaging environment. In
+most cases you should never need to use the ``--recreate`` flag -- tox detects changes and applies them automatically.
 
 .. _pylock-explanation:
 
