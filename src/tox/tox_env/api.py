@@ -358,6 +358,7 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
                 self._clean(transitive=False)
                 self._setup_env()
                 self._setup_with_env()
+                self._done_with_setup()
             else:
                 self._done_with_setup()
             finally:
