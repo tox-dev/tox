@@ -19,6 +19,7 @@ __lazy_modules__ = [
     "tox.util.file_view",
     "tox.util.path",
     "tox.util.redact",
+    "zipfile",
     f"{__spec__.parent}.util",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
 ]
 
@@ -35,6 +36,7 @@ from itertools import chain
 from pathlib import Path
 from threading import RLock
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, SupportsIndex, cast
+from zipfile import BadZipFile
 
 from cachetools import cached
 from packaging.requirements import InvalidRequirement, Requirement
@@ -68,7 +70,7 @@ from tox.util.path import is_junction
 from tox.util.redact import redact_argv
 from tox.util.typing_compat import override
 
-from .util import dependencies_with_extras, safe_extractall
+from .util import WheelDistribution, dependencies_with_extras, safe_extractall
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
@@ -373,7 +375,7 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
                     ).wheel
                     wheel = create_session_view(wheel, self._package_temp_path, self.core["tox_root"])
                     self._package_paths.add(wheel)
-                package = (EditablePackage if of_type == "editable" else WheelPackage)(wheel, deps)
+                package = self._built_package(wheel, deps, for_env)
         else:  # pragma: no cover # for when we introduce new packaging types and don't implement
             msg = f"cannot handle package type {of_type}"
             raise TypeError(msg)  # pragma: no cover  # untested error path
@@ -611,6 +613,26 @@ class Pep517VenvPackager(PythonPackageToxEnv, ABC):
         if self._distribution_meta is not None and meta_folder.exists() and tuple(meta_folder.iterdir()):
             return meta_folder
         return None
+
+    def _built_package(self, wheel: Path, deps: list[Requirement], for_env: EnvConfigSet) -> PythonPathPackageWithDeps:
+        if for_env["package"] != "editable":
+            return WheelPackage(wheel, deps)
+        return EditablePackage(wheel, [*deps, *self._backend_added_deps(wheel, deps, for_env)])
+
+    @staticmethod
+    def _backend_added_deps(wheel: Path, deps: list[Requirement], for_env: EnvConfigSet) -> list[Requirement]:
+        # PEP 660 lets a backend add runtime dependencies to an editable wheel, e.g. the import hook it relies on. The
+        # static project metadata does not list them, and the wheel is installed without its dependencies.
+        distribution = WheelDistribution(wheel)
+        try:
+            requires = [Requirement(requirement) for requirement in distribution.requires or []]
+            name = parse_wheel_filename(wheel.name)[0]
+        except (BadZipFile, OSError, ValueError) as exc:
+            msg = f"could not read the metadata of {wheel}: {redact_argv([str(exc)])[0]}"
+            raise Fail(msg) from None
+        known = {str(dep) for dep in deps}  # a bare name in the project must not drop the backend's version constraint
+        wheel_deps = dependencies_with_extras(requires, for_env.get("extras", set[str]), name)
+        return [dep for dep in wheel_deps if str(dep) not in known]
 
     def _local_version(self, package: PythonPathPackageWithDeps, for_env: EnvConfigSet) -> str:
         if isinstance(package, (WheelPackage, EditablePackage)):

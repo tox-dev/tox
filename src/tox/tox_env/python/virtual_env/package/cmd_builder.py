@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 __lazy_modules__ = [
+    "functools",
     "glob",
-    "io",
     "packaging.requirements",
     "packaging.version",
     "pathlib",
@@ -21,12 +21,11 @@ __lazy_modules__ = [
 import glob
 import tarfile
 from abc import ABC
-from functools import cached_property, partial
-from io import TextIOWrapper
+from functools import partial
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import TYPE_CHECKING, Final, cast
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.version import InvalidVersion, Version
@@ -42,21 +41,17 @@ from tox.tox_env.util import add_change_dir_conf, add_commands_conf, add_ignore_
 from tox.util.typing_compat import override
 
 from .pyproject import Pep517VirtualEnvPackager
-from .util import dependencies_with_extras, safe_extractall
+from .util import WheelDistribution, dependencies_with_extras, safe_extractall
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterator
     from importlib.metadata import PackageMetadata
-    from os import PathLike
-    from zipfile import ZipInfo
 
     from tox.config.sets import EnvConfigSet
     from tox.tox_env.api import ToxEnvCreateArgs
     from tox.tox_env.package import Package, PackageToxEnv
     from tox.tox_env.register import ToxEnvRegister
     from tox.tox_env.runner import RunToxEnv
-
-from importlib.metadata import Distribution
 
 
 class VenvCmdBuilder(PythonPackageToxEnv, ABC):
@@ -182,7 +177,7 @@ class VenvCmdBuilder(PythonPackageToxEnv, ABC):
 
     @staticmethod
     def _wheel_package(path: Path, extras: set[str]) -> WheelPackage:
-        wheel_dist: Final[_WheelDistribution] = _WheelDistribution(path)
+        wheel_dist: Final[WheelDistribution] = WheelDistribution(path)
         metadata: Final[PackageMetadata] = wheel_dist.metadata
         if "Name" not in metadata:
             missing_name_error: Final[str] = f"no Name in the metadata of {path}"
@@ -219,52 +214,6 @@ class VenvCmdBuilder(PythonPackageToxEnv, ABC):
     def child_pkg_envs(self, run_conf: EnvConfigSet) -> Iterator[PackageToxEnv]:
         if self._sdist_meta_tox_env is not None:  # pragma: no branch  # other outcome untested
             yield self._sdist_meta_tox_env
-
-
-class _WheelDistribution(Distribution):
-    def __init__(self, wheel: Path) -> None:
-        self._wheel = wheel
-        self._dist_name: str | None = None
-
-    @cached_property
-    @override
-    def metadata(self) -> PackageMetadata:
-        return super().metadata
-
-    @override
-    def read_text(self, filename: str) -> str | None:
-        member: Final[str] = f"{self.dist_name}/{filename}"
-        with ZipFile(self._wheel) as zip_file:
-            try:
-                info: Final[ZipInfo] = zip_file.getinfo(member)
-            except KeyError:
-                return None
-            limit: Final[int] = 8 * 1024 * 1024
-            if info.file_size > limit:
-                msg: Final[str] = (
-                    f"{member} inside {self._wheel} is {info.file_size} bytes, exceeds the {limit} byte limit"
-                )
-                raise Fail(msg)
-            with TextIOWrapper(zip_file.open(info), encoding="utf-8") as file_handler:
-                return file_handler.read()
-
-    @property
-    def dist_name(self) -> str:
-        if self._dist_name is None:
-            with ZipFile(self._wheel) as zip_file:
-                for name in zip_file.namelist():
-                    root = name.split("/")[0]
-                    if root.endswith(".dist-info"):
-                        self._dist_name = root
-                        break
-                else:
-                    msg = f"no .dist-info inside {self._wheel}"
-                    raise Fail(msg)
-        return self._dist_name
-
-    @override
-    def locate_file(self, path: str | PathLike[str]) -> Path:
-        return self._wheel / path  # pragma: no cover # not used by us, but part of the ABC
 
 
 @impl
