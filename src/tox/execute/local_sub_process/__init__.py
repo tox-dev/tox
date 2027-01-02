@@ -452,9 +452,11 @@ class LocalSubprocessExecuteStatus(ExecuteStatus):
             return  # pragma: no cover  # untested error path
         try:
             self._write_stdin_bytes(stdin, content.encode())
-        except OSError:  # pragma: no cover  # untested error path
-            if self._interrupted:  # pragma: no cover  # setup not built by tests
-                pass  # pragma: no cover  # if the process was asked to exit in the meantime ignore write errors
+        except OSError:
+            if self._interrupted:
+                with suppress(OSError):  # the unsent content would fail again when the stream is closed
+                    stdin.close()
+                return  # if the process was asked to exit in the meantime ignore write errors
             raise  # pragma: no cover  # untested error path
 
     @staticmethod

@@ -922,6 +922,118 @@ def test_second_interrupt_stops_post_commands(tox_project: ToxProjectCreator, tm
     assert "second interrupt received" in out
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM terminates the process on Windows")
+@pytest.mark.flaky(max_runs=3, min_passes=1)
+@pytest.mark.parametrize(
+    ("package", "wheel_build_env"),
+    [
+        pytest.param("wheel", ".pkg", id="wheel-in-package-env"),
+        pytest.param("wheel", ".pkg-build", id="wheel-in-build-env"),
+        pytest.param("editable", ".pkg-build", id="editable-in-build-env"),
+    ],
+)
+def test_sigterm_stops_package_build(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, tmp_path: Path, package: str, wheel_build_env: str
+) -> None:
+    marker_building, marker_built = tmp_path / "building", tmp_path / "built"
+    slow_hooks = dedent(f"""
+        _build_wheel = build_wheel
+
+
+        def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+            from time import sleep
+
+            Path({str(marker_building)!r}).write_text("")
+            sleep(20)
+            Path({str(marker_built)!r}).write_text("")
+            return _build_wheel(wheel_directory, config_settings, metadata_directory)
+
+
+        build_editable = build_wheel
+    """)
+    project = tox_project({
+        "tox.ini": f"[testenv]\npackage = {package}\nwheel_build_env = {wheel_build_env}",
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+        "build.py": (demo_pkg_inline / "build.py").read_text() + slow_hooks,
+    })
+    cmd = ["-c", str(project.path / "tox.ini"), "r", "-e", "py"]
+    process = Popen([sys.executable, "-m", "tox", *cmd], stdout=PIPE, stderr=PIPE, universal_newlines=True)
+    while not marker_building.exists() and (process.poll() is None):
+        sleep(0.05)  # simplint: ignore[sleep-in-test]  # polls a marker the child process writes
+    process.send_signal(signal.SIGTERM)
+    out, _err = process.communicate(timeout=60)
+    assert process.returncode != 0
+    assert not marker_built.exists(), out
+    assert f"interrupt tox environment: {wheel_build_env}\n" in out, out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM terminates the process on Windows")
+@pytest.mark.flaky(max_runs=3, min_passes=1)
+def test_sigterm_stops_package_build_after_editable_fallback(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, tmp_path: Path
+) -> None:
+    marker_building, marker_built = tmp_path / "building", tmp_path / "built"
+    slow_hooks = dedent(f"""
+        _get_requires_for_build_sdist = get_requires_for_build_sdist
+
+
+        def get_requires_for_build_sdist(config_settings=None):
+            from time import sleep
+
+            Path({str(marker_building)!r}).write_text("")
+            sleep(20)
+            Path({str(marker_built)!r}).write_text("")
+            return _get_requires_for_build_sdist(config_settings)
+    """)
+    static_metadata = '\n[project]\nname = "demo-pkg-inline"\nversion = "1.0.0"\n'
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage = editable\nwheel_build_env = .pkg-build",
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text() + static_metadata,
+        "build.py": (demo_pkg_inline / "build.py").read_text() + slow_hooks,
+    })
+    cmd = ["-c", str(project.path / "tox.ini"), "r", "-e", "py"]
+    process = Popen([sys.executable, "-m", "tox", *cmd], stdout=PIPE, stderr=PIPE, universal_newlines=True)
+    while not marker_building.exists() and (process.poll() is None):
+        sleep(0.05)  # simplint: ignore[sleep-in-test]  # polls a marker the child process writes
+    process.send_signal(signal.SIGTERM)
+    out, _err = process.communicate(timeout=60)
+    assert process.returncode != 0
+    assert "falling back to editable-legacy" in out, out
+    assert not marker_built.exists(), out
+    assert "interrupt tox environment: .pkg-build\n" in out, out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM terminates the process on Windows")
+@pytest.mark.flaky(max_runs=3, min_passes=1)
+def test_sigterm_while_build_backend_starts(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, tmp_path: Path
+) -> None:
+    marker_starting = tmp_path / "starting"
+    slow_import = dedent(f"""
+        from time import sleep
+
+        Path({str(marker_starting)!r}).write_text("")
+        sleep(2)
+    """)
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage = wheel",
+        "pyproject.toml": (demo_pkg_inline / "pyproject.toml").read_text(),
+        "build.py": (demo_pkg_inline / "build.py").read_text() + slow_import,
+    })
+    cmd = ["-c", str(project.path / "tox.ini"), "r", "-e", "py"]
+    process = Popen([sys.executable, "-m", "tox", *cmd], stdout=PIPE, stderr=PIPE, universal_newlines=True)
+    while not marker_starting.exists() and (process.poll() is None):
+        sleep(0.05)  # simplint: ignore[sleep-in-test]  # polls a marker the child process writes
+    process.send_signal(signal.SIGTERM)
+    out, err = process.communicate(timeout=60)
+    assert process.returncode != 0
+    assert "internal error" not in out, out
+    assert "internal error" not in err, err
+    assert "error while trying to close" not in out, out
+    assert "error while trying to close" not in err, err
+    assert "py: FAIL code -2" in out, out
+
+
 def test_fail_fast_exit_code_is_first_failure(tox_project: ToxProjectCreator) -> None:
     # Documented contract: the overall exit code under fail fast is the first failed environment's code.
     toml = dedent("""\
