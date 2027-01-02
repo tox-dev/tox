@@ -358,8 +358,8 @@ def _queue_and_wait(  # ruff:ignore[too-many-parameters]  # public signature
             # selection does not raise ValueError from ThreadPoolExecutor
             workers = max(1, len(to_run_list)) if max_workers is None else max_workers
             stopped = _do_queue_and_wait(state, to_run_list, results, future_to_env, interrupt, workers, spinner, live)
-            if stopped and not interrupt.is_set() and state.conf.options.result_json is not None:
-                # Environments never queued have no future to report their result.
+            if stopped and not interrupt.is_set():
+                # environments fail-fast never queued have no future to record their result
                 for name in set(to_run_list).difference(result.name for result in results):
                     _record_result(state.envs[name], _skipped_result(name))
         except BaseException as exception:  # ruff:ignore[catch-exception-or-base-exception] # re-raised in the main thread

@@ -722,10 +722,8 @@ def test_fail_fast_skips_remaining_envs(
     assert [env for env in present if env in result.out] == present
     assert "SKIP" in result.out
     envs = json.loads((project.path / "out.json").read_text(encoding="utf-8"))["testenvs"]
-    for name in skipped:
-        assert envs[name] == {
-            "result": {"success": False, "exit_code": -2, "duration": MISS_DURATION, "skipped": True},
-        }
+    skipped_result = {"result": {"success": False, "exit_code": -2, "duration": MISS_DURATION, "skipped": True}}
+    assert {name: envs[name] for name in skipped} == dict.fromkeys(skipped, skipped_result)
 
 
 def test_fail_fast_respects_ignore_outcome(tox_project: ToxProjectCreator) -> None:
