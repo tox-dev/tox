@@ -636,7 +636,9 @@ class ParsedRequirement:
                 msg = "invalid direct reference"
                 raise ValueError(msg) from None
             elif _VERSION_SPECIFIER.search(req):
-                versioned = True
+                # a marker compares values too, but a local folder can still shadow a URL
+                before_marker = req.partition(";")[0]
+                versioned = "://" in before_marker or bool(_VERSION_SPECIFIER.search(before_marker))
                 self._requirement = req  # invalid requirement with version specifier — let pip report the error
             else:
                 self._requirement = _local_requirement(req, from_file)

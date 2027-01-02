@@ -1121,6 +1121,7 @@ def test_requirement_with_tilde_equals_not_treated_as_path(tmp_path: Path, req: 
         pytest.param("setuptools[a]==1.0+x.whl", id="extra-archive"),
         pytest.param("setuptools==1.zip[a]", id="trailing-extra-archive"),
         pytest.param('setuptools==1.0+x.tgz; python_version > "3"', id="marker-archive"),
+        pytest.param("pkg @ https://example.com/pkg-1.0.zip; python_version > 3", id="url-invalid-marker"),
         pytest.param("setuptools===x.zip.", id="windows-trailing-dot-archive"),
         pytest.param("setuptools==1.zip[a]. ", id="windows-trailing-dot-extra-archive"),
     ],
@@ -1138,6 +1139,8 @@ def test_requirement_version_read_as_path_rejected(tmp_path: Path, req: str) -> 
         pytest.param("setuptools==1.0+zip", {}, id="local-version"),
         pytest.param("pkg-1.0-py3-none-any.whl", {}, id="local-wheel"),
         pytest.param("pkg-1.0.tar.gz", {}, id="local-sdist"),
+        pytest.param('./pkg; sys_platform != "win32"', {}, id="local-directory-marker"),
+        pytest.param('./pkg-1.0-py3-none-any.whl; python_version >= "3.9"', {}, id="local-wheel-marker"),
     ],
 )
 def test_requirement_not_read_as_path_kept(tmp_path: Path, req: str, options: dict[str, bool]) -> None:
