@@ -252,9 +252,15 @@ def test_schema_strict_rejects_invalid_templates(
     lint_workspace("tox.toml", content, strict_tombi_cfg, returncode=1)
 
 
-def test_schema_env_base_allows_plugin_settings(lint_workspace: LintWorkspace) -> None:
-    lint_workspace("tox.toml", 'env_base.test = { factors = ["unit"], plugin_option = true }')
-    lint_workspace("tox.toml", "env_base.test.plugin_option = true", returncode=1)
+@pytest.mark.parametrize(
+    ("content", "returncode"),
+    [
+        pytest.param('env_base.test = { factors = ["unit"], plugin_option = true }', 0, id="plugin-setting"),
+        pytest.param("env_base.test.plugin_option = true", 1, id="missing-factors"),
+    ],
+)
+def test_schema_env_base_default(lint_workspace: LintWorkspace, content: str, returncode: int) -> None:
+    lint_workspace("tox.toml", content, returncode=returncode)
 
 
 def test_schema_freshness(
