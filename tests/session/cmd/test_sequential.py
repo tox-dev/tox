@@ -922,7 +922,7 @@ def test_second_interrupt_stops_post_commands(tox_project: ToxProjectCreator, tm
     assert "second interrupt received" in out
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM terminates the process on Windows")
 @pytest.mark.flaky(max_runs=3, min_passes=1)
 @pytest.mark.parametrize(
     ("package", "wheel_build_env"),
@@ -967,7 +967,7 @@ def test_sigterm_stops_package_build(
     assert f"interrupt tox environment: {wheel_build_env}\n" in out, out
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM terminates the process on Windows")
 @pytest.mark.flaky(max_runs=3, min_passes=1)
 def test_sigterm_stops_package_build_after_editable_fallback(
     tox_project: ToxProjectCreator, demo_pkg_inline: Path, tmp_path: Path
@@ -1003,7 +1003,7 @@ def test_sigterm_stops_package_build_after_editable_fallback(
     assert "interrupt tox environment: .pkg-build\n" in out, out
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="SIGINT tests hang on Windows CI")
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM terminates the process on Windows")
 @pytest.mark.flaky(max_runs=3, min_passes=1)
 def test_sigterm_while_build_backend_starts(
     tox_project: ToxProjectCreator, demo_pkg_inline: Path, tmp_path: Path

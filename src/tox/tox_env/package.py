@@ -29,8 +29,6 @@ from .api import ToxEnv, ToxEnvCreateArgs, ensure_tox_dir, work_dir_link_error
 
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
-# the interrupt runs on the main thread and must not wait for the build, which holds the lock until it ends
-_LOCK_FREE: Final[frozenset[str]] = frozenset({"interrupt", "child_pkg_envs"})
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator
@@ -80,7 +78,8 @@ class PackageToxEnv(ToxEnv, ABC):
     def __getattribute__(self, name: str) -> Any:
         # the packaging class might be used by multiple environments in parallel, hold a lock for operations on it
         obj = object.__getattribute__(self, name)
-        if isinstance(obj, MethodType) and name not in _LOCK_FREE:
+        # the interrupt, and the child lookup it needs, run on the main thread while the build holds the lock
+        if isinstance(obj, MethodType) and name not in {"interrupt", "child_pkg_envs"}:
             obj = PackageToxEnv._lock_method(self._thread_lock, self._file_lock, obj)
         return obj
 
