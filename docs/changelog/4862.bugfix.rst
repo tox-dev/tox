@@ -1,2 +1,2 @@
-Include previously selected requirements when adding entries to list-based dependencies such as ``dependency_groups`` so
-incremental ``pip install`` runs respect earlier version bounds.
+Pass every selected requirement to pip, not only the new ones, when an existing environment gains a dependency group or
+package dependency, so version bounds from earlier selections still hold.
