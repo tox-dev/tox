@@ -189,11 +189,12 @@ The template name is joined with each factor combination using ``-``:
 .. code-block:: toml
 
     [env_base.test]
-    factors = [["3.13", "3.14"]]
+    factors = ["3.13", "3.14"]
     deps = ["pytest>=8"]
     commands = [["pytest"]]
 
-This generates ``test-3.13`` and ``test-3.14``. For multi-dimensional matrices:
+A flat list of strings generates one environment per string, here ``test-3.13`` and ``test-3.14``. For a Cartesian
+product, put each group in its own list or table:
 
 .. code-block:: toml
 

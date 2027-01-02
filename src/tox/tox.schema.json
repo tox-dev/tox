@@ -2353,6 +2353,227 @@
       },
       "additionalProperties": true
     },
+    "env_base": {
+      "type": "object",
+      "description": "environment templates keyed by name",
+      "x-taplo": {
+        "links": {
+          "key": "https://tox.wiki/en/stable/reference/config.html#env-base-templates"
+        }
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "factors"
+        ],
+        "properties": {
+          "set_env": {
+            "$ref": "#/properties/env_run_base/properties/set_env"
+          },
+          "setenv": {
+            "$ref": "#/properties/env_run_base/properties/setenv"
+          },
+          "base": {
+            "$ref": "#/properties/env_run_base/properties/base"
+          },
+          "runner": {
+            "$ref": "#/properties/env_run_base/properties/runner"
+          },
+          "description": {
+            "$ref": "#/properties/env_run_base/properties/description"
+          },
+          "depends": {
+            "$ref": "#/properties/env_run_base/properties/depends"
+          },
+          "labels": {
+            "$ref": "#/properties/env_run_base/properties/labels"
+          },
+          "env_dir": {
+            "$ref": "#/properties/env_run_base/properties/env_dir"
+          },
+          "envdir": {
+            "$ref": "#/properties/env_run_base/properties/envdir"
+          },
+          "env_tmp_dir": {
+            "$ref": "#/properties/env_run_base/properties/env_tmp_dir"
+          },
+          "envtmpdir": {
+            "$ref": "#/properties/env_run_base/properties/envtmpdir"
+          },
+          "env_log_dir": {
+            "$ref": "#/properties/env_run_base/properties/env_log_dir"
+          },
+          "envlogdir": {
+            "$ref": "#/properties/env_run_base/properties/envlogdir"
+          },
+          "suicide_timeout": {
+            "$ref": "#/properties/env_run_base/properties/suicide_timeout"
+          },
+          "interrupt_timeout": {
+            "$ref": "#/properties/env_run_base/properties/interrupt_timeout"
+          },
+          "terminate_timeout": {
+            "$ref": "#/properties/env_run_base/properties/terminate_timeout"
+          },
+          "platform": {
+            "$ref": "#/properties/env_run_base/properties/platform"
+          },
+          "pass_env": {
+            "$ref": "#/properties/env_run_base/properties/pass_env"
+          },
+          "passenv": {
+            "$ref": "#/properties/env_run_base/properties/passenv"
+          },
+          "disallow_pass_env": {
+            "$ref": "#/properties/env_run_base/properties/disallow_pass_env"
+          },
+          "parallel_show_output": {
+            "$ref": "#/properties/env_run_base/properties/parallel_show_output"
+          },
+          "recreate": {
+            "$ref": "#/properties/env_run_base/properties/recreate"
+          },
+          "allowlist_externals": {
+            "$ref": "#/properties/env_run_base/properties/allowlist_externals"
+          },
+          "list_dependencies_command": {
+            "$ref": "#/properties/env_run_base/properties/list_dependencies_command"
+          },
+          "pip_pre": {
+            "$ref": "#/properties/env_run_base/properties/pip_pre"
+          },
+          "install_command": {
+            "$ref": "#/properties/env_run_base/properties/install_command"
+          },
+          "constraints": {
+            "$ref": "#/properties/env_run_base/properties/constraints"
+          },
+          "constrain_package_deps": {
+            "$ref": "#/properties/env_run_base/properties/constrain_package_deps"
+          },
+          "use_frozen_constraints": {
+            "$ref": "#/properties/env_run_base/properties/use_frozen_constraints"
+          },
+          "commands_pre": {
+            "$ref": "#/properties/env_run_base/properties/commands_pre"
+          },
+          "commands": {
+            "$ref": "#/properties/env_run_base/properties/commands"
+          },
+          "commands_post": {
+            "$ref": "#/properties/env_run_base/properties/commands_post"
+          },
+          "interrupt_post_commands": {
+            "$ref": "#/properties/env_run_base/properties/interrupt_post_commands"
+          },
+          "recreate_commands": {
+            "$ref": "#/properties/env_run_base/properties/recreate_commands"
+          },
+          "change_dir": {
+            "$ref": "#/properties/env_run_base/properties/change_dir"
+          },
+          "changedir": {
+            "$ref": "#/properties/env_run_base/properties/changedir"
+          },
+          "args_are_paths": {
+            "$ref": "#/properties/env_run_base/properties/args_are_paths"
+          },
+          "ignore_errors": {
+            "$ref": "#/properties/env_run_base/properties/ignore_errors"
+          },
+          "commands_retry": {
+            "$ref": "#/properties/env_run_base/properties/commands_retry"
+          },
+          "ignore_outcome": {
+            "$ref": "#/properties/env_run_base/properties/ignore_outcome"
+          },
+          "fail_fast": {
+            "$ref": "#/properties/env_run_base/properties/fail_fast"
+          },
+          "default_base_python": {
+            "$ref": "#/properties/env_run_base/properties/default_base_python"
+          },
+          "base_python_file": {
+            "$ref": "#/properties/env_run_base/properties/base_python_file"
+          },
+          "base_python": {
+            "$ref": "#/properties/env_run_base/properties/base_python"
+          },
+          "basepython": {
+            "$ref": "#/properties/env_run_base/properties/basepython"
+          },
+          "deps": {
+            "$ref": "#/properties/env_run_base/properties/deps"
+          },
+          "dependency_groups": {
+            "$ref": "#/properties/env_run_base/properties/dependency_groups"
+          },
+          "extras": {
+            "$ref": "#/properties/env_run_base/properties/extras"
+          },
+          "pylock": {
+            "$ref": "#/properties/env_run_base/properties/pylock"
+          },
+          "extra_setup_commands": {
+            "$ref": "#/properties/env_run_base/properties/extra_setup_commands"
+          },
+          "skip_missing_interpreters": {
+            "$ref": "#/properties/env_run_base/properties/skip_missing_interpreters"
+          },
+          "system_site_packages": {
+            "$ref": "#/properties/env_run_base/properties/system_site_packages"
+          },
+          "sitepackages": {
+            "$ref": "#/properties/env_run_base/properties/sitepackages"
+          },
+          "always_copy": {
+            "$ref": "#/properties/env_run_base/properties/always_copy"
+          },
+          "alwayscopy": {
+            "$ref": "#/properties/env_run_base/properties/alwayscopy"
+          },
+          "download": {
+            "$ref": "#/properties/env_run_base/properties/download"
+          },
+          "virtualenv_spec": {
+            "$ref": "#/properties/env_run_base/properties/virtualenv_spec"
+          },
+          "skip_install": {
+            "$ref": "#/properties/env_run_base/properties/skip_install"
+          },
+          "use_develop": {
+            "$ref": "#/properties/env_run_base/properties/use_develop"
+          },
+          "usedevelop": {
+            "$ref": "#/properties/env_run_base/properties/usedevelop"
+          },
+          "package": {
+            "$ref": "#/properties/env_run_base/properties/package"
+          },
+          "package_env": {
+            "$ref": "#/properties/env_run_base/properties/package_env"
+          },
+          "factors": {
+            "description": "factor names or groups whose Cartesian product generates environments",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/product_factor_group"
+                }
+              }
+            ]
+          }
+        },
+        "additionalProperties": true
+      }
+    },
     "env": {
       "type": "object",
       "description": "per-environment overrides (keyed by environment name)",
