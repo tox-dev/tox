@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -121,6 +122,24 @@ def test_replace_glob_single_letter_pattern_absolute_default(
 ) -> None:
     (tmp_path / existing).touch()
     assert replace_one("{glob:z:/fallback}") == str(tmp_path / expected)
+
+
+@pytest.mark.parametrize(
+    ("config_name", "config"),
+    [
+        pytest.param("tox.ini", "[testenv]\ncommands = python {glob:dist/*/}", id="ini"),
+        pytest.param(
+            "tox.toml",
+            '[env_run_base]\ncommands = [["python", { replace = "glob", pattern = "dist/*/", extend = true }]]',
+            id="toml",
+        ),
+    ],
+)
+def test_replace_glob_relative_directories_only(tox_project: ToxProjectCreator, config_name: str, config: str) -> None:
+    project = tox_project({config_name: config, "dist": {"pkg": {"mod.py": ""}, "notes.txt": ""}})
+    outcome = project.run("c", "-k", "commands")
+    outcome.assert_success()
+    assert outcome.env_conf("py")["commands"] == [Command(args=["python", str(project.path / "dist" / "pkg") + os.sep])]
 
 
 def test_replace_glob_relative_pattern_root_with_glob_characters(
