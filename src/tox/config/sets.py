@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "copy",
+    "functools",
     "pathlib",
     "tox.report",
     f"{__spec__.parent}.loader.replacer",  # ty: ignore[missing-union-attribute]  # imported modules have a spec
@@ -13,6 +14,7 @@ __lazy_modules__ = [
 import sys
 from abc import ABC, abstractmethod
 from copy import copy
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar, cast, get_origin, overload
 
@@ -245,18 +247,29 @@ class ConfigSet(ABC):
         return (keys,) if isinstance(keys, str) else keys
 
     def _add_conf(self, keys: Sequence[str], definition: ConfigDefinition[V]) -> ConfigDefinition[V]:
-        key = keys[0]
-        if key in self._defined:
-            self._on_duplicate_conf(key, definition)
+        for key in keys:
+            if key in self._defined and self._on_duplicate_conf(key, definition):
+                return cast("ConfigDefinition[V]", self._defined[key])
 
-        self._keys[key] = None
+        primary = keys[0]
+        self._keys[primary] = None
         for item in keys:
-            self._alias[item] = key
+            self._alias[item] = primary
         for key in keys:
             self._defined[key] = definition
         return definition
 
-    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> None:
+    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> bool:
+        """Handle a duplicate configuration definition.
+
+        :param key: the already registered key that is registered again (the primary key or one of its aliases)
+        :param definition: the new configuration definition
+
+        :returns: whether the already registered definition should be kept
+
+        :raises ValueError: when the definition is incompatible with the already registered one
+
+        """
         msg = f"duplicate configuration definition for {self.name}:\nhas: {self._defined[key]}\nnew: {definition}"
         raise ValueError(msg)
 
@@ -460,8 +473,71 @@ class CoreConfigSet(ConfigSet):
                 return None
 
     @override
-    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> None:
-        pass  # core definitions may be defined multiple times as long as all their options match, first defined wins
+    def _on_duplicate_conf(self, key: str, definition: ConfigDefinition[V]) -> bool:
+        # core definitions may be defined multiple times as long as all their options match, first defined wins
+        # a compatible duplicate keeps the definition that is already registered (and its aliases), an incompatible
+        # one raises the duplicate definition error
+        if self._definitions_compatible(self._defined[key], definition):
+            return True
+        return super()._on_duplicate_conf(key, definition)
+
+    @staticmethod
+    def _definitions_compatible(first: ConfigDefinition[V], second: ConfigDefinition[V]) -> bool:
+        # only the parts that decide the value of a setting make two definitions incompatible - the description is a
+        # help text, it cannot change the value, so a wording difference keeps the first definition instead of failing
+        if tuple(first.keys) != tuple(second.keys):
+            return False
+        if isinstance(first, ConfigConstantDefinition) and isinstance(second, ConfigConstantDefinition):
+            return CoreConfigSet._values_compatible(first.value, second.value)
+        if isinstance(first, ConfigDynamicDefinition) and isinstance(second, ConfigDynamicDefinition):
+            return (
+                first.of_type == second.of_type
+                and CoreConfigSet._values_compatible(first.default, second.default)
+                and CoreConfigSet._callbacks_compatible(first.post_process, second.post_process)
+                and CoreConfigSet._callbacks_compatible(first.factory, second.factory)
+            )
+        return False
+
+    @staticmethod
+    def _values_compatible(first: Any, second: Any) -> bool:
+        if first is second:
+            return True
+        first_callable = callable(first)
+        second_callable = callable(second)
+        if first_callable or second_callable:
+            return first_callable and second_callable
+        return CoreConfigSet._equal(first, second)
+
+    @staticmethod
+    def _equal(first: Any, second: Any) -> bool:
+        try:
+            equal = first == second
+        except (TypeError, ValueError):
+            return False
+        if isinstance(equal, bool):
+            return equal
+        try:
+            return bool(equal)
+        except (TypeError, ValueError):
+            return False
+
+    @staticmethod
+    def _callbacks_compatible(
+        first: Callable[[Any], Any] | None,  # simplint: ignore[imprecise-annotation]  # callbacks have no single type
+        second: Callable[[Any], Any] | None,  # simplint: ignore[imprecise-annotation]  # callbacks have no single type
+    ) -> bool:
+        # a callback decides what the stored value becomes, so two different callbacks are not compatible - a
+        # callback that is not there at all is only compatible with another callback that is not there either
+        if first is None or second is None:
+            return first is None and second is None
+        # a partial carries the arguments it applies, so it is compared by the function and the arguments around it
+        if isinstance(first, partial) or isinstance(second, partial):
+            if not (isinstance(first, partial) and isinstance(second, partial)):
+                return False
+            return first.func == second.func and first.args == second.args and first.keywords == second.keywords
+        # a bound method is a new object on every attribute access, but it compares equal to the method it wraps, so
+        # the comparison stays stable across registrations
+        return CoreConfigSet._equal(first, second)
 
 
 class EnvConfigSet(ConfigSet):
