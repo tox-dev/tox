@@ -47,6 +47,29 @@ def test_pep723_recreates_after_removing_last_dependency(tox_project: ToxProject
     assert "recreate env because requirements removed: example-package" in result.out
 
 
+@pytest.mark.parametrize(
+    ("forced", "installs"),
+    [
+        pytest.param(
+            "Helper @ https://ci:hunter2@example.invalid/helper.zip",
+            [["helper>=1", "other"], ["Helper @ https://ci:hunter2@example.invalid/helper.zip", "other"]],
+            id="listed",
+        ),
+        pytest.param("unlisted<2", [["helper>=1", "other"]], id="not-listed"),
+    ],
+)
+def test_force_dep(tox_project: ToxProjectCreator, forced: str, installs: list[list[str]]) -> None:
+    script = '# /// script\n# dependencies = ["helper>=1", "other"]\n# ///\nprint("ok")\n'
+    project = tox_project({"tox.ini": _tox_ini(), "check.py": script})
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+    args = ("le", "-e", "check", "--discover", sys.executable)
+    project.run(*args).assert_success()
+    project.run(*args, "--force-dep", forced).assert_success()
+
+    assert [i[0][3].cmd[5:] for i in execute_calls.call_args_list if "install" in i[0][3].run_id] == installs
+    assert "hunter2" not in (project.path / ".tox" / "check" / ".tox-info.json").read_text(encoding="utf-8")
+
+
 def test_no_deps_when_only_requires_python(tox_project: ToxProjectCreator) -> None:
     script = f'# /// script\n# requires-python = ">={_py_ver()}"\n# ///\nprint("ok")\n'
     result, execute_calls = _run(tox_project, {"tox.ini": _tox_ini(), "check.py": script})

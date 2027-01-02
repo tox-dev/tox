@@ -344,10 +344,10 @@ class Pip(PythonInstallerListDependencies):
         if not arguments.requirements:
             return {}
         forced = {str(req) for req in getattr(self._env.options, "force_dep", [])}
-        if not forced:
+        # A script installs only the forced requirements it lists.
+        if not forced or not (pins := sorted(forced.intersection(arguments.as_root_args))):
             return {}
         # A forced URL may contain credentials.
-        pins = sorted(forced.intersection(arguments.as_root_args))
         return {"force_dep": hashlib.sha256("\n".join(pins).encode()).hexdigest()}
 
     def _masked_pins(self, arguments: PythonDeps) -> dict[str, str]:

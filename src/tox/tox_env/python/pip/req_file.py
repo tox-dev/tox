@@ -2,6 +2,7 @@ from __future__ import annotations
 
 __lazy_modules__ = [
     "argparse",
+    "packaging.utils",
     "shlex",
     "tox.config.loader.replacer",
     "tox.util.redact",
@@ -13,7 +14,8 @@ import sys
 from argparse import Namespace
 from typing import TYPE_CHECKING, Final, cast
 
-from packaging.requirements import Requirement
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
 
 from tox.config.loader.replacer import HostText
 from tox.util.redact import redact_argv
@@ -50,6 +52,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import ClassVar, Self
 
+    from packaging.utils import NormalizedName
     from typing_extensions import TypeIs
 
     from .req.file import EnvironmentProvider
@@ -385,6 +388,28 @@ class PythonDeps(_PythonRequirementsFile):
         if isinstance(value, HostText) and (protected := value.protect(protect_env_variables)) != value:
             return _ProvisionRequirement(value, protected)
         return Requirement(value)
+
+    def force(self, forced: dict[NormalizedName, Requirement]) -> set[NormalizedName]:
+        """Replace the listed requirements pip installs with the forced ones that have the same name.
+
+        :param forced: the forced requirements by normalized name
+
+        :returns: the names that were replaced
+
+        """
+        replaced: set[NormalizedName] = set()
+        for at, entry in enumerate(self.as_root_args):
+            # plain requirements sort first; after them come editables, options and option values that can read as names
+            if entry.startswith("-"):
+                break
+            try:
+                req = Requirement(entry)
+            except InvalidRequirement:
+                continue
+            if (name := canonicalize_name(req.name)) in forced:
+                self.as_root_args[at] = str(forced[name])
+                replaced.add(name)
+        return replaced
 
     @override
     def _extend_parser(self, parser: ArgumentParser) -> None:
