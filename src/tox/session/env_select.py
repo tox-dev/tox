@@ -259,7 +259,10 @@ class _CliLabelsAction(argparse.Action):
         option_string: str | None = None,
     ) -> None:
         namespace.factors = []
-        namespace.labels = values
+        # argparse shares the default list across parses, so replace it before adding command-line labels.
+        if namespace.labels is self.default:
+            namespace.labels = []
+        namespace.labels.extend(values)
 
 
 class _CliFactorsAction(argparse._AppendAction):  # ruff:ignore[private-member-access]  # argparse has no public class
