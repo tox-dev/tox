@@ -1199,6 +1199,14 @@ def test_provision_no_recreate_json_minversion_from_matching_tox_req(
     assert requires == {"minversion": "999", "requires": expected_requires}
 
 
+def test_provision_no_recreate_json_compatible_release_tox(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[tox]\nmin_version = 4\nrequires = tox~=999.0\nskipsdist=true\n"})
+
+    project.run("c", "-e", "py", "--no-provision", "out.json").assert_failed()
+    requires = json.loads((project.path / "out.json").read_text())
+    assert requires == {"minversion": "999.0", "requires": ["tox~=999.0", "tox>=4"]}
+
+
 def test_provision_reports_work_dir_file(tox_project: ToxProjectCreator) -> None:
     project = tox_project({"tox.ini": "[tox]\nrequires = tox>=99\n[testenv]\npackage=skip", ".tox": ""})
 

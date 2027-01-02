@@ -184,7 +184,7 @@ def provision(state: State) -> int | bool:
             lower_bounds: list[str] = []
             for req in requires:
                 if canonicalize_name(req.name) == "tox" and (not req.marker or req.marker.evaluate()):
-                    lower_bounds.extend(spec.version for spec in req.specifier if spec.operator in {">=", "=="})
+                    lower_bounds.extend(spec.version for spec in req.specifier if spec.operator in {">=", "==", "~="})
             requires_dict = {
                 "minversion": max(lower_bounds, key=lambda version: Version(version.removesuffix(".*")), default=None),
                 "requires": [str(i) for i in requires],
