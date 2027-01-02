@@ -1,1 +1,2 @@
-Keep the trailing separator in relative INI and TOML glob patterns so that ``dist/*/`` matches only directories.
+Match only directories with relative glob patterns that end in a separator, such as ``{glob:dist/*/}``, as absolute
+patterns already did.

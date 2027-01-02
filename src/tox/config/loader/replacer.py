@@ -954,7 +954,7 @@ def _replace_glob(conf: Config | None, args: list[str]) -> str | ConfigDefault:
 
 
 def glob_matches(conf: Config | None, pattern: str) -> list[str]:
-    """Return sorted matches for a glob pattern relative to the tox root.
+    """Return the sorted matches of a glob pattern, resolving a relative pattern against the tox root.
 
     :param conf: the global config, if available
     :param pattern: the user-supplied glob pattern
