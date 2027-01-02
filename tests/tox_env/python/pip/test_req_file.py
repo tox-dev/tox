@@ -91,6 +91,59 @@ def test_requirement_include_uses_project_path(
     assert [str(requirement) for requirement in deps.requirements] == ["packaging>=20"]
 
 
+@pytest.mark.parametrize(
+    ("config_name", "config", "option", "below"),
+    [
+        pytest.param("tox.ini", "[testenv]\ndeps = -e {toxinidir}/pkg", "-e", "pkg", id="editable"),
+        pytest.param("tox.ini", "[testenv]\ndeps = -e{toxinidir}/pkg", "-e", "pkg", id="editable-attached"),
+        pytest.param("tox.ini", "[testenv]\ndeps = --editable {toxinidir}/pkg", "-e", "pkg", id="editable-long"),
+        pytest.param("tox.ini", '[testenv]\ndeps = -e "{toxinidir}/pkg"', "-e", "pkg", id="editable-quoted"),
+        pytest.param("tox.ini", "[testenv]\ndeps = -f {toxinidir}/wheels", "-f", "wheels", id="find-links"),
+        pytest.param(
+            "tox.ini", "[testenv]\ndeps = --find-links {toxinidir}/wheels", "-f", "wheels", id="find-links-long"
+        ),
+        pytest.param("tox.toml", '[env_run_base]\ndeps = ["-e {tox_root}/pkg"]', "-e", "pkg", id="toml"),
+    ],
+)
+@pytest.mark.parametrize(
+    "folder",
+    [pytest.param("my project", id="space"), pytest.param("Sam's documents", id="apostrophe")],
+)
+def test_deps_path_option_uses_project_path(
+    tox_project: ToxProjectCreator, tmp_path: Path, config_name: str, config: str, option: str, below: str, folder: str
+) -> None:
+    project = tox_project({config_name: config}, prj_path=tmp_path / folder)
+    result = project.run("c", "-e", "py", "-k", "deps")
+    result.assert_success()
+    flag, value = result.env_conf("py").get("deps", PythonDeps).as_root_args
+    assert (flag, (project.path / value).resolve()) == (option, (project.path / below).resolve())
+
+
+@pytest.mark.parametrize(
+    ("config_name", "config"),
+    [
+        pytest.param("tox.ini", "[testenv]\nconstraints = {toxinidir}/constraints.txt", id="ini"),
+        pytest.param("tox.ini", '[testenv]\nconstraints = "{tox_root}/constraints.txt"', id="double-quotes"),
+        pytest.param(
+            "tox.ini", "[vars]\nc = {tox_root}/constraints.txt\n[testenv]\nconstraints = {[vars]c}", id="vars"
+        ),
+        pytest.param("tox.toml", '[env_run_base]\nconstraints = ["{tox_root}/constraints.txt"]', id="toml"),
+    ],
+)
+@pytest.mark.parametrize(
+    "folder",
+    [pytest.param("my project", id="space"), pytest.param("Sam's documents", id="apostrophe")],
+)
+def test_constraints_entry_uses_project_path(
+    tox_project: ToxProjectCreator, tmp_path: Path, config_name: str, config: str, folder: str
+) -> None:
+    project = tox_project({config_name: config, "constraints.txt": "packaging>=20"}, prj_path=tmp_path / folder)
+    result = project.run("c", "-e", "py", "-k", "constraints")
+    result.assert_success()
+    constraints = result.env_conf("py").get("constraints", PythonConstraints)
+    assert [str(requirement) for requirement in constraints.requirements] == ["-c packaging>=20"]
+
+
 @pytest.mark.parametrize("flag", ["-c", "-r", "-f", "-e"])
 def test_deps_bare_flag_no_argument(tmp_path: Path, flag: str) -> None:
     # A one-argument flag with no argument reports a clean error, not an IndexError.
