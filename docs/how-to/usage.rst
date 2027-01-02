@@ -1324,22 +1324,28 @@ To override a specific generated environment, add an explicit ``[env.NAME]`` sec
 The inheritance chain is: ``[env.{name}]`` > ``[env_base.{template}]`` > ``[env_run_base]``.
 
 Nest a group under a name to label it, so ``{factor:label}`` resolves to the value in the current environment name. Both
-lists and range dicts take a label:
+lists and range dicts take a label. Use the substituted value in a requirement to select the dependency version:
 
 .. code-block:: toml
 
     [env_base.django]
     factors = [
         { py_version = { prefix = "py3", start = 13, stop = 14 } },
-        { django_version = ["django42", "django50"] },
+        { django_version = ["4.2", "5.0"] },
     ]
-    description = "Test {factor:django_version} on {factor:py_version}"
+    package = "skip"
+    deps = ["pytest", "Django~={factor:django_version}.0"]
+    commands = [["pytest"]]
+    description = "Test Django {factor:django_version} on {factor:py_version}"
 
 To try a version the matrix does not list, set ``TOX_FACTOR_<label>`` for that run:
 
 .. code-block:: console
 
-    $ env TOX_FACTOR_django_version=django61 tox run -e django-py314-django50
+    $ env TOX_FACTOR_django_version=6.1 tox run -e django-py314-5.0
+
+This changes the requirement to ``Django~=6.1.0``. The override affects ``{factor:django_version}`` substitutions, not
+``factor.NAME`` conditions such as those in the first example.
 
 See :ref:`env-base-templates` for the full reference.
 
