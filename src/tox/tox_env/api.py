@@ -390,11 +390,18 @@ class ToxEnv(ABC):  # ruff:ignore[too-many-public-methods]  # public facade
             self._refuse_link_above(directory)
         if self.cache.has_env_record(python=self._needs_python_record):
             return
+        # Setup empties both. Their defaults ignore env_dir, so tox devenv leaves them here without a record.
+        leftovers: Final[set[Path]] = {
+            directory
+            for directory in (self.env_tmp_dir, self.env_log_dir)
+            if directory.is_dir() and not directory.is_symlink() and not is_junction(directory)
+        }
         # Packaging and provisioning take a lock inside the environment before setup.
         accepts_lock = self._locks_before_setup or self.conf.name == self.core["provision_tox_env"]
         if any(
             not accepts_lock or entry.name != "file.lock" or entry.is_symlink() or not entry.is_file()
             for entry in env_dir.iterdir()
+            if entry not in leftovers
         ):
             advice = (
                 "Environment recreation is disabled. Inspect the directory and move it aside."

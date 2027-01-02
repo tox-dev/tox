@@ -36,6 +36,14 @@ def test_devenv_ok(  # interface signature
     assert f"created development environment under {project.path / 'venv'}" in outcome.out
 
 
+def test_run_after_devenv(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    project.run("d", "-e", "py", "venv").assert_success()
+
+    project.run("r", "-e", "py", "--notest").assert_success()
+    assert (project.path / ".tox" / "py" / "pyvenv.cfg").is_file()
+
+
 def test_devenv_help(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": ""}).run("d", "-h").assert_success()
 

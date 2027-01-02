@@ -70,6 +70,37 @@ def test_unrecorded_env_requires_explicit_recreate(
     assert (env_dir / "pyvenv.cfg").is_file()
 
 
+def test_env_created_beside_logs_of_moved_env_dir(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip\nenv_dir=elsewhere"})
+    project.run("r", "--notest").assert_success()
+    (project.path / "tox.ini").write_text("[testenv]\npackage=skip")
+
+    project.run("r", "--notest").assert_success()
+    assert (project.path / ".tox" / "py" / "pyvenv.cfg").is_file()
+
+
+@pytest.mark.parametrize(
+    ("setting", "files"),
+    [
+        pytest.param("", {"log": {}, "tmp": {}, "data": {"notes.txt": "keep"}}, id="extra-directory"),
+        pytest.param("env_log_dir=logs", {"log": {"notes.txt": "keep"}}, id="log-not-configured"),
+        pytest.param("", {"log": "keep"}, id="log-is-file"),
+        pytest.param("", {"log": {}, "tmp": {}, "file.lock": ""}, id="lock-in-run-env"),
+    ],
+)
+def test_unrecorded_env_with_logs_keeps_other_files(
+    tox_project: ToxProjectCreator, setting: str, files: dict[str, str | dict[str, str]]
+) -> None:
+    project = tox_project({"tox.ini": f"[testenv]\npackage=skip\n{setting}", ".tox": {"py": files}})
+    env_dir = project.path / ".tox" / "py"
+
+    result = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{env_dir} has no usable .tox-info.json" in result.out
+    assert {path.name for path in env_dir.iterdir()} == files.keys()
+
+
 def test_disabled_recreate_preserves_unrecorded_env(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.ini": "[testenv]\npackage=skip\nrecreate=false",
@@ -116,6 +147,24 @@ def make_link(request: pytest.FixtureRequest) -> Callable[[Path, Path], object]:
     return lambda link, target: subprocess.run(
         [os.environ["COMSPEC"], "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True
     )
+
+
+def test_unrecorded_env_with_linked_logs_is_refused(
+    tox_project: ToxProjectCreator, make_link: Callable[[Path, Path], object]
+) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage=skip",
+        ".tox": {"py": {}},
+        "outside": {"notes.txt": "keep"},
+    })
+    env_dir = project.path / ".tox" / "py"
+    make_link(env_dir / "log", project.path / "outside")
+
+    result = project.run("r", "--notest")
+
+    result.assert_failed()
+    assert f"{env_dir} has no usable .tox-info.json" in result.out
+    assert (env_dir / "log" / "notes.txt").read_text() == "keep"
 
 
 def test_env_link_fails_without_recreate(
